@@ -1,0 +1,21 @@
+{
+  "nom": "Association Lumière des Enfants",
+  "type_structure": "ong",
+  "activite": "Soutien scolaire et cantine pour les enfants de familles modestes",
+  "ville": "Cotonou",
+  "pays": "Bénin",
+  "services_ou_programmes": ["Soutien scolaire du soir", "Cantine scolaire", "Distribution de fournitures à la rentrée"],
+  "public_cible": "Familles et donateurs béninois et de la diaspora",
+  "coordonnees": {
+    "telephone": "+229 01 00 00 00 00",
+    "whatsapp": "+229 01 00 00 00 00",
+    "email": "contact@exemple.org",
+    "adresse": "Quartier Fidjrossè, Cotonou"
+  },
+  "horaires": ["Lun-Ven : 15h-19h", "Sam : 9h-12h"],
+  "couleurs_souhaitees": "Orange et bleu, comme notre logo",
+  "langue": "fr",
+  "pages_souhaitees": ["Accueil", "Nos programmes", "Faire un don", "Contact"],
+  "photos": [],
+  "autres_informations": "Dons par MTN MoMo au +229 01 00 00 00 00."
+}

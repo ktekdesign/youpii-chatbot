@@ -1,0 +1,74 @@
+"""Publie un plan sur un site WordPress par l'API REST.
+
+Authentification : un « mot de passe d'application » WordPress
+(Comptes > Profil > Mots de passe d'application), envoyé en Basic Auth.
+Le site doit utiliser un thème de blocs (ex. Twenty Twenty-Five).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import httpx
+
+from .plan import SitePlan
+from .render import global_styles, render_site
+
+
+class WordPressError(RuntimeError):
+    pass
+
+
+@dataclass
+class PublishResult:
+    pages: dict[str, int]  # slug -> identifiant WordPress
+    front_page_id: int
+
+
+class WordPressClient:
+    def __init__(self, base_url: str, user: str, app_password: str, http: httpx.Client | None = None):
+        self.api = base_url.rstrip("/") + "/wp-json"
+        self.http = http or httpx.Client(timeout=30)
+        self.auth = (user, app_password.replace(" ", ""))
+
+    def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        r = self.http.request(method, self.api + path, auth=self.auth, **kwargs)
+        if r.status_code >= 400:
+            raise WordPressError(f"{method} {path} : HTTP {r.status_code} {r.text[:300]}")
+        return r
+
+    def upsert_page(self, slug: str, title: str, content: str, menu_order: int) -> int:
+        existing = self._request("GET", "/wp/v2/pages", params={"slug": slug, "status": "any", "context": "edit"}).json()
+        body = {"slug": slug, "title": title, "content": content, "status": "publish", "menu_order": menu_order}
+        if existing:
+            page_id = existing[0]["id"]
+            self._request("POST", f"/wp/v2/pages/{page_id}", json=body)
+            return page_id
+        return self._request("POST", "/wp/v2/pages", json=body).json()["id"]
+
+    def set_site_settings(self, title: str, tagline: str, front_page_id: int) -> None:
+        self._request(
+            "POST",
+            "/wp/v2/settings",
+            json={"title": title, "description": tagline, "show_on_front": "page", "page_on_front": front_page_id},
+        )
+
+    def set_global_styles(self, styles: dict) -> None:
+        themes = self._request("GET", "/wp/v2/themes", params={"status": "active"}).json()
+        if not themes:
+            raise WordPressError("aucun thème actif trouvé")
+        links = themes[0].get("_links", {}).get("wp:user-global-styles", [])
+        if not links:
+            raise WordPressError("le thème actif n'est pas un thème de blocs")
+        styles_id = links[0]["href"].rstrip("/").rsplit("/", 1)[-1]
+        self._request("POST", f"/wp/v2/global-styles/{styles_id}", json=styles)
+
+    def publish(self, plan: SitePlan) -> PublishResult:
+        contents = render_site(plan)
+        ids = {
+            page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order)
+            for order, page in enumerate(plan.pages)
+        }
+        self.set_site_settings(plan.nom, plan.slogan, ids["accueil"])
+        self.set_global_styles(global_styles(plan))
+        return PublishResult(pages=ids, front_page_id=ids["accueil"])

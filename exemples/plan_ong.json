@@ -1,0 +1,89 @@
+{
+  "nom": "Association Lumière des Enfants",
+  "slogan": "Apprendre, manger, grandir à Cotonou",
+  "langue": "fr",
+  "style": {"couleur_principale": "#1D4E89", "couleur_secondaire": "#F28C28", "ambiance": "chaleureux"},
+  "pages": [
+    {
+      "titre": "Accueil",
+      "slug": "accueil",
+      "sections": [
+        {
+          "type": "accroche",
+          "titre": "Chaque enfant mérite de réussir à l'école",
+          "sous_titre": "Soutien scolaire et cantine pour les enfants de familles modestes à Cotonou.",
+          "bouton": {"libelle": "Faire un don", "cible": "page", "valeur": "faire-un-don"},
+          "image": {"url": "", "recherche": "african children classroom", "alt": "Enfants en classe"}
+        },
+        {
+          "type": "services",
+          "titre": "Nos programmes",
+          "introduction": "Trois actions concrètes, tout au long de l'année.",
+          "elements": [
+            {"titre": "Soutien scolaire", "description": "Des cours du soir pour rattraper et progresser."},
+            {"titre": "Cantine scolaire", "description": "Un repas chaud pour bien apprendre."},
+            {"titre": "Fournitures", "description": "Un kit complet distribué à chaque rentrée."}
+          ]
+        },
+        {
+          "type": "appel_action",
+          "titre": "Aidez-nous à aller plus loin",
+          "texte": "Votre don finance repas, cours et fournitures.",
+          "bouton": {"libelle": "Donner par MoMo", "cible": "page", "valeur": "faire-un-don"}
+        }
+      ]
+    },
+    {
+      "titre": "Nos programmes",
+      "slug": "nos-programmes",
+      "sections": [
+        {
+          "type": "a_propos",
+          "titre": "Qui sommes-nous ?",
+          "paragraphes": [
+            "Lumière des Enfants accompagne les familles modestes de Cotonou.",
+            "Date de création et nombre d'enfants suivis : [à compléter]."
+          ],
+          "image": {"url": "", "recherche": "west african school children", "alt": "Élèves souriants"},
+          "image_a_droite": true
+        },
+        {
+          "type": "faq",
+          "titre": "Questions fréquentes",
+          "elements": [
+            {"question": "Qui peut inscrire son enfant ?", "reponse": "Les familles modestes de Cotonou. Critères précis : [à compléter]."}
+          ]
+        }
+      ]
+    },
+    {
+      "titre": "Faire un don",
+      "slug": "faire-un-don",
+      "sections": [
+        {
+          "type": "don",
+          "titre": "Soutenez les enfants",
+          "texte": "Chaque franc compte. Envoyez votre don par Mobile Money.",
+          "numero_mobile_money": "+229 01 00 00 00 00",
+          "operateur": "MTN MoMo"
+        }
+      ]
+    },
+    {
+      "titre": "Contact",
+      "slug": "contact",
+      "sections": [
+        {
+          "type": "contact",
+          "titre": "Nous contacter",
+          "adresse": "Quartier Fidjrossè, Cotonou",
+          "telephone": "+229 01 00 00 00 00",
+          "whatsapp": "+229 01 00 00 00 00",
+          "email": "contact@exemple.org",
+          "horaires": ["Lun-Ven : 15h-19h", "Sam : 9h-12h"]
+        }
+      ]
+    }
+  ],
+  "a_completer": ["Date de création de l'association", "Nombre d'enfants suivis", "Critères d'inscription"]
+}
