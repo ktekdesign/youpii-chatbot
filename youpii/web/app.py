@@ -867,6 +867,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             purge_timers[site_id] = timer
         timer.start()
 
+    def purge_local_only() -> bool:
+        from urllib.parse import urlparse
+
+        return (urlparse(config.PURGE_URL).hostname or "") in ("127.0.0.1", "localhost", "::1")
+
     @app.post("/api/purge/{site_id}", status_code=204)
     async def purge_cache_request(site_id: str, request: Request) -> None:
         """Appelé par le thème WordPress quand le client modifie son site dans l'admin.
@@ -877,6 +882,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         from ..provision import OnlineSite
 
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", site_id):
+            raise HTTPException(404)
+        if purge_local_only() and (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
+                                   or (request.client and request.client.host not in ("127.0.0.1", "::1"))):
+            # Les sites sont sur le même serveur : la demande arrive en direct, jamais par le
+            # proxy public du chat. Rien à faire ici pour un visiteur d'Internet.
             raise HTTPException(404)
         try:
             body = await request.json()

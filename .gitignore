@@ -6,3 +6,4 @@ apercu/
 brief.json
 en_ligne.json
 *.zip
+build/

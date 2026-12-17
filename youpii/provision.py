@@ -475,7 +475,7 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
 
 
 class Shell(Protocol):
-    def run(self, command: str, timeout: int = 300) -> str: ...
+    def run(self, command: str, timeout: int = 300, stdin: str | None = None) -> str: ...
     def upload(self, local: str, remote: str) -> None: ...
 
 
@@ -508,8 +508,13 @@ class SSHShell:
             except OSError as err:
                 log.warning("clé SSH du VPS non enregistrée dans %s : %s", known, err)
 
-    def run(self, command: str, timeout: int = 300) -> str:
-        _, stdout, stderr = self.client.exec_command(command, timeout=timeout)
+    def run(self, command: str, timeout: int = 300, stdin: str | None = None) -> str:
+        # Les secrets passent par l'entrée standard : en argument, ils seraient visibles dans
+        # la liste des processus par les autres utilisateurs du serveur (les sites clients).
+        channel_in, stdout, stderr = self.client.exec_command(command, timeout=timeout)
+        if stdin is not None:
+            channel_in.write(stdin)
+            channel_in.channel.shutdown_write()
         out = stdout.read().decode(errors="replace")
         status = stdout.channel.recv_exit_status()
         if status != 0:
@@ -557,6 +562,17 @@ WP_TARBALL = WP_TARBALLS["fr_FR"]
 WP_CONFIG_EXTRA = (
     "if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') "
     "{ $_SERVER['HTTPS'] = 'on'; }"
+)
+
+
+DBPASS_MARK = "__YOUPII_DBPASS__"
+# Remplace la marque par le mot de passe lu sur l'entrée standard (lettres et chiffres seulement).
+SET_DBPASS_PHP = (
+    '$f=$argv[1];$p=rtrim(fgets(STDIN),"\\r\\n");'
+    'if(!preg_match("/^[A-Za-z0-9]+$/",$p)){fwrite(STDERR,"mot de passe invalide");exit(2);}'
+    '$c=file_get_contents($f);'
+    'if(substr_count($c,"__YOUPII_DBPASS__")!==1){fwrite(STDERR,"marque absente");exit(3);}'
+    'file_put_contents($f,str_replace("__YOUPII_DBPASS__",$p,$c));'
 )
 
 
@@ -917,20 +933,25 @@ class Provisioner:
                     f"sudo -u {user} -- sh -c {q(f'{fetch} | tar -xz -C {q(docroot)} --strip-components=1')}",
                     timeout=600,
                 )
+                # Mot de passe de la base : écrit ensuite depuis l'entrée standard, jamais en argument.
                 shell.run(
                     f"printf '%s\\n' {q(WP_CONFIG_EXTRA)} | {wp} config create --dbname={q(site.db_name)} "
-                    f"--dbuser={q(site.db_user)} --dbpass={q(site.db_password)} --dbhost=localhost "
+                    f"--dbuser={q(site.db_user)} --dbpass={DBPASS_MARK} --dbhost=localhost "
                     f"--locale={locale} --force --skip-check --extra-php"
                 )
+                shell.run(f"sudo -u {q(web['system_user'])} -- php -r {q(SET_DBPASS_PHP)} "
+                          f"{q(docroot + '/wp-config.php')}", stdin=site.db_password + "\n")
                 site.wp_admin_user = site.wp_admin_user or "admin-" + secrets.token_hex(3)
                 site.wp_admin_password = site.wp_admin_password or password()
                 install = (
                     f"{wp} core install --url={q(site.url)} --title={q(title)} "
-                    f"--admin_user={q(site.wp_admin_user)} --admin_password={q(site.wp_admin_password)} "
-                    f"--admin_email={q(admin_email)} --skip-email"
+                    f"--admin_user={q(site.wp_admin_user)} --admin_email={q(admin_email)} --skip-email "
+                    # WP-CLI lit le mot de passe sur l'entrée standard et réaffiche la commande
+                    # complète : sa sortie est jetée, les erreurs restent sur stderr.
+                    f"--prompt=admin_password > /dev/null"
                 )
                 # La base peut arriver quelques instants après le dossier.
-                self._retry(lambda: shell.run(install, timeout=300), "La base de données n'est pas prête",
+                self._retry(lambda: shell.run(install, timeout=300, stdin=site.wp_admin_password + "\n"), "La base de données n'est pas prête",
                             only_if="database connection")
                 shell.run(f"{wp} rewrite structure '/%postname%/'")
                 # Extensions d'exemple livrées avec WordPress, inutiles ici.
@@ -951,8 +972,9 @@ class Provisioner:
             # le thème appelle Youpii (sur le VPS même), avec une signature par clé du site.
             site.purge_secret = site.purge_secret or secrets.token_urlsafe(32)
             purge_url = f"{config.PURGE_URL.rstrip('/')}/api/purge/{site_id_of(site)}" if config.PURGE_URL else ""
-            shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no && "
-                      f"{wp} option update youpii_purge_key {q(site.purge_secret)} --autoload=no")
+            shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no")
+            # Clé lue sur l'entrée standard (pas d'argument visible dans la liste des processus).
+            shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
             if not site.wp_app_password:
                 site.wp_app_password = shell.run(
                     f"{wp} user application-password create {q(site.wp_admin_user)} youpii --porcelain"
@@ -1016,6 +1038,8 @@ def origin_cert(cf: Cloudflare, domain: str) -> tuple[str, str]:
     """Certificat d'origine pour « domain » et « *.domain », gardé sur le disque de Youpii
     (dossier ssl/, lisible par Youpii seulement) : un seul certificat sert tous les
     sous-domaines du domaine de base."""
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", domain):
+        raise ProvisionError(f"domaine invalide pour le certificat : {domain!r}")
     folder = Path(config.VERSIONS_DIR).resolve().parent / "ssl"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     crt, key = folder / f"{domain}.crt", folder / f"{domain}.key"

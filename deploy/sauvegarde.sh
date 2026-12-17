@@ -23,6 +23,7 @@ installer() {
         umask 077
         cat > "$REGLAGES" <<'EOF'
 # Stockage objet (exemple Contabo : s3:https://eu2.contabostorage.com/youpii-sauvegardes)
+# Valeurs avec espaces ou caractères spéciaux ($, `, ") : entre guillemets simples.
 RESTIC_REPOSITORY=
 # Mot de passe de chiffrement : à garder AUSSI hors du serveur (gestionnaire de mots de passe).
 # Sans lui, les sauvegardes sont illisibles, même pour vous.

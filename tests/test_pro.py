@@ -90,7 +90,7 @@ class FakeShell:
     def __init__(self):
         self.commands = []
 
-    def run(self, command, timeout=300):
+    def run(self, command, timeout=300, stdin=None):
         self.commands.append(command)
         return ""
 

@@ -804,6 +804,11 @@ def test_purge_endpoint_checks_signature_and_groups_requests(web, plan, monkeypa
                purge_secret="cle").save(parcours.store("studio").dir / "en_ligne.json")
     ts = str(int(_time.time()))
     sig = hmac.new(b"cle", ts.encode(), hashlib.sha256).hexdigest()
+    # Youpii local (réglage par défaut) : refus de toute demande venue d'ailleurs ou par le proxy.
+    assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig}).status_code == 404
+    web = TestClient(web.app, client=("127.0.0.1", 50000))
+    assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig},
+                    headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 404
     assert web.post("/api/purge/studio", json={"ts": ts, "sig": "faux"}).status_code == 403
     assert web.post("/api/purge/inconnu", json={"ts": ts, "sig": sig}).status_code == 403
     old = str(int(_time.time()) - 900)

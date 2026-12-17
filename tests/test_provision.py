@@ -161,11 +161,13 @@ class FakeCloudflare:
 class FakeShell:
     def __init__(self, installed: bool = False):
         self.commands: list[str] = []
+        self.stdins: list = []
         self.uploads: list[str] = []
         self.installed = installed
 
-    def run(self, command: str, timeout: int = 300) -> str:
+    def run(self, command: str, timeout: int = 300, stdin=None) -> str:
         self.commands.append(command)
+        self.stdins.append(stdin)
         if command.endswith("core is-installed") and not self.installed:
             raise ProvisionError("pas installé")
         if "extension_loaded" in command:
@@ -243,6 +245,11 @@ def test_full_provisioning(tmp_path):
     assert site.wp_app_password == "AbCd EfGh IjKl"
     assert site.etapes == ["dns", "client", "web", "database", "wordpress"]
     assert site.db_password and site.wp_admin_password and site.ispc_password
+    # Aucun secret en argument (visible par les autres utilisateurs du serveur) : entrée standard.
+    for secret in (site.db_password, site.wp_admin_password, site.purge_secret):
+        assert secret not in joined
+        assert any(secret in (i or "") for i in shell.stdins)
+    assert "--dbpass=__YOUPII_DBPASS__" in joined and "--prompt=admin_password > /dev/null" in joined
 
 
 def test_rerun_skips_done_steps(tmp_path):
@@ -368,7 +375,11 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
     assert comptes.find(brief_mail)["sites"] == ["studio"]
 
     comptes.add_site("client@exemple.org", "autre-site")
-    cli.main(["mettre-en-ligne", "studio", "--compte", "client@exemple.org"])
+    # Un site n'appartient qu'à un compte : pas de publication pour le compte d'un autre client.
+    with pytest.raises(SystemExit, match="autre compte"):
+        cli.main(["mettre-en-ligne", "studio", "--compte", "client@exemple.org"])
+    assert comptes.account_of("studio") == brief_mail
+    cli.main(["mettre-en-ligne", "studio", "--compte", brief_mail])
     out = capsys.readouterr().out
     assert "https://studio.youpii.africa" in out
     assert published["auth"] == ("https://studio.youpii.africa", "admin-x", "app pw")
@@ -398,11 +409,11 @@ def test_ispconfig_sql_error_is_shortened():
 
 def test_install_does_not_wait_on_non_database_errors(tmp_path):
     class Broken(FakeShell):
-        def run(self, command, timeout=300):
+        def run(self, command, timeout=300, stdin=None):
             if "core install" in command:
                 self.commands.append(command)
                 raise ProvisionError("Error: extension mysqli manquante")
-            return super().run(command, timeout)
+            return super().run(command, timeout, stdin)
 
     shell = Broken()
     zip_path = tmp_path / "theme.zip"
@@ -556,7 +567,8 @@ def test_provisioning_sets_cache_rules_and_purge_key(tmp_path):
     assert len(cf.phases["http_request_cache_settings"]["rules"]) == 2
     assert site.purge_secret
     cmd = next(c for c in shell.commands if "youpii_purge_key" in c)
-    assert "/api/purge/studio-lagune" in cmd and site.purge_secret in cmd
+    assert "/api/purge/studio-lagune" in "\n".join(shell.commands) and site.purge_secret not in cmd
+    assert shell.stdins[shell.commands.index(cmd)] == site.purge_secret
 
 
 def test_strict_ssl_installs_origin_certificate_before_rule(tmp_path, monkeypatch):
@@ -583,3 +595,29 @@ def test_strict_ssl_installs_origin_certificate_before_rule(tmp_path, monkeypatc
     ispc2 = FakeISPConfig()
     provisioner(ispc2, cf, FakeShell()).run(brief(), _site("autre", "youpii.africa"), str(zip_path))
     assert len(cf.certificates) == 1
+
+
+def test_cli_compte_requires_code_for_new_account(tmp_path, monkeypatch):
+    from youpii import cli, comptes, config
+    from youpii.plan import SitePlan
+    from youpii.versions import VersionStore
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.setenv("YOUPII_COMPTES", str(tmp_path / "comptes.json"))
+    VersionStore(tmp_path, "studio").save(
+        SitePlan.model_validate_json((EXEMPLES / "plan_agence.json").read_text(encoding="utf-8")))
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    with pytest.raises(SystemExit, match="non vérifiée"):
+        cli.main(["compte", "nouveau@exemple.org", "--site", "studio"])
+    assert comptes.find("nouveau@exemple.org") is None
+
+    sent = []
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(comptes, "mail_ready", lambda: True)
+    monkeypatch.setattr(comptes, "send_code_email", lambda e, c, *a: sent.append((e, c)))
+    monkeypatch.setattr("builtins.input", lambda prompt: sent[-1][1])
+    cli.main(["compte", "nouveau@exemple.org", "--site", "studio"])
+    assert comptes.find("nouveau@exemple.org")["sites"] == ["studio"]
+    comptes.add_site("autre@exemple.org", "x")
+    with pytest.raises(SystemExit, match="autre compte"):
+        cli.main(["compte", "autre@exemple.org", "--site", "studio"])

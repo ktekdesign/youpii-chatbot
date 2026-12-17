@@ -184,6 +184,10 @@ def cmd_mettre_en_ligne(args) -> None:
     email = comptes.clean_email(getattr(args, "compte", None) or "") or ""
     if getattr(args, "compte", None) and not (email and comptes.find(email)):
         sys.exit(f"« {args.compte} » n'est pas un compte vérifié : le client doit d'abord vérifier son e-mail dans le chat.")
+    owner = comptes.account_of(args.site)
+    if email and owner and owner != email:
+        # Un site n'appartient qu'à un compte : pas de publication pour le compte d'un autre client.
+        sys.exit(f"Le site « {args.site} » appartient déjà à un autre compte : --compte refusé.")
     print(f"Mise en ligne de « {args.site} »")
 
     def run(account: str):
@@ -249,6 +253,28 @@ def _verify_email_interactively(site_id: str) -> str:
             print("Code incorrect.")
 
 
+def _check_code(email: str) -> bool:
+    """Envoie un code à `email` et le fait saisir dans le terminal."""
+    from . import comptes
+
+    if not sys.stdin.isatty() or not comptes.mail_ready():
+        print("Vérification impossible : il faut un terminal et l'envoi d'e-mails configuré (YOUPII_SMTP_*).")
+        return False
+    pending = comptes.new_code(email, True, comptes.send_code_email)
+    print(f"Code envoyé à {email} (valable {comptes.CODE_TTL // 60} minutes).")
+    while True:
+        code = input("Code reçu (vide pour abandonner) : ").strip()
+        if not code:
+            return False
+        ok = pending.check(code)
+        if ok:
+            return True
+        if ok is None:
+            print("Code expiré ou trop d'essais.")
+            return False
+        print("Code incorrect.")
+
+
 def cmd_web(args) -> None:
     from .web.app import serve
 
@@ -275,6 +301,12 @@ def cmd_compte(args) -> None:
         sys.exit(f"Adresse e-mail invalide : {args.email}")
     if not _store(args.site).latest():
         sys.exit(f"Aucune version pour « {args.site} ».")
+    owner = comptes.account_of(args.site)
+    if owner and owner != email:
+        sys.exit(f"Le site « {args.site} » appartient déjà à un autre compte.")
+    if not comptes.find(email) and not _check_code(email):
+        # Règle : un compte = une adresse vérifiée par code, sans exception.
+        sys.exit("Adresse non vérifiée : le compte n'est pas créé.")
     comptes.add_site(email, args.site)
     print(f"Le site « {args.site} » est rangé dans le compte {email}.")
 

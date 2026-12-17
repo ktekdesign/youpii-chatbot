@@ -10,3 +10,4 @@ deploy
 *.zip
 *.json
 !pyproject.toml
+build
