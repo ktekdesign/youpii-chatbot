@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.5');
+define('YOUPII_THEME_VERSION', '0.4.6');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -53,6 +53,30 @@ add_action('init', function () {
             return preg_match('/^[A-Za-z0-9+:;@&=,.]{0,300}$/', $value) ? $value : '';
         },
     ]);
+    // Données SEO écrites par Youpii (JSON) : type, nom, description, coordonnées, photo.
+    register_setting('general', 'youpii_seo', [
+        'type' => 'string',
+        'default' => '',
+        'show_in_rest' => true,
+        'sanitize_callback' => function ($value) {
+            $data = json_decode((string) $value, true);
+            if (!is_array($data)) {
+                return '';
+            }
+            $clean = [];
+            foreach (['type', 'name', 'description', 'telephone', 'email', 'address'] as $key) {
+                if (isset($data[$key]) && is_string($data[$key])) {
+                    $clean[$key] = sanitize_text_field($data[$key]);
+                }
+            }
+            if (isset($data['image']) && is_string($data['image'])) {
+                $clean['image'] = esc_url_raw($data['image']);
+            }
+            return wp_json_encode($clean);
+        },
+    ]);
+    // Description des pages (meta description) : l'extrait de la page.
+    add_post_type_support('page', 'excerpt');
     register_setting('general', 'youpii_email_contact', [
         'type' => 'string',
         'default' => '',
@@ -236,3 +260,163 @@ foreach (['deleted_post', 'trashed_post', 'untrashed_post', 'wp_update_nav_menu'
     add_action($youpii_hook, 'youpii_theme_purge_soon');
 }
 unset($youpii_hook);
+
+/* ---------------------------------------------------------------------------------------
+ * Référencement (SEO) : description, Open Graph (partage WhatsApp, Facebook), données
+ * structurées schema.org, pas d'indexation des recherches et des pages introuvables.
+ * Le titre (<title>), l'adresse canonique et le plan du site (wp-sitemap.xml) viennent de
+ * WordPress. Désactivé si une extension SEO (Yoast, Rank Math, SEOPress...) est active.
+ * ------------------------------------------------------------------------------------- */
+function youpii_theme_seo_plugin_active()
+{
+    return defined('WPSEO_VERSION') || defined('RANK_MATH_VERSION') || defined('SEOPRESS_VERSION')
+        || defined('AIOSEO_VERSION') || class_exists('The_SEO_Framework\\Load');
+}
+
+function youpii_theme_seo_data()
+{
+    $data = json_decode((string) get_option('youpii_seo'), true);
+    return is_array($data) ? $data : [];
+}
+
+function youpii_theme_clip($text, $max = 158)
+{
+    $text = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags((string) $text)));
+    if (function_exists('mb_strlen') && mb_strlen($text) > $max) {
+        $cut = mb_substr($text, 0, $max - 1);
+        $space = mb_strrpos($cut, ' ');
+        return rtrim($space > 80 ? mb_substr($cut, 0, $space) : $cut, " ,.;:") . '…';
+    }
+    return $text;
+}
+
+function youpii_theme_description()
+{
+    $seo = youpii_theme_seo_data();
+    $text = '';
+    if (is_singular()) {
+        $post = get_queried_object();
+        if ($post && has_excerpt($post)) {
+            $text = $post->post_excerpt;
+        } elseif (is_front_page() && !empty($seo['description'])) {
+            $text = $seo['description'];
+        } elseif ($post) {
+            $text = strip_shortcodes($post->post_content);
+        }
+    } elseif (is_category() || is_tag() || is_tax()) {
+        $text = term_description();
+    }
+    if (trim(wp_strip_all_tags((string) $text)) === '') {
+        $text = !empty($seo['description']) ? $seo['description'] : get_bloginfo('description');
+    }
+    return youpii_theme_clip($text);
+}
+
+function youpii_theme_current_url()
+{
+    if (is_singular()) {
+        $url = wp_get_canonical_url();
+        if ($url) {
+            return $url;
+        }
+    }
+    global $wp;
+    return home_url(user_trailingslashit(isset($wp->request) ? $wp->request : ''));
+}
+
+add_action('wp_head', function () {
+    if (youpii_theme_seo_plugin_active()) {
+        return;
+    }
+    $seo = youpii_theme_seo_data();
+    $description = youpii_theme_description();
+    $title = wp_get_document_title();
+    $image = '';
+    if (is_singular() && has_post_thumbnail()) {
+        $image = get_the_post_thumbnail_url(get_queried_object_id(), 'large');
+    }
+    if (!$image && !empty($seo['image'])) {
+        $image = $seo['image'];
+    }
+    $is_post = is_singular('post');
+
+    if ($description !== '') {
+        echo '<meta name="description" content="' . esc_attr($description) . '">' . "\n";
+    }
+    $og = [
+        'og:type' => $is_post ? 'article' : 'website',
+        'og:site_name' => get_bloginfo('name'),
+        'og:title' => $title,
+        'og:description' => $description,
+        'og:url' => youpii_theme_current_url(),
+        'og:locale' => get_locale(),
+        'og:image' => $image,
+    ];
+    foreach ($og as $property => $content) {
+        if ($content) {
+            echo '<meta property="' . esc_attr($property) . '" content="' . esc_attr($content) . '">' . "\n";
+        }
+    }
+    echo '<meta name="twitter:card" content="' . ($image ? 'summary_large_image' : 'summary') . '">' . "\n";
+
+    // Données structurées schema.org (JSON-LD).
+    $organization = [
+        '@type' => (isset($seo['type']) && $seo['type'] === 'LocalBusiness') ? 'LocalBusiness' : 'Organization',
+        '@id' => home_url('/#organisation'),
+        'name' => !empty($seo['name']) ? $seo['name'] : get_bloginfo('name'),
+        'url' => home_url('/'),
+    ];
+    foreach (['description', 'telephone', 'email', 'image'] as $key) {
+        if (!empty($seo[$key])) {
+            $organization[$key] = $seo[$key];
+        }
+    }
+    if (!empty($seo['address'])) {
+        $organization['address'] = ['@type' => 'PostalAddress', 'streetAddress' => $seo['address']];
+    }
+    $graph = [];
+    if (is_front_page()) {
+        $graph[] = $organization;
+        $graph[] = [
+            '@type' => 'WebSite',
+            '@id' => home_url('/#site'),
+            'url' => home_url('/'),
+            'name' => get_bloginfo('name'),
+            'inLanguage' => get_bloginfo('language'),
+            'publisher' => ['@id' => home_url('/#organisation')],
+        ];
+    } elseif ($is_post) {
+        $article = [
+            '@type' => 'BlogPosting',
+            'headline' => get_the_title(),
+            'datePublished' => get_the_date('c'),
+            'dateModified' => get_the_modified_date('c'),
+            'mainEntityOfPage' => youpii_theme_current_url(),
+            'inLanguage' => get_bloginfo('language'),
+            'author' => ['@type' => 'Organization', 'name' => $organization['name']],
+            'publisher' => $organization,
+        ];
+        if ($description !== '') {
+            $article['description'] = $description;
+        }
+        if ($image) {
+            $article['image'] = $image;
+        }
+        $graph[] = $article;
+    }
+    if ($graph) {
+        echo '<script type="application/ld+json">'
+            . wp_json_encode(['@context' => 'https://schema.org', '@graph' => $graph],
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
+            . '</script>' . "\n";
+    }
+}, 2);
+
+// Recherches et pages introuvables : pas d'indexation (contenu sans valeur pour Google).
+add_filter('wp_robots', function ($robots) {
+    if (is_search() || is_404()) {
+        $robots['noindex'] = true;
+        $robots['follow'] = true;
+    }
+    return $robots;
+});

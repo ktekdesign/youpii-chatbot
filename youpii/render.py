@@ -629,9 +629,103 @@ def render_don(s: Don, tinted: bool = False, **_) -> str:
     )
 
 
-def render_actualites(s: Actualites, tinted: bool = False, **_) -> str:
-    latest = f'<!-- wp:latest-posts {{"postsToShow":{s.nombre},"displayPostDate":true}} /-->'
-    return group([section_head(s.titre), latest], background=_bg(tinted))
+def post_card(lang: str, title_level: int = 3) -> str:
+    """Modèle d'un article dans une liste (Query Loop) : image, catégorie, titre, date, extrait."""
+    more = escape(site_text(lang, "lire_suite"))
+    return (
+        '<!-- wp:group {"className":"yp-post","layout":{"type":"default"}} -->\n'
+        '<div class="wp-block-group yp-post">'
+        '<!-- wp:post-featured-image {"isLink":true,"aspectRatio":"16/10","className":"yp-post-img"} /-->\n'
+        '<!-- wp:group {"className":"yp-post-body","layout":{"type":"default"}} -->\n'
+        '<div class="wp-block-group yp-post-body">'
+        '<!-- wp:post-terms {"term":"category","className":"yp-post-cat"} /-->\n'
+        f'<!-- wp:post-title {{"level":{title_level},"isLink":true,"className":"yp-post-title"}} /-->\n'
+        '<!-- wp:post-date {"className":"yp-post-date"} /-->\n'
+        f'<!-- wp:post-excerpt {_attrs({"moreText": more, "excerptLength": 24, "className": "yp-post-excerpt"})} /-->'
+        '</div>\n<!-- /wp:group --></div>\n<!-- /wp:group -->'
+    )
+
+
+def query_pagination(lang: str) -> str:
+    """Pagination numérotée (précédent, 1 2 3, suivant)."""
+    prev = _attrs({"label": site_text(lang, "precedent")})
+    nxt = _attrs({"label": site_text(lang, "suivant")})
+    return (
+        '<!-- wp:query-pagination {"paginationArrow":"arrow","className":"yp-pagination",'
+        '"layout":{"type":"flex","justifyContent":"center"}} -->\n'
+        f"<!-- wp:query-pagination-previous{prev} /-->\n"
+        '<!-- wp:query-pagination-numbers {"midSize":1} /-->\n'
+        f"<!-- wp:query-pagination-next{nxt} /-->\n"
+        "<!-- /wp:query-pagination -->"
+    )
+
+
+def posts_query(lang: str, per_page: int, paginate: bool, inherit: bool = False, query_id: int = 1,
+                title_level: int = 3, empty: str = "") -> str:
+    """Boucle d'articles (bloc Query) : cartes ou liste selon le style (classe yp-posts)."""
+    query = {"perPage": per_page, "pages": 0, "offset": 0, "postType": "post", "order": "desc",
+             "orderBy": "date", "inherit": inherit}
+    attrs = {"queryId": query_id, "query": query, "className": "yp-posts"}
+    no_results = (
+        "<!-- wp:query-no-results -->\n"
+        + paragraph_html(escape(empty or site_text(lang, "aucun_article")), class_name="yp-posts-vide")
+        + "\n<!-- /wp:query-no-results -->"
+    )
+    return (
+        f"<!-- wp:query{_attrs(attrs)} -->\n"
+        '<div class="wp-block-query yp-posts">'
+        '<!-- wp:post-template {"className":"yp-posts-grid","layout":{"type":"grid","columnCount":3}} -->\n'
+        f"{post_card(lang, title_level)}\n"
+        "<!-- /wp:post-template -->\n"
+        + (query_pagination(lang) + "\n" if paginate else "")
+        + no_results
+        + "</div>\n<!-- /wp:query -->"
+    )
+
+
+def render_actualites(s: Actualites, tinted: bool = False, lang: str = "fr", **_) -> str:
+    return group([section_head(s.titre), posts_query(lang, s.nombre, s.pagination)], background=_bg(tinted))
+
+
+def seo_data(plan: SitePlan) -> dict:
+    """Données pour les moteurs de recherche, lues par le thème (balises meta, Open Graph,
+    données structurées schema.org) : nom, description, coordonnées, photo principale."""
+    from .plan import iter_images
+
+    contact = next((sec for p in plan.pages for sec in p.sections if isinstance(sec, Contact)), None)
+    image = next((img.url for img in iter_images(plan) if img.url and img.url.startswith("http")), "")
+    data = {
+        "type": "LocalBusiness" if contact and contact.adresse else "Organization",
+        "name": plan.nom,
+        "description": plan.pages[0].description or plan.slogan,
+        "image": image,
+    }
+    if contact:
+        data.update({k: v for k, v in (("telephone", contact.telephone), ("email", contact.email),
+                                       ("address", contact.adresse)) if v})
+    return data
+
+
+def render_blog_template(lang: str = "fr") -> str:
+    """Modèle « index » du thème (archives, catégories, recherche), écrit à la publication
+    dans la langue du site : titre de l'archive, articles en cartes ou liste, pagination.
+    La version française est aussi le fichier templates/index.html du thème."""
+    main = (
+        '<!-- wp:group {"tagName":"main","className":"yp-main yp-blog","style":{"spacing":{"padding":'
+        '{"top":"var:preset|spacing|60","bottom":"var:preset|spacing|70"}}},"layout":{"type":"constrained"}} -->\n'
+        '<main class="wp-block-group yp-main yp-blog" style="padding-top:var(--wp--preset--spacing--60);'
+        'padding-bottom:var(--wp--preset--spacing--70)">'
+        '<!-- wp:query-title {"type":"archive","showPrefix":false,"className":"yp-blog-title"} /-->\n'
+        '<!-- wp:query-title {"type":"search","className":"yp-blog-title"} /-->\n'
+        '<!-- wp:term-description {"className":"yp-lead"} /-->\n'
+        + posts_query(lang, 9, True, inherit=True, query_id=0, title_level=2, empty=site_text(lang, "rien_trouve"))
+        + "</main>\n<!-- /wp:group -->"
+    )
+    return (
+        '<!-- wp:template-part {"slug":"header","tagName":"header"} /-->\n\n'
+        + main
+        + '\n\n<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->'
+    )
 
 
 # --- En-tête et pied de page (parties du thème Youpii) ---------------------------
@@ -827,6 +921,13 @@ SEPARATEURS = {
         ".yp-hero{clip-path:inset(0 clamp(8px,2vw,24px) 6px round 0 0 calc(var(--yp-k,1)*44px) calc(var(--yp-k,1)*44px))}"
     ),
 }
+# Articles en liste : une colonne, image à gauche (au-dessus sur téléphone).
+LISTE_ARTICLES = (
+    ".yp-posts .yp-posts-grid{grid-template-columns:1fr!important;max-width:900px;margin-left:auto;margin-right:auto}"
+    "@media (min-width:700px){.yp-posts .yp-post:has(.yp-post-img){display:grid;grid-template-columns:34% minmax(0,1fr);align-items:stretch}"
+    ".yp-posts .yp-post-img{min-width:0;overflow:hidden;height:100%;width:auto!important;aspect-ratio:auto!important}.yp-posts .yp-post-img a{height:100%}"
+    ".yp-posts .yp-post-img img{width:100%!important;height:100%!important;min-height:200px;aspect-ratio:auto!important}}"
+)
 # Espacement des sections : on ajuste les tailles d'espacement du thème.
 RYTHMES = {
     "aere": ":root,body{--wp--preset--spacing--70:clamp(4.5rem,11vw,8.5rem);--wp--preset--spacing--60:clamp(3rem,7vw,5rem)}",
@@ -849,6 +950,8 @@ def style_css(plan: SitePlan) -> str:
                    ".has-youpii-doux-background-color .yp-card{background:#fff!important}")
     if st.titres == "majuscules":
         css.append("h1,h2,h3,.yp-logo{text-transform:uppercase;letter-spacing:.03em!important}")
+    if st.articles == "liste":
+        css.append(LISTE_ARTICLES)
     css.append(SEPARATEURS.get(st.separateurs, ""))
     css.append(RYTHMES.get(st.rythme, ""))
     if font_choice(st)[0] in ("Bebas Neue", "Oswald"):  # polices étroites : un peu plus grandes

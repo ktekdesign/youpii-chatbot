@@ -2,7 +2,7 @@
 define('ABSPATH', '/');
 define('HOUR_IN_SECONDS', 3600);
 $GLOBALS['hooks']=[]; $GLOBALS['mails']=[]; $GLOBALS['posts']=[]; $GLOBALS['transients']=[];
-function add_action($h,$cb){ $GLOBALS['hooks'][$h][]=$cb; }
+function add_action($h,$cb){ $GLOBALS['hooks'][$h][]=$cb; } function add_filter($h,$cb,...$a){ $GLOBALS["filters"][$h][]=$cb; }
 function register_setting(...$a){} function register_post_type(...$a){} function __($s){return $s;} function get_theme_file_uri($f){return $f;}
 function register_rest_route($ns,$r,$args){ $GLOBALS['route']=$args; }
 function home_url($p='/'){ return 'https://site.test'.$p; }

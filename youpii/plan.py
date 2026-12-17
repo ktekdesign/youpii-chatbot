@@ -211,7 +211,12 @@ class Actualites(BaseModel):
 
     type: Literal["actualites"]
     titre: str
-    nombre: Literal[3, 6]
+    nombre: Literal[3, 6, 9, 12] = Field(description="Articles par page.")
+    pagination: bool = Field(
+        default=True,
+        description="Pages numérotées sous les articles. true sur la page Blog/Actualités, "
+        "false pour un simple aperçu des derniers articles (ex. sur l'accueil).",
+    )
 
 
 Section = Annotated[
@@ -291,6 +296,8 @@ class Style(BaseModel):
     separateurs: Literal["aucun", "biais", "arrondi"] = Field(
         default="aucun", description="Transitions entre sections colorées : nettes, en biais, ou blocs arrondis.")
     rythme: Literal["normal", "aere", "compact"] = Field(default="normal", description="Espacement des sections.")
+    articles: Literal["cartes", "liste"] = Field(
+        default="cartes", description="Blog, actualités et archives : articles en cartes (grille) ou en liste.")
 
     @field_validator("couleur_fonce")
     @classmethod
@@ -310,6 +317,8 @@ class Style(BaseModel):
 class Page(BaseModel):
     titre: str
     slug: str = Field(description="Minuscules, chiffres et tirets. La page d'accueil a le slug « accueil ».")
+    description: str = Field(default="", description="Description pour Google (balise meta description) : "
+                             "une phrase de 120 à 155 caractères, avec l'activité et la ville, qui donne envie de cliquer.")
     parent: str = Field(default="", description="Slug d'une page du menu principal sous laquelle cette page "
                         "apparaît en sous-menu (au survol). Vide = page du menu principal.")
     sections: list[Section]

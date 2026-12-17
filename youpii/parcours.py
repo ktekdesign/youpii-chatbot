@@ -91,6 +91,7 @@ VARIANTES = {
     "cartes": ("ombre", ["ombre", "bordure", "teinte"]),
     "boutons": ("degrade", ["degrade", "plein"]),
     "accroche": ("photo", ["photo", "centre", "partage"]),
+    "articles": ("cartes", ["cartes", "liste"]),
 }
 
 

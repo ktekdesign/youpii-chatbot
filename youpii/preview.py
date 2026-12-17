@@ -61,6 +61,37 @@ img{max-width:100%%;height:auto;display:block}
 
 
 
+def sample_posts(lang: str) -> Callable[[str], str]:
+    """Les listes d'articles sont calculées par WordPress : l'aperçu montre 3 cartes
+    d'exemple et la pagination, pour que le client voie la mise en page."""
+    import re
+
+    from .langues import site_text
+
+    title, text = escape(site_text(lang, "exemple_article")), escape(site_text(lang, "exemple_extrait"))
+    more = escape(site_text(lang, "lire_suite"))
+    card = (
+        '<li><div class="wp-block-group yp-post"><figure class="wp-block-post-featured-image yp-post-img">'
+        '<div style="aspect-ratio:16/10;background:linear-gradient(135deg,var(--yp-soft),color-mix(in srgb,var(--yp-main) 25%,#fff))">'
+        '</div></figure><div class="wp-block-group yp-post-body">'
+        f'<h3 class="wp-block-post-title yp-post-title"><a href="#">{title}</a></h3>'
+        f'<div class="wp-block-post-excerpt yp-post-excerpt"><p class="wp-block-post-excerpt__excerpt">{text}</p>'
+        f'<p class="wp-block-post-excerpt__more-text"><a class="wp-block-post-excerpt__more-link" href="#">{more}</a></p>'
+        "</div></div></div></li>"
+    )
+    posts = f'<ul class="wp-block-post-template yp-posts-grid">{card * 3}</ul>'
+    pages = ('<nav class="wp-block-query-pagination yp-pagination" style="display:flex;justify-content:center">'
+             '<span class="page-numbers current">1</span><a class="page-numbers" href="#">2</a>'
+             f'<a class="page-numbers" href="#">{escape(site_text(lang, "suivant"))} →</a></nav>')
+
+    def apply(html: str) -> str:
+        html = re.sub(r"<!-- wp:post-template .*?<!-- /wp:post-template -->", lambda m: posts, html, flags=re.S)
+        html = re.sub(r"<!-- wp:query-pagination .*?<!-- /wp:query-pagination -->", lambda m: pages, html, flags=re.S)
+        return re.sub(r"<!-- wp:query-no-results -->.*?<!-- /wp:query-no-results -->", "", html, flags=re.S)
+
+    return apply
+
+
 def preview_pages(
     plan: SitePlan,
     page_href: Callable[[str], str] = lambda slug: f"{slug}.html",
@@ -102,9 +133,11 @@ def preview_pages(
         return html.replace('href="/"', accueil)
 
     header = render_header(plan, wp=False)
+    sample = sample_posts(plan.langue)
     footer = render_footer(plan, date.today().year)
     pages = {}
     for slug, content in render_site(plan).items():
+        content = sample(content)
         content = content.replace(
             'action="/?rest_route=/youpii/v1/contact"', 'action="#yp-envoye" onsubmit="location.hash=\'yp-envoye\';return false"'
         )

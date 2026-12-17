@@ -7,6 +7,7 @@ Le site doit utiliser un thème de blocs (ex. Twenty Twenty-Five).
 
 from __future__ import annotations
 
+import json
 import mimetypes
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +19,8 @@ import httpx
 from .plan import SitePlan, is_remote, iter_images
 from datetime import date
 
-from .render import fonts_for, global_styles, render_footer, render_header, render_site, site_whatsapp
+from .render import (fonts_for, global_styles, render_blog_template, render_footer, render_header, render_site,
+                     seo_data, site_whatsapp)
 
 
 class WordPressError(RuntimeError):
@@ -54,9 +56,11 @@ class WordPressClient:
             raise WordPressError(f"{method} {path} : HTTP {r.status_code} {r.text[:300]}")
         return r
 
-    def upsert_page(self, slug: str, title: str, content: str, menu_order: int) -> int:
+    def upsert_page(self, slug: str, title: str, content: str, menu_order: int, excerpt: str = "") -> int:
         existing = self._request("GET", "/wp/v2/pages", params={"slug": slug, "status": "any", "context": "edit"}).json()
         body = {"slug": slug, "title": title, "content": content, "status": "publish", "menu_order": menu_order}
+        if excerpt:  # description pour Google (meta description, écrite par le thème)
+            body["excerpt"] = excerpt
         if existing:
             page_id = existing[0]["id"]
             self._request("POST", f"/wp/v2/pages/{page_id}", json=body)
@@ -103,6 +107,10 @@ class WordPressClient:
         """Remplace une partie du thème (en-tête, pied de page) par le contenu généré."""
         self._request("POST", f"/wp/v2/template-parts/{theme}//{slug}", json={"content": content})
 
+    def set_template(self, theme: str, slug: str, content: str) -> None:
+        """Remplace un modèle du thème (ex. index : archives et recherche)."""
+        self._request("POST", f"/wp/v2/templates/{theme}//{slug}", json={"content": content})
+
     def set_global_styles(self, styles: dict, theme: dict | None = None) -> None:
         theme = theme or self.active_theme()
         links = theme.get("_links", {}).get("wp:user-global-styles", [])
@@ -143,13 +151,14 @@ class WordPressClient:
                 img.url = uploaded[img.url]
         contents = render_site(plan)
         ids = {
-            page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order)
+            page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order, page.description)
             for order, page in enumerate(plan.pages)
         }
         extra = {
             "youpii_whatsapp": site_whatsapp(plan),
             "youpii_ambiance": plan.style.ambiance,
             "youpii_fonts": fonts_for(plan.style)["google"],
+            "youpii_seo": json.dumps(seo_data(plan), ensure_ascii=False),
         }
         emails = [s.email for p in plan.pages for s in p.sections if s.type == "contact" and s.email]
         if emails:
@@ -161,4 +170,5 @@ class WordPressClient:
         if theme_active:
             self.set_template_part("youpii", "header", render_header(plan))
             self.set_template_part("youpii", "footer", render_footer(plan, date.today().year))
+            self.set_template("youpii", "index", render_blog_template(plan.langue))
         return PublishResult(pages=ids, front_page_id=ids["accueil"], theme_active=theme_active)

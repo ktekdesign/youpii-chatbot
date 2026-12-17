@@ -258,3 +258,44 @@ def test_diversify_is_seeded_and_keeps_ai_choices(plan):
     a, b = plan.style.model_copy(), plan.style.model_copy()
     diversify(a, "x"); diversify(b, "x")
     assert a == b
+
+
+def test_news_section_is_a_paginated_query(plan):
+    from youpii.plan import Actualites
+    from youpii.render import render_actualites
+
+    html = render_actualites(Actualites(type="actualites", titre="Actualités", nombre=6), lang="fr")
+    assert '<!-- wp:query {"queryId":1,"query":{"perPage":6' in html and '"inherit":false' in html
+    assert "wp:query-pagination-numbers" in html and "Lire la suite" in html and "yp-posts-grid" in html
+    assert_balanced(html)
+    teaser = render_actualites(Actualites(type="actualites", titre="Actualités", nombre=3, pagination=False), lang="en")
+    assert "query-pagination" not in teaser and "Read more" in teaser
+
+
+def test_blog_template_matches_theme_file():
+    from youpii.preview import THEME_DIR
+    from youpii.render import render_blog_template
+
+    assert (THEME_DIR / "templates" / "index.html").read_text(encoding="utf-8").strip() == render_blog_template("fr").strip()
+    assert '"inherit":true' in render_blog_template("pt") and "Seguinte" in render_blog_template("pt")
+
+
+def test_list_style_and_seo_data(plan):
+    from youpii.render import seo_data
+
+    plan.style.articles = "liste"
+    assert "grid-template-columns:1fr" in global_styles(plan)["styles"]["css"]
+    plan.pages[0].description = "Soutien scolaire à Cotonou."
+    data = seo_data(plan)
+    assert data["name"] == plan.nom and data["description"] == "Soutien scolaire à Cotonou."
+    assert data["type"] == "LocalBusiness" and data["telephone"]
+
+
+def test_preview_shows_sample_posts(plan):
+    from youpii.plan import Actualites
+    from youpii.preview import preview_pages
+
+    plan.pages[1].sections.append(Actualites(type="actualites", titre="Actualités", nombre=6))
+    page = preview_pages(plan)[plan.pages[1].slug]
+    assert page.count('class="wp-block-group yp-post"') == 3 and "page-numbers current" in page
+    assert "Aucun article" not in page
