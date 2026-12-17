@@ -30,6 +30,26 @@ class Image(BaseModel):
         description="Mots-clés en anglais pour une banque d'images si url est vide, sinon chaîne vide."
     )
     alt: str = Field(description="Description courte de l'image, en français, pour l'accessibilité.")
+    credit: str = Field(default="", description="Rempli par le code (auteur et banque d'images). Laisse vide.")
+
+
+def iter_images(plan: "SitePlan"):
+    """Parcourt toutes les images d'un plan, y compris celles des listes (équipe, galerie)."""
+    for page in plan.pages:
+        for section in page.sections:
+            for value in section.__dict__.values():
+                if isinstance(value, Image):
+                    yield value
+                elif isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, Image):
+                            yield item
+                        elif isinstance(getattr(item, "image", None), Image):
+                            yield item.image
+
+
+def is_remote(url: str) -> bool:
+    return url.startswith(("http://", "https://"))
 
 
 class Bouton(BaseModel):

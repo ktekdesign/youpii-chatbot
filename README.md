@@ -38,15 +38,19 @@ pip install -e '.[dev]'
 ant auth login   # ou définir ANTHROPIC_API_KEY
 ```
 
-Recommandé : `PEXELS_API_KEY` (clé gratuite sur pexels.com/api). Avec elle, `generer`
-ajoute automatiquement des photos ; sans elle, le site n'a pas de photos.
+Recommandé : `PIXABAY_API_KEY`. Créez un compte gratuit sur pixabay.com, puis ouvrez
+pixabay.com/api/docs : votre clé s'affiche dans la section « Parameters ». Avec elle,
+`generer` ajoute automatiquement des photos ; sans elle, le site n'a pas de photos.
+Les photos sont téléchargées dans `versions/<site>/medias/`, puis envoyées dans la
+médiathèque WordPress à la publication (Pixabay interdit d'utiliser ses URL directement).
+Une ancienne clé `PEXELS_API_KEY` fonctionne aussi (Pexels ne délivre plus de clés).
 
 ## Essai complet
 
 ```bash
 youpii entretien --sortie brief.json          # répondre aux questions de Youpii
 youpii generer brief.json --site mon-site     # crée la version 1 du plan
-youpii images mon-site                        # complète les photos (si clé Pexels)
+youpii images mon-site                        # complète les photos (si clé Pixabay)
 youpii apercu mon-site                        # aperçu HTML dans apercu/mon-site/
 youpii modifier mon-site "Mets plutôt du vert"
 youpii retour mon-site                        # annule la dernière modification

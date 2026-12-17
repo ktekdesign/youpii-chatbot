@@ -64,16 +64,17 @@ def cmd_entretien(args) -> None:
 def cmd_generer(args) -> None:
     from .ai import generate_plan
 
-    from .images import fill_stock_images
+    from .images import fill_stock_images, provider_name
 
     brief = Brief.model_validate_json(Path(args.brief).read_text(encoding="utf-8"))
     plan = generate_plan(brief)
-    found = fill_stock_images(plan)
-    if not os.environ.get("PEXELS_API_KEY"):
-        print("Attention : PEXELS_API_KEY absente, le site sera sans photos (voir README).")
+    store = _store(args.site)
+    found = fill_stock_images(plan, store.dir / "medias")
+    if not provider_name():
+        print("Attention : aucune clé PIXABAY_API_KEY, le site sera sans photos (voir README).")
     elif found:
-        print(f"{found} photos ajoutées depuis Pexels.")
-    number = _store(args.site).save(plan)
+        print(f"{found} photos ajoutées depuis {provider_name()}.")
+    number = store.save(plan)
     print(f"Version {number} créée : {len(plan.pages)} pages ({', '.join(p.titre for p in plan.pages)})")
     _print_missing(plan)
 
@@ -97,11 +98,12 @@ def cmd_images(args) -> None:
     from .images import fill_stock_images
 
     _, plan = _latest(args.site)
-    found = fill_stock_images(plan)
+    store = _store(args.site)
+    found = fill_stock_images(plan, store.dir / "medias")
     if not found:
-        print("Aucune image ajoutée (clé PEXELS_API_KEY absente, ou rien à chercher).")
+        print("Aucune image ajoutée (clé PIXABAY_API_KEY absente, ou rien à chercher).")
         return
-    number = _store(args.site).save(plan)
+    number = store.save(plan)
     print(f"{found} images ajoutées. Version {number} créée.")
 
 
@@ -155,7 +157,12 @@ footer{background:#1A1A1A;color:#ccc;text-align:center;padding:32px 24px;font-si
 def cmd_apercu(args) -> None:
     from .render import FONTS, render_site, tint
 
+    from .plan import is_remote, iter_images
+
     number, plan = _latest(args.site)
+    for img in iter_images(plan):  # photos locales : chemin utilisable par le navigateur
+        if img.url and not is_remote(img.url) and not img.url.startswith("file:"):
+            img.url = Path(img.url).resolve().as_uri()
     out = Path(args.dossier) / args.site
     out.mkdir(parents=True, exist_ok=True)
     css = PREVIEW_CSS % {
@@ -214,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("site")
     p.set_defaults(func=cmd_retour)
 
-    p = sub.add_parser("images", help="Compléter les images depuis Pexels")
+    p = sub.add_parser("images", help="Compléter les images (Pixabay ou Pexels)")
     p.add_argument("site")
     p.set_defaults(func=cmd_images)
 

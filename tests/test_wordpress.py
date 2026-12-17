@@ -37,3 +37,32 @@ def test_publish_creates_pages_settings_and_styles(plan):
     assert ("POST", "/wp-json/wp/v2/pages/42") in calls
     assert ("POST", "/wp-json/wp/v2/settings") in calls
     assert ("POST", "/wp-json/wp/v2/global-styles/7") in calls
+
+
+def test_local_photos_are_uploaded_to_media_library(tmp_path, plan):
+    photo = tmp_path / "pixabay-1.jpg"
+    photo.write_bytes(b"JPEG")
+    plan.pages[0].sections[0].image.url = str(photo)
+    uploads, pages = [], {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/wp/v2/media"):
+            uploads.append(request.headers["content-disposition"])
+            assert request.content == b"JPEG"
+            return httpx.Response(201, json={"id": 9, "source_url": "https://site.test/wp-content/uploads/pixabay-1.jpg"})
+        if request.method == "GET" and path.endswith("/wp/v2/pages"):
+            return httpx.Response(200, json=[])
+        if request.method == "POST" and path.endswith("/wp/v2/pages"):
+            body = json.loads(request.content)
+            pages[body["slug"]] = body["content"]
+            return httpx.Response(201, json={"id": len(pages)})
+        if path.endswith("/wp/v2/themes"):
+            return httpx.Response(200, json=[{"_links": {"wp:user-global-styles": [{"href": "x/global-styles/7"}]}}])
+        return httpx.Response(200, json={})
+
+    client = WordPressClient("https://site.test", "admin", "pw", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    client.publish(plan)
+    assert uploads == ['attachment; filename="pixabay-1.jpg"']
+    assert "https://site.test/wp-content/uploads/pixabay-1.jpg" in pages["accueil"]
+    assert plan.pages[0].sections[0].image.url == str(photo)  # le plan d'origine n'est pas modifié

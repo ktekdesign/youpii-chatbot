@@ -7,11 +7,13 @@ Le site doit utiliser un thème de blocs (ex. Twenty Twenty-Five).
 
 from __future__ import annotations
 
+import mimetypes
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
-from .plan import SitePlan
+from .plan import SitePlan, is_remote, iter_images
 from .render import global_styles, render_site
 
 
@@ -63,7 +65,29 @@ class WordPressClient:
         styles_id = links[0]["href"].rstrip("/").rsplit("/", 1)[-1]
         self._request("POST", f"/wp/v2/global-styles/{styles_id}", json=styles)
 
+    def upload_media(self, path: str, alt: str) -> str:
+        """Envoie une photo locale dans la médiathèque et renvoie son URL publique."""
+        file = Path(path)
+        mime = mimetypes.guess_type(file.name)[0] or "image/jpeg"
+        media = self._request(
+            "POST",
+            "/wp/v2/media",
+            content=file.read_bytes(),
+            headers={"Content-Disposition": f'attachment; filename="{file.name}"', "Content-Type": mime},
+        ).json()
+        if alt:
+            self._request("POST", f"/wp/v2/media/{media['id']}", json={"alt_text": alt})
+        return media["source_url"]
+
     def publish(self, plan: SitePlan) -> PublishResult:
+        # Les photos téléchargées localement passent par la médiathèque WordPress.
+        plan = plan.model_copy(deep=True)
+        uploaded: dict[str, str] = {}
+        for img in iter_images(plan):
+            if img.url and not is_remote(img.url):
+                if img.url not in uploaded:
+                    uploaded[img.url] = self.upload_media(img.url, img.alt)
+                img.url = uploaded[img.url]
         contents = render_site(plan)
         ids = {
             page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order)
