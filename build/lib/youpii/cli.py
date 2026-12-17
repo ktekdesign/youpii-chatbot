@@ -1,0 +1,280 @@
+"""Ligne de commande pour tester Youpii de bout en bout, sans interface web.
+
+    youpii entretien --sortie brief.json
+    youpii generer brief.json --site boutique-ama
+    youpii modifier boutique-ama "Mets la couleur verte de mon logo"
+    youpii retour boutique-ama
+    youpii images boutique-ama
+    youpii apercu boutique-ama
+    youpii theme
+    youpii publier boutique-ama --url https://exemple.bj --utilisateur admin
+    youpii mettre-en-ligne boutique-ama      (ISPConfig + Cloudflare + WordPress, puis publication)
+    youpii creer-site --site boutique-ama    (tout d'un coup : entretien, génération, mise en ligne)
+    youpii web                               (interface web du chat : http://127.0.0.1:8000)
+"""
+
+from __future__ import annotations
+
+import argparse
+
+import httpx
+import logging
+import os
+import sys
+from pathlib import Path
+
+from . import config
+from .plan import Brief
+from .parcours import write_theme_zip
+from .preview import preview_pages
+
+
+def _store(site: str):
+    from .versions import VersionStore
+
+    return VersionStore(config.VERSIONS_DIR, site)
+
+
+def _latest(site: str):
+    latest = _store(site).latest()
+    if not latest:
+        sys.exit(f"Aucune version pour « {site} ». Lancez d'abord : youpii generer brief.json --site {site}")
+    return latest
+
+
+def _print_missing(plan) -> None:
+    if plan.a_completer:
+        print("\nÀ compléter par le client :")
+        for item in plan.a_completer:
+            print(f"  - {item}")
+
+
+def cmd_entretien(args) -> bool:
+    from .ai import Interview
+
+    interview = Interview()
+    turn = interview.send("Bonjour, je veux créer mon site.")
+    while True:
+        print(f"\nYoupii : {turn.reply}")
+        if turn.choix:
+            for i, option in enumerate(turn.choix.options, 1):
+                print(f"  {i}. {option}")
+            hint = "un ou plusieurs numéros, ex. 1,3" if turn.choix.multiple else "un numéro"
+            print(f"  ({hint}{', ou écrivez votre réponse' if turn.choix.autre else ''})")
+        if turn.brief:
+            Path(args.sortie).write_text(turn.brief.model_dump_json(indent=2), encoding="utf-8")
+            print(f"\nBrief enregistré dans {args.sortie}")
+            return True
+        text = ""
+        while not text:  # une ligne vide ne relance pas la question
+            try:
+                text = input("\nVous : ").strip()
+            except EOFError:
+                return False
+        turn = interview.send(turn.choix.answer(text) if turn.choix else text)
+
+
+def cmd_generer(args) -> None:
+    from .ai import generate_plan
+
+    from .images import fill_stock_images, provider_name
+
+    from .ai import analyze_reference
+
+    brief = Brief.model_validate_json(Path(args.brief).read_text(encoding="utf-8"))
+    notes = ""
+    if brief.site_reference.strip():
+        print(f"Analyse du style de {brief.site_reference.strip()}...")
+        notes = analyze_reference(brief.site_reference.strip())
+        print("Style du site de référence :\n" + notes if notes else "Site de référence inaccessible : style par défaut.")
+    plan = generate_plan(brief, notes=notes)
+    store = _store(args.site)
+    found = fill_stock_images(plan, store.dir / "medias")
+    if not provider_name():
+        print("Attention : aucune clé PIXABAY_API_KEY, le site sera sans photos (voir README).")
+    elif found:
+        print(f"{found} photos ajoutées depuis {provider_name()}.")
+    number = store.save(plan)
+    (store.dir / "brief.json").write_text(brief.model_dump_json(indent=2), encoding="utf-8")
+    print(f"Version {number} créée : {len(plan.pages)} pages ({', '.join(p.titre for p in plan.pages)})")
+    _print_missing(plan)
+
+
+def cmd_modifier(args) -> None:
+    from .ai import edit_plan
+
+    _, plan = _latest(args.site)
+    new_plan = edit_plan(plan, args.demande)
+    number = _store(args.site).save(new_plan)
+    print(f"Version {number} créée.")
+    _print_missing(new_plan)
+
+
+def cmd_retour(args) -> None:
+    number, _ = _store(args.site).rollback()
+    print(f"Version précédente restaurée (enregistrée comme version {number}).")
+
+
+def cmd_images(args) -> None:
+    from .images import fill_stock_images
+
+    _, plan = _latest(args.site)
+    store = _store(args.site)
+    found = fill_stock_images(plan, store.dir / "medias")
+    if not found:
+        print("Aucune image ajoutée (clé PIXABAY_API_KEY absente, ou rien à chercher).")
+        return
+    number = store.save(plan)
+    print(f"{found} images ajoutées. Version {number} créée.")
+
+
+def cmd_apercu(args) -> None:
+    number, plan = _latest(args.site)
+    out = Path(args.dossier) / args.site
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.html"):  # pages d'une version précédente qui n'existent plus
+        old.unlink()
+    for slug, html in preview_pages(plan).items():
+        (out / f"{slug}.html").write_text(html, encoding="utf-8")
+    print(f"Aperçu de la version {number} : {out / 'accueil.html'}")
+
+
+def cmd_theme(args) -> None:
+    """Écrit le zip du thème, à installer via Apparence > Thèmes > Ajouter > Téléverser."""
+    target = Path(args.sortie)
+    write_theme_zip(target)
+    print(
+        f"Thème écrit : {target}. Installez-le dans WordPress : Apparence > Thèmes > Ajouter > "
+        "Téléverser un thème, puis activez-le."
+    )
+
+
+def cmd_publier(args) -> None:
+    from .wordpress import WordPressClient
+
+    password = os.environ.get("WP_APP_PASSWORD")
+    if not password:
+        sys.exit("Définissez WP_APP_PASSWORD (mot de passe d'application WordPress).")
+    number, plan = _latest(args.site)
+    client = WordPressClient(args.url, args.utilisateur, password)
+    result = client.publish(plan)
+    print(f"Version {number} publiée : {len(result.pages)} pages sur {args.url}")
+    others = client.other_published_pages(set(result.pages.values()))
+    if others and args.retirer_anciennes:
+        for page_id, slug in others:
+            client.unpublish_page(page_id)
+        print("Pages retirées du site (passées en brouillon, récupérables) : " + ", ".join(s for _, s in others))
+    elif others:
+        print("Ces pages publiées ne font pas partie du site généré : " + ", ".join(s for _, s in others))
+        print("Pour les retirer (en brouillon), relancez avec --retirer-anciennes.")
+    if not result.theme_active:
+        print("Attention : le thème Youpii n'est pas actif sur ce site. Sans lui, pas d'en-tête, de pied de page, "
+              "de formulaire ni de mise en forme Youpii. Créez-le avec « youpii theme », installez-le et activez-le "
+              "(Apparence > Thèmes > Ajouter > Téléverser), puis publiez à nouveau.")
+
+
+def cmd_mettre_en_ligne(args) -> None:
+    from .parcours import go_online
+
+    print(f"Mise en ligne de « {args.site} »")
+    result = go_online(args.site, progress=lambda m: print("  - " + m), sous_domaine=args.sous_domaine,
+                       brief_path=Path(args.brief) if args.brief else None)
+    print(f"\nVotre site est en ligne (version {result.version}) : {result.url}")
+    print(f"Administration : {result.url}/wp-admin/ (identifiant {result.admin_user}, "
+          f"mot de passe dans {result.state_file})")
+    print("Attention : ce fichier contient les mots de passe du client. Ne le partagez pas.")
+    _print_missing(_latest(args.site)[1])
+
+
+def cmd_web(args) -> None:
+    from .web.app import serve
+
+    print(f"Youpii est ouvert sur http://{args.hote}:{args.port} (Ctrl+C pour arrêter)")
+    serve(args.hote, args.port)
+
+
+def cmd_creer_site(args) -> None:
+    """Le parcours complet du client : entretien, génération, mise en ligne, adresse du site."""
+    brief_path = str(_store(args.site).dir / "brief.json")
+    if not cmd_entretien(argparse.Namespace(sortie=brief_path)):
+        sys.exit("Entretien interrompu : rien n'a été créé.")
+    print("\nYoupii prépare votre site, cela prend quelques minutes...")
+    cmd_generer(argparse.Namespace(brief=brief_path, site=args.site))
+    cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine))
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
+    parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
+    sub = parser.add_subparsers(required=True)
+
+    p = sub.add_parser("entretien", help="Mener l'entretien guidé dans le terminal")
+    p.add_argument("--sortie", default="brief.json")
+    p.set_defaults(func=cmd_entretien)
+
+    p = sub.add_parser("generer", help="Générer le plan du site à partir d'un brief")
+    p.add_argument("brief")
+    p.add_argument("--site", required=True, help="Identifiant du site, ex. boutique-ama")
+    p.set_defaults(func=cmd_generer)
+
+    p = sub.add_parser("modifier", help="Appliquer une demande de correction")
+    p.add_argument("site")
+    p.add_argument("demande")
+    p.set_defaults(func=cmd_modifier)
+
+    p = sub.add_parser("retour", help="Revenir à la version précédente")
+    p.add_argument("site")
+    p.set_defaults(func=cmd_retour)
+
+    p = sub.add_parser("images", help="Compléter les images (Pixabay ou Pexels)")
+    p.add_argument("site")
+    p.set_defaults(func=cmd_images)
+
+    p = sub.add_parser("apercu", help="Écrire un aperçu HTML local")
+    p.add_argument("site")
+    p.add_argument("--dossier", default="apercu")
+    p.set_defaults(func=cmd_apercu)
+
+    p = sub.add_parser("theme", aliases=["extension"], help="Écrire le zip du thème WordPress Youpii")
+    p.add_argument("--sortie", default="youpii-theme.zip")
+    p.set_defaults(func=cmd_theme)
+
+    p = sub.add_parser("publier", help="Publier la dernière version sur WordPress")
+    p.add_argument("site")
+    p.add_argument("--url", required=True)
+    p.add_argument("--utilisateur", required=True)
+    p.add_argument("--retirer-anciennes", action="store_true",
+                   help="Passer en brouillon les pages publiées qui ne sont plus dans le plan")
+    p.set_defaults(func=cmd_publier)
+
+    p = sub.add_parser("mettre-en-ligne", help="Créer client, site, base et WordPress sur le VPS, puis publier")
+    p.add_argument("site")
+    p.add_argument("--brief", help="Brief à utiliser (par défaut celui enregistré par « generer »)")
+    p.add_argument("--sous-domaine", help="Sous-domaine voulu (par défaut l'identifiant du site)")
+    p.set_defaults(func=cmd_mettre_en_ligne)
+
+    p = sub.add_parser("creer-site", help="Parcours complet : entretien, génération, mise en ligne")
+    p.add_argument("--site", required=True, help="Identifiant du site, ex. boutique-ama")
+    p.add_argument("--sous-domaine")
+    p.set_defaults(func=cmd_creer_site)
+
+    p = sub.add_parser("web", help="Lancer l'interface web du chat")
+    p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=cmd_web)
+
+    args = parser.parse_args(argv)
+    from .ai import YoupiiError
+    from .provision import ProvisionError
+    from .wordpress import WordPressError
+
+    try:
+        args.func(args)
+    except (YoupiiError, WordPressError, ProvisionError, ValueError, FileNotFoundError) as err:
+        sys.exit(f"Erreur : {err}")
+    except httpx.HTTPError as err:
+        sys.exit(f"Erreur : impossible de joindre le site ({err}). Vérifiez l'adresse et que le site est démarré.")
+
+
+if __name__ == "__main__":
+    main()

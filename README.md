@@ -109,6 +109,40 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
   (les sites générés restent dans `versions/`).
 - Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, avec le code d'accès.
 
+## Mise en production (VPS ISPConfig)
+
+Le chat tourne sur le même VPS qu'ISPConfig : un service `youpii` écoute sur
+`127.0.0.1:8000`, et un site ISPConfig (ex. `chat.<domaine>`) le rend public via un proxy.
+Fichiers dans `deploy/`. Python 3.10 ou plus est nécessaire (Debian 12, Ubuntu 22.04).
+
+1. **DNS** : dans Cloudflare, enregistrement A `chat` vers l'IP du VPS, proxy activé.
+2. **Code** (en root) :
+   ```bash
+   git clone https://github.com/ktekdesign/youpii-chatbot.git /opt/youpii/src
+   bash /opt/youpii/src/deploy/installer.sh
+   ```
+   Le script crée l'utilisateur `youpii`, l'environnement Python, une clé SSH réservée à
+   Youpii (acceptée par root uniquement depuis 127.0.0.1), `/etc/youpii.env` et le service.
+3. **Réglages** : remplir `/etc/youpii.env` (clés API, code d'accès, ISPConfig, Cloudflare),
+   puis `systemctl restart youpii`.
+4. **Utilisateur distant ISPConfig** : Système > Utilisateurs distants, fonctions client,
+   sites web et bases de données, accès autorisé depuis `127.0.0.1`.
+5. **Site public** : dans ISPConfig, créer le site `chat.<domaine>` (sans PHP), puis coller
+   `deploy/apache-directives.conf` dans Options > Apache Directives (ou
+   `deploy/nginx-directives.conf` si le serveur web est Nginx).
+   Pour Apache, une seule fois : `a2enmod proxy proxy_http headers && systemctl reload apache2`.
+6. Ouvrir `https://chat.<domaine>`.
+
+Mises à jour : `git -C /opt/youpii/src pull && bash /opt/youpii/src/deploy/installer.sh`.
+Journal : `journalctl -u youpii -f`.
+
+À savoir :
+- Un redémarrage du service ferme les conversations en cours (les sites restent).
+- `/opt/youpii/donnees` contient les mots de passe des clients (`en_ligne.json`) :
+  à sauvegarder, et à ne pas exposer.
+- Mettez un code d'accès (`YOUPII_WEB_CODE`) tant qu'il n'y a ni comptes ni paiement :
+  chaque conversation consomme des crédits API.
+
 ## Mise en ligne automatique (ISPConfig 3 + Cloudflare)
 
 À la fin du parcours, Youpii met le site en ligne sur notre VPS et donne son adresse :

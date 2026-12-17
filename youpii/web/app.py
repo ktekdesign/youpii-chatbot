@@ -257,4 +257,6 @@ def create_app(interview_factory: Callable[[], object] | None = None) -> FastAPI
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host=host, port=port)
+    # Un seul processus : les conversations en cours sont gardées en mémoire.
+    # Derrière le proxy (Apache/Nginx) local, on fait confiance à ses en-têtes X-Forwarded-*.
+    uvicorn.run(create_app(), host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")

@@ -1,0 +1,23 @@
+# /etc/systemd/system/youpii.service
+[Unit]
+Description=Youpii, chat de création de sites
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=youpii
+Group=youpii
+WorkingDirectory=/opt/youpii
+EnvironmentFile=/etc/youpii.env
+# Un seul processus : les conversations en cours sont gardées en mémoire.
+ExecStart=/opt/youpii/venv/bin/youpii web --hote 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/youpii/donnees
+
+[Install]
+WantedBy=multi-user.target

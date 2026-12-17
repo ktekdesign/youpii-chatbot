@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Youpii · Votre site web en discutant</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<style>
+:root{
+  --ink:#0B0F19;--ink2:#151B2B;--text:#1F2633;--muted:#6B7385;--line:#E6E8EF;--bg:#F5F6FA;
+  --a:#7C3AED;--b:#F97316;--grad:linear-gradient(135deg,var(--a),#DB2777 55%,var(--b));
+  --ok:#16A34A;--err:#DC2626;--r:18px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:Poppins,system-ui,sans-serif;color:var(--text);background:var(--bg);font-size:15px;line-height:1.55}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+a{color:var(--a)}
+
+/* En-tête */
+.top{height:64px;display:flex;align-items:center;gap:14px;padding:0 20px;background:var(--ink);color:#fff}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em;text-decoration:none;color:#fff}
+.logo-mark{width:36px;height:36px;border-radius:12px;background:var(--grad);display:grid;place-items:center}
+.top small{color:#A9B0C2;font-size:13px}
+.top .new{margin-left:auto;background:transparent;border:1px solid #2E3650;color:#fff;border-radius:999px;padding:7px 14px;font-size:13px}
+.top .new:hover{border-color:#fff}
+
+/* Disposition */
+.app{display:grid;grid-template-columns:minmax(340px,440px) 1fr;height:calc(100% - 64px)}
+.tabs{display:none}
+.chat{display:flex;flex-direction:column;background:#fff;border-right:1px solid var(--line);min-height:0}
+.panel{display:flex;flex-direction:column;min-height:0;padding:16px;gap:12px}
+
+/* Accueil */
+.welcome{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 28px;gap:18px}
+.welcome h1{font-size:32px;line-height:1.15;margin:0;letter-spacing:-.02em;font-weight:800}
+.welcome h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.welcome p{margin:0;color:var(--muted)}
+.welcome ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.welcome li{display:flex;gap:10px;align-items:flex-start}
+.welcome li b{flex:none;width:26px;height:26px;border-radius:50%;background:#F1EAFE;color:var(--a);display:grid;place-items:center;font-size:13px}
+.field{border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+.btn{border:0;border-radius:999px;padding:13px 22px;font-weight:600;background:var(--grad);color:#fff;box-shadow:0 8px 24px rgba(124,58,237,.28);transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(124,58,237,.35)}
+.btn:disabled{opacity:.5;transform:none;cursor:default;box-shadow:none}
+.btn.light{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn.small{padding:8px 14px;font-size:13px}
+.note{font-size:13px;color:var(--err);min-height:1em}
+
+/* Messages */
+.msgs{flex:1;overflow-y:auto;padding:22px 18px 8px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.m{display:flex;gap:10px;max-width:92%;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.m .av{flex:none;width:30px;height:30px;border-radius:10px;background:var(--grad);display:grid;place-items:center;margin-top:2px}
+.bubble{padding:11px 15px;border-radius:var(--r);background:var(--bg);border-top-left-radius:6px;overflow-wrap:anywhere}
+.bubble ul{margin:6px 0 0;padding-left:18px}
+.m.client{align-self:flex-end}
+.m.client .bubble{background:var(--ink);color:#fff;border-radius:var(--r);border-top-right-radius:6px}
+.m.erreur .bubble{background:#FEF2F2;color:#991B1B}
+.step{align-self:center;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);background:var(--bg);border-radius:999px;padding:6px 14px}
+.step i{width:14px;height:14px;border-radius:50%;flex:none;background:var(--ok);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center/contain no-repeat}
+.step.live i{background:none;-webkit-mask:none;mask:none;border:2px solid #D9DCE6;border-top-color:var(--a);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.typing .bubble{display:flex;gap:4px;padding:15px}
+.typing span{width:7px;height:7px;border-radius:50%;background:#B7BDCC;animation:blink 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+.see{margin-top:10px;display:none}
+.online{margin-top:10px;padding:14px;border-radius:14px;background:#fff;border:1px solid var(--line);display:grid;gap:8px}
+.online a.btn{text-align:center;text-decoration:none}
+.online dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
+.online dt{color:var(--muted)}.online dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+
+/* Questions à choix */
+.choices{margin-top:12px;display:grid;gap:8px}
+.choices .hint{font-size:12px;color:var(--muted)}
+.opt{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:#C9B5F7}
+.opt:has(input:checked){border-color:var(--a);background:#F6F1FF}
+.opt input{accent-color:var(--a);width:18px;height:18px;margin:0;flex:none}
+.choices .field{padding:9px 12px}
+.choices .btn{justify-self:start}
+.choices[disabled] .opt{cursor:default;opacity:.65}
+.choices[disabled] .opt:hover{border-color:var(--line)}
+
+/* Saisie */
+.composer{display:flex;gap:8px;align-items:flex-end;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.composer textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:16px;padding:11px 14px;max-height:140px;outline:none}
+.composer textarea:focus{border-color:var(--a)}
+.send{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--grad);display:grid;place-items:center}
+.send:disabled{opacity:.4;cursor:default}
+
+/* Aperçu */
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.seg button.on{background:var(--ink);color:#fff}
+.ver{font-size:13px;color:var(--muted)}
+.bar .grow{flex:1}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;background:#E9EBF2;border-radius:20px;overflow:hidden;position:relative}
+.stage iframe{border:0;width:100%;height:100%;background:#fff;transition:width .3s}
+.stage.mobile iframe{width:390px;max-width:100%;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;color:var(--muted)}
+.empty .cards{display:grid;grid-template-columns:repeat(3,minmax(0,170px));gap:12px}
+.empty .card{background:#fff;border-radius:16px;padding:16px;text-align:left;box-shadow:0 6px 20px rgba(11,15,25,.06)}
+.empty .card b{display:block;color:var(--ink);margin:6px 0 2px}
+.empty .card em{font-style:normal;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:20px}
+.hidden{display:none!important}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .tabs{display:flex;background:#fff;border-bottom:1px solid var(--line)}
+  .tabs button{flex:1;border:0;background:none;padding:12px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;position:relative}
+  .tabs button.on{color:var(--ink);border-color:var(--a)}
+  .tabs .dot{position:absolute;top:10px;margin-left:4px;width:8px;height:8px;border-radius:50%;background:var(--b)}
+  .chat,.panel{grid-row:2;border:0}
+  .app[data-tab=chat] .panel,.app[data-tab=site] .chat{display:none}
+  .see{display:inline-block}
+  .top small{display:none}
+  .empty .cards{grid-template-columns:1fr}
+  .stage.mobile iframe{width:100%}
+  .panel{padding:10px;gap:8px}
+  #seg,#open,.long{display:none}
+  .bar .grow{display:none}
+  #publish{flex:1}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpii</a>
+  <small>Votre site web en discutant</small>
+  <button class="new hidden" id="new">Nouveau site</button>
+</header>
+
+<div class="app" id="app" data-tab="chat">
+  <nav class="tabs" id="tabs">
+    <button data-tab="chat" class="on">Discussion</button>
+    <button data-tab="site">Mon site<span class="dot hidden" id="dot"></span></button>
+  </nav>
+
+  <section class="chat">
+    <div class="welcome" id="welcome">
+      <h1>Votre site web, <span>créé en discutant.</span></h1>
+      <p>Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.</p>
+      <ul>
+        <li><b>1</b><span>Parlez-nous de votre activité (10 minutes)</span></li>
+        <li><b>2</b><span>Découvrez votre site et demandez des changements</span></li>
+        <li><b>3</b><span>Mettez-le en ligne en un clic</span></li>
+      </ul>
+      <input class="field hidden" id="code" placeholder="Code d'accès" autocomplete="off">
+      <button class="btn" id="go">Commencer</button>
+      <div class="note" id="note"></div>
+    </div>
+    <div class="msgs hidden" id="msgs" aria-live="polite"></div>
+    <form class="composer hidden" id="composer">
+      <textarea id="text" rows="1" maxlength="2000" placeholder="Votre réponse..."></textarea>
+      <button class="send" id="send" aria-label="Envoyer"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="bar hidden" id="bar">
+      <div class="seg" id="seg"><button class="on" data-v="desktop">Ordinateur</button><button data-v="mobile">Mobile</button></div>
+      <span class="ver" id="ver"></span>
+      <a class="ver" id="open" target="_blank">Ouvrir dans un onglet ↗</a>
+      <span class="grow"></span>
+      <button class="btn light small" id="undo">Annuler<span class="long"> la dernière modification</span></button>
+      <button class="btn small" id="publish">Mettre mon site en ligne</button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="cards">
+          <div class="card"><em>1</em><b>On discute</b>Votre activité, vos services, vos couleurs.</div>
+          <div class="card"><em>2</em><b>Youpii crée</b>Textes, photos et pages, prêts à vendre.</div>
+          <div class="card"><em>3</em><b>Vous publiez</b>Votre site en ligne, avec votre adresse.</div>
+        </div>
+        <p>L'aperçu de votre site apparaîtra ici.</p>
+      </div>
+      <iframe id="frame" class="hidden" title="Aperçu du site"></iframe>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const AVATAR = '<span class="av"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg></span>';
+let sid = localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.detail || 'Erreur ' + r.status), {status: r.status});
+  return data;
+}
+
+function esc(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function format(text) {
+  // Gras **…**, listes « - … », retours à la ligne. Tout le reste est échappé.
+  const lines = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
+  let html = '', list = false;
+  for (const l of lines) {
+    const item = l.match(/^\s*[-•]\s+(.*)/);
+    if (item) { html += (list ? '' : '<ul>') + '<li>' + item[1] + '</li>'; list = true; continue; }
+    if (list) { html += '</ul>'; list = false; }
+    html += l + '<br>';
+  }
+  return (list ? html + '</ul>' : html).replace(/(<br>)+$/, '');
+}
+
+function addMessage(m) {
+  const box = $('msgs');
+  if (m.role === 'etape') {
+    box.querySelectorAll('.step.live').forEach(e => e.classList.remove('live'));
+    const d = document.createElement('div');
+    d.className = 'step live'; d.innerHTML = '<i></i><span>' + esc(m.texte) + '</span>';
+    box.appendChild(d); return;
+  }
+  box.querySelectorAll('.step.live').forEach(e => e.classList.remove('live'));
+  closeChoices();  // seule la dernière question à choix reste active
+  const d = document.createElement('div');
+  d.className = 'm ' + m.role;
+  let extra = '';
+  if (m.choix) extra += choiceForm(m);
+  if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">Voir mon site</button>';
+  if (m.en_ligne && st.en_ligne) {
+    const o = st.en_ligne;
+    extra += '<div class="online"><a class="btn" target="_blank" href="' + esc(o.url) + '">Voir mon site en ligne</a>' +
+      '<div>' + esc(o.url) + '</div><dl><dt>Administration</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
+      '<dt>Identifiant</dt><dd>' + esc(o.utilisateur) + '</dd><dt>Mot de passe</dt><dd>' + esc(o.mot_de_passe) + '</dd></dl>' +
+      '<small>Notez ces informations dans un endroit sûr.</small></div>';
+  }
+  d.innerHTML = (m.role === 'client' ? '' : AVATAR) + '<div class="bubble">' + format(m.texte) + extra + '</div>';
+  box.appendChild(d);
+}
+
+function choiceForm(m) {
+  const c = m.choix, type = c.multiple ? 'checkbox' : 'radio', name = 'c' + m.n;
+  let h = '<form class="choices" data-choix><span class="hint">' + (c.multiple ? 'Cochez une ou plusieurs réponses' : 'Choisissez une réponse') + '</span>';
+  for (const o of c.options) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="' + esc(o) + '"><span>' + esc(o) + '</span></label>';
+  if (c.autre) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="" data-autre><span>Autre</span></label>' +
+    '<input class="field hidden" data-autre-texte maxlength="300" placeholder="Précisez votre réponse...">';
+  return h + '<button class="btn small" disabled>Valider</button></form>';
+}
+
+function closeChoices() {
+  document.querySelectorAll('form[data-choix]:not([disabled])').forEach(f => {
+    f.setAttribute('disabled', ''); f.querySelectorAll('input,button').forEach(e => e.disabled = true);
+  });
+}
+
+function choiceAnswer(form) {
+  const other = form.querySelector('[data-autre-texte]');
+  const picked = [...form.querySelectorAll('input:checked')].map(i => i.hasAttribute('data-autre') ? (other.value.trim()) : i.value).filter(Boolean);
+  return picked.join(', ');
+}
+
+document.addEventListener('input', e => {
+  const form = e.target.closest('form[data-choix]');
+  if (!form) return;
+  const box = form.querySelector('[data-autre]'), other = form.querySelector('[data-autre-texte]');
+  if (e.target === other && other.value && box && !box.checked) box.checked = true;
+  if (other) other.classList.toggle('hidden', !(box && box.checked));
+  if (e.target === box && box.checked) other.focus();
+  form.querySelector('button').disabled = !choiceAnswer(form) || st.occupe;
+});
+document.addEventListener('submit', e => {
+  const form = e.target.closest('form[data-choix]');
+  if (!form) return;
+  e.preventDefault();
+  const t = choiceAnswer(form);
+  if (t && !st.occupe) sendText(t);
+});
+
+function render() {
+  const busy = st.occupe, box = $('msgs');
+  box.querySelectorAll('.typing').forEach(e => e.remove());
+  const last = box.lastElementChild;
+  if (busy && !(last && last.classList.contains('step'))) {
+    const t = document.createElement('div');
+    t.className = 'm typing'; t.innerHTML = AVATAR + '<div class="bubble"><span></span><span></span><span></span></div>';
+    box.appendChild(t);
+  }
+  if (!busy) box.querySelectorAll('.step.live').forEach(e => e.classList.remove('live'));
+  box.scrollTop = box.scrollHeight;
+  const done = st.etat === 'en_ligne';
+  $('text').disabled = done;
+  $('send').disabled = busy || done;
+  $('text').placeholder = done ? 'Votre site est en ligne !' : st.etat === 'apercu' ? 'Que voulez-vous changer ?' : 'Votre réponse...';
+  const hasSite = st.version > 0;
+  $('bar').classList.toggle('hidden', !hasSite);
+  $('undo').disabled = busy || st.etat !== 'apercu' || st.version < 2;
+  $('publish').disabled = busy || st.etat !== 'apercu' || !st.mise_en_ligne_possible;
+  $('publish').title = st.mise_en_ligne_possible ? '' : "La mise en ligne n'est pas configurée sur ce serveur.";
+  $('publish').classList.toggle('hidden', done);
+  $('undo').classList.toggle('hidden', done);
+  $('ver').textContent = hasSite ? 'Version ' + st.version : '';
+  $('new').classList.toggle('hidden', !sid);
+}
+
+let shownVersion = 0;
+function refreshPreview() {
+  if (!st.version || st.version === shownVersion) return;
+  shownVersion = st.version;
+  const url = '/apercu/' + sid + '/accueil?v=' + st.version;
+  $('frame').src = url; $('open').href = url;
+  $('frame').classList.remove('hidden'); $('empty').classList.add('hidden');
+  if ($('app').dataset.tab === 'chat') $('dot').classList.remove('hidden');
+}
+
+async function poll() {
+  clearTimeout(timer);
+  try {
+    st = await api('/api/sessions/' + sid + '?apres=' + seen);
+  } catch (e) {
+    if (e.status === 404) { reset(); return; }
+    timer = setTimeout(poll, 3000); return;
+  }
+  st.messages.forEach(addMessage);
+  seen += st.messages.length;
+  refreshPreview();
+  render();
+  if (st.occupe) timer = setTimeout(poll, 1200);
+}
+
+function showChat() {
+  $('welcome').classList.add('hidden');
+  $('msgs').classList.remove('hidden');
+  $('composer').classList.remove('hidden');
+}
+
+function reset() {
+  localStorage.removeItem('youpii_sid'); sid = null; seen = 0; shownVersion = 0; st = {};
+  $('msgs').innerHTML = ''; $('frame').classList.add('hidden'); $('frame').removeAttribute('src');
+  $('empty').classList.remove('hidden'); $('bar').classList.add('hidden');
+  $('welcome').classList.remove('hidden'); $('msgs').classList.add('hidden'); $('composer').classList.add('hidden');
+  $('new').classList.add('hidden'); tab('chat');
+}
+
+async function start() {
+  $('note').textContent = ''; $('go').disabled = true;
+  try {
+    sid = (await api('/api/sessions', {code: $('code').value})).id;
+    localStorage.setItem('youpii_sid', sid);
+    showChat(); render(); poll();
+  } catch (e) { $('note').textContent = e.message; }
+  $('go').disabled = false;
+}
+
+async function act(path, body) {
+  try { await api(path, body); } catch (e) { addMessage({role: 'erreur', texte: e.message}); }
+  poll();
+}
+
+function tab(name) {
+  $('app').dataset.tab = name;
+  $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  if (name === 'site') $('dot').classList.add('hidden');
+}
+
+$('go').onclick = start;
+$('code').onkeydown = e => { if (e.key === 'Enter') start(); };
+$('new').onclick = () => { if (confirm('Commencer un nouveau site ? La conversation actuelle sera fermée.')) reset(); };
+function sendText(t) {
+  closeChoices();
+  st.occupe = true; render();
+  act('/api/sessions/' + sid + '/messages', {texte: t});
+}
+$('composer').onsubmit = e => {
+  e.preventDefault();
+  const t = $('text').value.trim();
+  if (!t || st.occupe) return;
+  $('text').value = ''; $('text').style.height = '';
+  sendText(t);
+};
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } };
+$('text').oninput = e => { e.target.style.height = ''; e.target.style.height = e.target.scrollHeight + 'px'; };
+$('undo').onclick = () => { st.occupe = true; render(); act('/api/sessions/' + sid + '/annuler', {}); };
+$('publish').onclick = () => {
+  if (!confirm('Mettre votre site en ligne maintenant ? Cela prend quelques minutes.')) return;
+  tab('chat'); st.occupe = true; render();
+  act('/api/sessions/' + sid + '/mettre-en-ligne', {});
+};
+$('seg').onclick = e => {
+  const v = e.target.dataset.v; if (!v) return;
+  $('seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.target));
+  $('stage').classList.toggle('mobile', v === 'mobile');
+};
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) tab(b.dataset.tab); };
+
+(async () => {
+  const cfg = await api('/api/config').catch(() => ({}));
+  $('code').classList.toggle('hidden', !cfg.code_requis);
+  if (sid) { showChat(); poll(); }
+})();
+</script>
+</body>
+</html>
