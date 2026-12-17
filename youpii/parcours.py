@@ -176,6 +176,20 @@ class OnlineResult:
     ispc_username: str = ""
 
 
+def verified_email(site_id: str, brief: Brief, account_email: str = "") -> str:
+    """E-mail du client pour ISPConfig et WordPress, par ordre de priorité :
+    1. le compte vérifié (session du chat, ou compte qui contient déjà ce site) ;
+    2. l'e-mail du brief, SEULEMENT s'il est celui d'un compte vérifié.
+    Sinon "" : on utilisera contact@<domaine>, jamais une adresse non vérifiée."""
+    from . import comptes
+
+    first = comptes.clean_email(account_email or "") or comptes.account_of(site_id)
+    if first:
+        return first
+    brief_email = comptes.clean_email(brief.coordonnees.email or "")
+    return brief_email if brief_email and comptes.find(brief_email) else ""
+
+
 def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None = None,
               brief_path: Path | None = None, client_ispc: str = "",
               account_email: str = "") -> OnlineResult:
@@ -205,10 +219,7 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
         if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
             site.ispc_username, site.client_existant = client_ispc, True
-    if not site.email_compte:
-        from .comptes import account_of
-
-        site.email_compte = account_email or account_of(site_id) or ""
+    site.email_compte = verified_email(site_id, brief, account_email) or site.email_compte
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:

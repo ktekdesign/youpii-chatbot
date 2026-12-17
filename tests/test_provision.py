@@ -416,7 +416,7 @@ def test_client_email_falls_back_to_verified_account(tmp_path):
     # Brief sans e-mail (ex. hôpital) : ISPConfig refuse un client sans e-mail valide.
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
     b = brief()
-    b.coordonnees.email = ""
+    b.coordonnees.email = "brief@exemple.org"  # jamais utilisé directement : pas vérifié
     site = new_site("saint-luc", "youpii.africa")
     site.email_compte = "compte@exemple.org"
     zip_path = tmp_path / "theme.zip"
@@ -427,3 +427,18 @@ def test_client_email_falls_back_to_verified_account(tmp_path):
     ispc2, site2 = FakeISPConfig(), new_site("saint-luc", "youpii.africa")
     provisioner(ispc2, FakeCloudflare(), FakeShell()).run(b, site2, str(zip_path))
     assert dict(ispc2.calls)["client_add"]["params"]["email"] == "contact@youpii.africa"
+
+
+def test_verified_email_priority(tmp_path, monkeypatch):
+    from youpii import comptes
+    from youpii.parcours import verified_email
+
+    monkeypatch.setenv("YOUPII_COMPTES", str(tmp_path / "comptes.json"))
+    b = brief()
+    b.coordonnees.email = "brief@exemple.org"
+    assert verified_email("s1", b) == ""  # e-mail du brief non vérifié : refusé
+    comptes.add_site("brief@exemple.org", "autre")
+    assert verified_email("s1", b) == "brief@exemple.org"  # celui d'un compte vérifié : accepté
+    comptes.add_site("compte@exemple.org", "s1")
+    assert verified_email("s1", b) == "compte@exemple.org"  # le compte du site passe avant
+    assert verified_email("s1", b, "session@exemple.org") == "session@exemple.org"  # session vérifiée d'abord
