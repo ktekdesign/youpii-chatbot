@@ -7,6 +7,7 @@ par e-mail, puis retrouve ses sites pour les modifier.
 from __future__ import annotations
 
 import hashlib
+import logging
 import hmac
 import json
 import os
@@ -27,6 +28,7 @@ MAX_TRIES = 5  # essais par code
 MAX_CODES_PER_HOUR = 3  # envois par adresse
 
 _lock = threading.Lock()
+log = logging.getLogger("youpii.comptes")
 
 
 def clean_email(text: str) -> str | None:
@@ -112,6 +114,8 @@ def new_code(email: str, exists: bool, send) -> PendingCode:
     """Envoie un code si le compte existe. Sans compte, rien n'est envoyé mais la réponse
     au client est la même : on ne révèle pas quelles adresses sont clientes."""
     if not exists:
+        # Rien n'est envoyé (le client voit la même réponse) : utile à savoir quand on teste.
+        log.warning("code non envoyé : aucun compte pour %s", email)
         return PendingCode(email, "", time.time() + CODE_TTL)
     code = f"{secrets.randbelow(10**6):06d}"
     send(email, code)
@@ -160,4 +164,7 @@ def send_code_email(email: str, code: str, lang: str = "fr") -> None:
             smtp.starttls()
         if user:
             smtp.login(user, password)
-        smtp.send_message(msg)
+        refused = smtp.send_message(msg)
+    if refused:
+        raise RuntimeError(f"adresse refusée par le serveur d'e-mail : {refused}")
+    log.warning("code envoyé à %s via %s:%s (%s)", email, host, port, tls)

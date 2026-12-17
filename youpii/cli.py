@@ -217,6 +217,27 @@ def cmd_compte(args) -> None:
     print(f"Le site « {args.site} » est rangé dans le compte {email}.")
 
 
+def cmd_email_test(args) -> None:
+    from . import comptes
+
+    if not comptes.mail_ready():
+        sys.exit("YOUPII_SMTP_HOST et YOUPII_SMTP_FROM ne sont pas réglés.")
+    comptes.send_code_email(args.email, "123456")
+    print(f"E-mail de test (code 123456) remis au serveur d'e-mail pour {args.email}.")
+    print("S'il n'arrive pas : courriers indésirables, puis journal du serveur (ex. /var/log/mail.log).")
+
+
+def cmd_comptes(args) -> None:
+    from . import comptes
+
+    data = comptes._load()
+    print(f"Fichier : {comptes.accounts_path()}")
+    for email, account in data.items():
+        print(f"- {email} : {', '.join(account.get('sites', []))}")
+    if not data:
+        print("Aucun compte.")
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
     parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
@@ -276,6 +297,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("email")
     p.add_argument("--site", required=True)
     p.set_defaults(func=cmd_compte)
+
+    p = sub.add_parser("email-test", help="Envoyer un e-mail de test avec les réglages YOUPII_SMTP_*")
+    p.add_argument("email")
+    p.set_defaults(func=cmd_email_test)
+
+    p = sub.add_parser("comptes", help="Lister les comptes clients et leurs sites")
+    p.set_defaults(func=cmd_comptes)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
     p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")
