@@ -60,7 +60,7 @@ def web(tmp_path, monkeypatch, brief, plan):
 
 def test_home_page(web):
     r = web.get("/")
-    assert r.status_code == 200 and "Youpii" in r.text
+    assert r.status_code == 200 and "Youpi" in r.text
     cfg = web.get("/api/config").json()
     assert {k: cfg[k] for k in ("code_requis", "mise_en_ligne_possible", "anti_robot")} == {
         "code_requis": False, "mise_en_ligne_possible": False, "anti_robot": ""}
@@ -360,7 +360,7 @@ def test_code_email_goes_through_smtp(monkeypatch):
 
     monkeypatch.setattr(comptes.smtplib, "SMTP", FakeSMTP)
     monkeypatch.setenv("YOUPII_SMTP_HOST", "mail.exemple.bj")
-    monkeypatch.setenv("YOUPII_SMTP_FROM", "Youpii <no-reply@exemple.bj>")
+    monkeypatch.setenv("YOUPII_SMTP_FROM", "Youpi <no-reply@exemple.bj>")
     monkeypatch.setenv("YOUPII_SMTP_USER", "u")
     monkeypatch.delenv("YOUPII_SMTP_TLS", raising=False)
     monkeypatch.delenv("YOUPII_SMTP_PORT", raising=False)
@@ -804,7 +804,7 @@ def test_purge_endpoint_checks_signature_and_groups_requests(web, plan, monkeypa
                purge_secret="cle").save(parcours.store("studio").dir / "en_ligne.json")
     ts = str(int(_time.time()))
     sig = hmac.new(b"cle", ts.encode(), hashlib.sha256).hexdigest()
-    # Youpii local (réglage par défaut) : refus de toute demande venue d'ailleurs ou par le proxy.
+    # Youpi local (réglage par défaut) : refus de toute demande venue d'ailleurs ou par le proxy.
     assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig}).status_code == 404
     web = TestClient(web.app, client=("127.0.0.1", 50000))
     assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig},

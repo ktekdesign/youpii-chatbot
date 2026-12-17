@@ -1,4 +1,4 @@
-# Youpii sur le VPS ISPConfig :
+# Youpi sur le VPS ISPConfig :
 #   docker compose up -d --build
 #
 # network_mode: host : le conteneur écoute sur 127.0.0.1:8000 du VPS (le proxy Apache/Nginx

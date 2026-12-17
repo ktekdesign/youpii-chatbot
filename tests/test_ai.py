@@ -121,7 +121,7 @@ def test_check_brief_rejects_bad_email(brief):
 
 def test_refusal_becomes_friendly_error(brief):
     client = FakeClient(beta_responses=[text_response("", stop="refusal")])
-    with pytest.raises(ai.YoupiiError, match="Reformulez"):
+    with pytest.raises(ai.YoupiError, match="Reformulez"):
         ai.generate_plan(brief, client=client)
 
 
@@ -295,7 +295,7 @@ def test_interview_choice_question_and_answer():
 
     # La réponse du client devient le résultat de l'outil (conversation valide pour l'API)
     interview.send("Accueil, Contact")
-    answer = interview.messages[-2]["content"][0]  # avant la réponse de Youpii
+    answer = interview.messages[-2]["content"][0]  # avant la réponse de Youpi
     assert answer == {"type": "tool_result", "tool_use_id": "tu_c", "content": "Accueil, Contact"}
     assert interview.pending_choice == ""
 

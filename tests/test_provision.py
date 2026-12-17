@@ -390,7 +390,7 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
 def test_domain_given_as_url_is_cleaned():
     from youpii.provision import clean_domain
 
-    assert ProvisionConfig.from_env({**ENV, "YOUPII_DOMAINE": "https://Youpii.KtekHosting.com/"}).domaine == "youpii.ktekhosting.com"
+    assert ProvisionConfig.from_env({**ENV, "YOUPII_DOMAINE": "https://Youpi.KtekHosting.com/"}).domaine == "youpi.ktekhosting.com"
     assert clean_domain("ktekhosting.com") == "ktekhosting.com"
     with pytest.raises(ProvisionError, match="YOUPII_DOMAINE"):
         clean_domain("pas un domaine")

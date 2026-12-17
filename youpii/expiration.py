@@ -51,19 +51,19 @@ MAILS = {
         "fr": ("Votre site gratuit expire le {fin}",
                "Bonjour,\n\nVotre site {url} est gratuit jusqu'au {fin} (encore {days} jours). Ensuite, il sera supprimé.\n\n"
                "Pour le garder, passez à l'offre Pro ({prix}/an) : votre propre nom de domaine, {emails} e-mails professionnels "
-               "et les modifications avec Youpii.\n{contact}\n\nL'équipe Ktekdesign"),
+               "et les modifications avec Youpi.\n{contact}\n\nL'équipe Ktekdesign"),
         "en": ("Your free website expires on {fin}",
                "Hello,\n\nYour website {url} is free until {fin} ({days} days left). After that, it will be deleted.\n\n"
                "To keep it, switch to the Pro plan ({prix}/year): your own domain name, {emails} professional email addresses "
-               "and edits with Youpii.\n{contact}\n\nThe Ktekdesign team"),
+               "and edits with Youpi.\n{contact}\n\nThe Ktekdesign team"),
         "pt": ("O seu site gratuito expira a {fin}",
                "Olá,\n\nO seu site {url} é gratuito até {fin} (faltam {days} dias). Depois, será apagado.\n\n"
                "Para o manter, passe para a oferta Pro ({prix}/ano): o seu próprio domínio, {emails} e-mails profissionais "
-               "e alterações com o Youpii.\n{contact}\n\nA equipa Ktekdesign"),
+               "e alterações com o Youpi.\n{contact}\n\nA equipa Ktekdesign"),
         "pt-BR": ("Seu site grátis expira em {fin}",
                   "Olá,\n\nSeu site {url} é grátis até {fin} (faltam {days} dias). Depois disso, ele será apagado.\n\n"
                   "Para mantê-lo, passe para o plano Pro ({prix}/ano): seu próprio domínio, {emails} e-mails profissionais "
-                  "e edições com o Youpii.\n{contact}\n\nEquipe Ktekdesign"),
+                  "e edições com o Youpi.\n{contact}\n\nEquipe Ktekdesign"),
     },
     "rappel_pro": {
         "fr": ("Votre offre Pro se termine le {fin}",
@@ -117,7 +117,7 @@ def mail_for(action: Action) -> tuple[str, str]:
 
 
 def delete_site(site_id: str, prov: Provisioner | None = None, progress=print) -> None:
-    """Supprime l'hébergement d'un site (ISPConfig, base, DNS). Les versions Youpii restent."""
+    """Supprime l'hébergement d'un site (ISPConfig, base, DNS). Les versions Youpi restent."""
     st = parcours.store(site_id)
     path = st.dir / "en_ligne.json"
     site = OnlineSite.load(path)

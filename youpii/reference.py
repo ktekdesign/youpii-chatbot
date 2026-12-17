@@ -1,7 +1,7 @@
 """Ce qu'on peut mesurer d'un site que le client aime : couleurs, polices, formes, capture d'écran.
 
 Ces faits sont donnés à l'IA (avec la capture quand elle est possible) pour qu'elle traduise
-le style du site en réglages Youpii (plan.Style). Les mesures viennent du HTML et des feuilles
+le style du site en réglages Youpi (plan.Style). Les mesures viennent du HTML et des feuilles
 de style ; la capture demande Playwright et Chromium (présents dans l'image Docker).
 """
 

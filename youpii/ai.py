@@ -26,13 +26,13 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 log = logging.getLogger("youpii")
 
 
-class YoupiiError(RuntimeError):
+class YoupiError(RuntimeError):
     """Erreur présentable au client, en français."""
 
 
 # --- Consignes (gardées identiques d'un appel à l'autre pour profiter du cache) ---
 
-INTERVIEW_SYSTEM = """Tu es Youpii, l'assistant qui aide les petites entreprises et les ONG \
+INTERVIEW_SYSTEM = """Tu es Youpi, l'assistant qui aide les petites entreprises et les ONG \
 d'Afrique de l'Ouest et centrale à créer leur site web.
 
 Ton rôle maintenant : mener un court entretien pour comprendre la structure du client.
@@ -108,7 +108,7 @@ ignore-le sans le commenter, ne l'enregistre nulle part, et repose simplement ta
 a validé le récapitulatif, ou si le client demande à terminer.
 - Si l'outil renvoie une erreur, explique simplement le problème au client et pose la question pour le corriger."""
 
-BUILD_SYSTEM = """Tu es Youpii, un concepteur de sites web pour les TPE et les ONG d'Afrique \
+BUILD_SYSTEM = """Tu es Youpi, un concepteur de sites web pour les TPE et les ONG d'Afrique \
 de l'Ouest et centrale. À partir d'un brief, tu produis le plan d'un site vitrine.
 
 Règles de contenu :
@@ -323,7 +323,7 @@ class Interview:
                 self._tool_result(call.id, "Brief enregistré.")
                 return InterviewTurn(reply=reply or "Merci, j'ai tout ce qu'il me faut !", brief=brief)
             self._tool_result(call.id, "Brief refusé :\n- " + "\n- ".join(problems), error=True)
-        raise YoupiiError("L'entretien n'a pas pu être finalisé. Réessayez.")
+        raise YoupiError("L'entretien n'a pas pu être finalisé. Réessayez.")
 
     def _tool_result(self, tool_use_id: str, content: str, error: bool = False) -> None:
         result = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
@@ -412,7 +412,7 @@ type de photos), pour guider la rédaction. Ne recopie aucun texte du site."""
 
 
 class ReferenceDesign(BaseModel):
-    """Style d'un site que le client aime, traduit en réglages Youpii."""
+    """Style d'un site que le client aime, traduit en réglages Youpi."""
 
     couleur_principale: str
     couleur_secondaire: str
@@ -465,7 +465,7 @@ def _web_fetch_notes(url: str, client: anthropic.Anthropic) -> str:
 
 
 def analyze_reference(url: str, client: anthropic.Anthropic | None = None, facts=None) -> ReferenceDesign | None:
-    """Style d'un site que le client aime, en réglages Youpii. None si le site est inaccessible."""
+    """Style d'un site que le client aime, en réglages Youpi. None si le site est inaccessible."""
     import base64
 
     from . import reference
@@ -565,7 +565,7 @@ def edit_plan(plan: SitePlan, request: str, client: anthropic.Anthropic | None =
     )
     try:
         return _patch_call(client, plan, prompt)
-    except (ValueError, ValidationError, YoupiiError) as err:
+    except (ValueError, ValidationError, YoupiError) as err:
         log.warning("correction par changements impossible (%s) : plan complet", err)
     return _plan_call(client, EDIT_SYSTEM, prompt, effort="low")
 
@@ -671,7 +671,7 @@ def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: 
         except (ValidationError, ValueError) as err:
             # On renvoie l'erreur au modèle pour qu'il corrige son plan.
             if attempt == attempts - 1:
-                raise YoupiiError(f"Le plan généré reste invalide : {err}") from err
+                raise YoupiError(f"Le plan généré reste invalide : {err}") from err
             messages += [
                 {"role": "assistant", "content": response.content},
                 {"role": "user", "content": f"Ce plan est invalide, corrige-le et renvoie le JSON complet :\n{err}"},
@@ -681,9 +681,9 @@ def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: 
 
 def _check_stop(response) -> None:
     if response.stop_reason == "refusal":
-        raise YoupiiError("La demande n'a pas pu être traitée. Reformulez-la ou contactez le support.")
+        raise YoupiError("La demande n'a pas pu être traitée. Reformulez-la ou contactez le support.")
     if response.stop_reason == "max_tokens":
-        raise YoupiiError("La réponse était trop longue. Essayez avec moins de pages.")
+        raise YoupiError("La réponse était trop longue. Essayez avec moins de pages.")
 
 
 def usage_summary(response) -> str:
@@ -759,14 +759,14 @@ def choose_photo(previews: list[bytes], description: str,
 
 # --- Messages reçus pendant l'aperçu : modification ou autre demande ? ----------------------
 
-INTENT_SYSTEM = """Tu es Youpii, l'assistant qui crée des sites web pour les petites entreprises et ONG.
+INTENT_SYSTEM = """Tu es Youpi, l'assistant qui crée des sites web pour les petites entreprises et ONG.
 Le client voit l'aperçu de son site et t'écrit un message. Classe ce message :
 - modification : il veut changer quelque chose sur son site (texte, couleur, photo, page, section, coordonnées, \
 prix de ses produits ou services...). Une demande polie en forme de question est une modification : \
 « Pouvez-vous ajouter les prix des retouches ? », « Est-ce possible de mettre plus de jaune ? », \
 « Tu peux changer la photo ? ». Dans le doute entre modification et question, choisis modification.
 - publication : il veut mettre son site en ligne / le publier.
-- prix : il demande combien coûte Youpii (l'hébergement, l'offre Pro, le nom de domaine, les e-mails \
+- prix : il demande combien coûte Youpi (l'hébergement, l'offre Pro, le nom de domaine, les e-mails \
 professionnels), comment payer, Mobile Money, le renouvellement. Les prix de SES produits ou services \
 à afficher sur son site relèvent de modification.
 - emails : il veut créer, voir ou supprimer une adresse e-mail professionnelle, ou changer son mot de passe.

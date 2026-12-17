@@ -2,7 +2,7 @@
 
 Última atualização: 17 de dezembro de 2026
 
-A Ktekdesign ("nós") respeita a sua privacidade. Esta política explica quais informações coletamos quando você entra em contato conosco, principalmente pelos nossos formulários de anúncios (Facebook / Instagram), pelo nosso site ktekhosting.com e pelo nosso assistente de criação de sites Youpii, e como as usamos.
+A Ktekdesign ("nós") respeita a sua privacidade. Esta política explica quais informações coletamos quando você entra em contato conosco, principalmente pelos nossos formulários de anúncios (Facebook / Instagram), pelo nosso site ktekhosting.com e pelo nosso assistente de criação de sites Youpi, e como as usamos.
 
 ## Informações coletadas
 
@@ -15,7 +15,7 @@ Quando você preenche um formulário ou entra em contato, podemos coletar:
 - o plano que interessa a você (hospedagem de 1 ano, hospedagem de 3 anos com site institucional grátis, ou um simples pedido de informações);
 - o nome de domínio desejado, se você nos informar.
 
-Quando você cria seu site com o Youpii, também coletamos:
+Quando você cria seu site com o Youpi, também coletamos:
 
 - as mensagens que você escreve na conversa e as informações que você passa (atividade, serviços, horário, contatos, cores, páginas desejadas);
 - o endereço de um site de que você gosta, se informar, que visitamos para nos inspirar no estilo dele;
@@ -41,7 +41,7 @@ Não vendemos nem alugamos suas informações pessoais a terceiros.
 
 ## Compartilhamento
 
-Suas informações podem ser tratadas pelas plataformas que usamos para receber seus pedidos (Meta / Facebook) e para hospedar nossos serviços. No caso do Youpii, elas também são tratadas por:
+Suas informações podem ser tratadas pelas plataformas que usamos para receber seus pedidos (Meta / Facebook) e para hospedar nossos serviços. No caso do Youpi, elas também são tratadas por:
 
 - Anthropic (Estados Unidos), cuja inteligência artificial Claude conduz a conversa e escreve o seu site a partir das suas respostas;
 - Cloudflare, para a segurança do serviço (proteção anti-robô) e a publicação dos sites;
@@ -56,7 +56,7 @@ Não compartilhamos suas informações com terceiros para fins de prospecção c
 
 Guardamos os pedidos de contato por no máximo 12 meses, a menos que você se torne cliente; nesse caso, guardamos as informações necessárias à gestão da sua conta durante o serviço e pelas obrigações legais aplicáveis.
 
-A conversa com o Youpii é apagada dos nossos servidores no máximo 24 horas após a sua última mensagem. As informações do seu site e suas versões são guardadas enquanto o site existir, ou até você pedir a exclusão.
+A conversa com o Youpi é apagada dos nossos servidores no máximo 24 horas após a sua última mensagem. As informações do seu site e suas versões são guardadas enquanto o site existir, ou até você pedir a exclusão.
 
 ## Seus direitos
 

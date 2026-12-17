@@ -141,18 +141,18 @@ def mail_ready() -> bool:
 
 
 CODE_MAIL = {
-    "fr": ("Votre code Youpii : {code}",
-           "Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpii : {code}\n\n"
-           "Il est valable {minutes} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\nL'équipe Youpii\n"),
-    "en": ("Your Youpii code: {code}",
-           "Hello,\n\nHere is your code to access your websites in Youpii: {code}\n\n"
-           "It is valid for {minutes} minutes. If you did not ask for it, ignore this message.\n\nThe Youpii team\n"),
-    "pt": ("O seu código Youpii: {code}",
-           "Olá,\n\nEste é o seu código para aceder aos seus sites no Youpii: {code}\n\n"
-           "É válido durante {minutes} minutos. Se não o pediu, ignore esta mensagem.\n\nA equipa Youpii\n"),
-    "pt-BR": ("Seu código Youpii: {code}",
-              "Olá,\n\nAqui está seu código para acessar seus sites no Youpii: {code}\n\n"
-              "Ele vale por {minutes} minutos. Se você não pediu, ignore esta mensagem.\n\nEquipe Youpii\n"),
+    "fr": ("Votre code Youpi : {code}",
+           "Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpi : {code}\n\n"
+           "Il est valable {minutes} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\nL'équipe Youpi\n"),
+    "en": ("Your Youpi code: {code}",
+           "Hello,\n\nHere is your code to access your websites in Youpi: {code}\n\n"
+           "It is valid for {minutes} minutes. If you did not ask for it, ignore this message.\n\nThe Youpi team\n"),
+    "pt": ("O seu código Youpi: {code}",
+           "Olá,\n\nEste é o seu código para aceder aos seus sites no Youpi: {code}\n\n"
+           "É válido durante {minutes} minutos. Se não o pediu, ignore esta mensagem.\n\nA equipa Youpi\n"),
+    "pt-BR": ("Seu código Youpi: {code}",
+              "Olá,\n\nAqui está seu código para acessar seus sites no Youpi: {code}\n\n"
+              "Ele vale por {minutes} minutos. Se você não pediu, ignore esta mensagem.\n\nEquipe Youpi\n"),
 }
 
 

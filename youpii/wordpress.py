@@ -83,7 +83,7 @@ class WordPressClient:
         self._request("POST", f"/wp/v2/pages/{page_id}", json={"status": "draft"})
 
     def set_site_settings(self, title: str, tagline: str, front_page_id: int, extra: dict | None = None) -> None:
-        # Les réglages youpii_* n'existent que si le thème Youpii est actif ;
+        # Les réglages youpii_* n'existent que si le thème Youpi est actif ;
         # sinon WordPress les ignore.
         self._request(
             "POST",

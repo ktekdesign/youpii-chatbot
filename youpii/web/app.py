@@ -1,4 +1,4 @@
-"""Interface web du chat Youpii.
+"""Interface web du chat Youpi.
 
     youpii web                      # puis ouvrir http://127.0.0.1:8000
 
@@ -129,7 +129,7 @@ class Say(BaseModel):
 
 
 def say_turn(s: ChatSession, turn) -> None:
-    """Message de Youpii, avec cases à cocher ou boutons radio s'il propose des choix."""
+    """Message de Youpi, avec cases à cocher ou boutons radio s'il propose des choix."""
     choix = getattr(turn, "choix", None)
     if choix:
         s.say("youpii", turn.reply, choix={"options": choix.options, "multiple": choix.multiple, "autre": choix.autre})
@@ -210,7 +210,7 @@ def _resolves(host: str) -> bool:
 
 
 def address_free(slug: str, site_id: str) -> bool:
-    """Libre si non réservée, non utilisée par un autre site Youpii, et sans enregistrement DNS."""
+    """Libre si non réservée, non utilisée par un autre site Youpi, et sans enregistrement DNS."""
     import json
 
     if slug in RESERVED_ADDRESSES:
@@ -304,7 +304,7 @@ def alert_owner(subject: str, body: str) -> None:
     if not config.ALERTE_EMAIL or not comptes.mail_ready():
         return
     try:
-        comptes.send_mail(config.ALERTE_EMAIL, "[Youpii] " + subject, body)
+        comptes.send_mail(config.ALERTE_EMAIL, "[Youpi] " + subject, body)
     except Exception:  # noqa: BLE001
         log.exception("alerte non envoyée")
 
@@ -350,7 +350,7 @@ def policy_html(lang: str) -> str:
         out.append("</ul>")
     body = "\n".join(out).replace("contact@ktekdesign.com", '<a href="mailto:contact@ktekdesign.com">contact@ktekdesign.com</a>')
     return (f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'><title>Youpii</title>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'><title>Youpi</title>"
             "<style>body{font:16px/1.6 system-ui,sans-serif;color:#1d2433;max-width:760px;margin:0 auto;padding:32px 20px}"
             "h1{font-size:28px;line-height:1.2}h2{font-size:19px;margin-top:2em}a{color:#7c3aed}</style></head>"
             f"<body>{body}</body></html>")
@@ -397,7 +397,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     robot_secret = os.environ.get("YOUPII_TURNSTILE_SECRET", "")
     is_human = check_robot or turnstile_check
     per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
-    app = FastAPI(title="Youpii", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Youpi", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
     async def security_headers(request, call_next):

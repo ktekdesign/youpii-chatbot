@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Youpii · Votre site web en discutant</title>
+<title>Youpi · Votre site web en discutant</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
 <style>
@@ -149,7 +149,7 @@ a{color:var(--a)}
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpii</a>
+  <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpi</a>
   <small data-t="tagline">Votre site web en discutant</small>
   <select class="lang" id="lang" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option><option value="pt">Português (Portugal)</option><option value="pt-BR">Português (Brasil)</option></select>
   <button class="new hidden" id="new" data-t="new">Nouveau site</button>
@@ -164,7 +164,7 @@ a{color:var(--a)}
   <section class="chat">
     <div class="welcome" id="welcome">
       <h1><span data-t="h1a">Votre site web,</span> <span data-t="h1b">créé en discutant.</span></h1>
-      <p data-t="intro">Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.</p>
+      <p data-t="intro">Répondez à quelques questions sur votre activité. Youpi écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.</p>
       <ul>
         <li><b>1</b><span data-t="s1">Parlez-nous de votre activité (10 minutes)</span></li>
         <li><b>2</b><span data-t="s2">Découvrez votre site et demandez des changements</span></li>
@@ -200,7 +200,7 @@ a{color:var(--a)}
       <div class="empty" id="empty">
         <div class="cards">
           <div class="card"><em>1</em><b data-t="c1t">On discute</b><span data-t="c1">Votre activité, vos services, vos couleurs.</span></div>
-          <div class="card"><em>2</em><b data-t="c2t">Youpii crée</b><span data-t="c2">Textes, photos et pages, prêts à vendre.</span></div>
+          <div class="card"><em>2</em><b data-t="c2t">Youpi crée</b><span data-t="c2">Textes, photos et pages, prêts à vendre.</span></div>
           <div class="card"><em>3</em><b data-t="c3t">Vous publiez</b><span data-t="c3">Votre site en ligne, avec votre adresse.</span></div>
         </div>
         <p data-t="empty">L'aperçu de votre site apparaîtra ici.</p>
@@ -217,11 +217,11 @@ const $ = id => document.getElementById(id);
 const I18N = {
   fr: {consent:"J'ai lu et j'accepte la", policy:"politique de confidentialité", tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
     h1a:'Votre site web,', h1b:'créé en discutant.',
-    intro:"Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.",
+    intro:"Répondez à quelques questions sur votre activité. Youpi écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.",
     s1:'Parlez-nous de votre activité (10 minutes)', s2:'Découvrez votre site et demandez des changements', s3:'Mettez-le en ligne en un clic',
     code:"Code d'accès", go:'Commencer', desktop:'Ordinateur', mobile:'Mobile', open:'Ouvrir dans un onglet ↗',
     undo:'Annuler', undo_long:' la dernière modification', publish:'Mettre mon site en ligne',
-    c1t:'On discute', c1:'Votre activité, vos services, vos couleurs.', c2t:'Youpii crée', c2:'Textes, photos et pages, prêts à vendre.',
+    c1t:'On discute', c1:'Votre activité, vos services, vos couleurs.', c2t:'Youpi crée', c2:'Textes, photos et pages, prêts à vendre.',
     c3t:'Vous publiez', c3:'Votre site en ligne, avec votre adresse.', empty:"L'aperçu de votre site apparaîtra ici.",
     see:'Voir mon site', see_online:'Voir mon site en ligne', admin:'Administration', user:'Identifiant', password:'Mot de passe',
     keep_safe:'Notez ces informations dans un endroit sûr.', pick_many:'Cochez une ou plusieurs réponses', pick_one:'Choisissez une réponse',
@@ -229,19 +229,19 @@ const I18N = {
     ph_answer:'Votre réponse...', not_configured:"La mise en ligne n'est pas configurée sur ce serveur.", version:'Version',
     robot_err:'Vérification anti-robot impossible. Rechargez la page.', confirm_new:'Commencer un nouveau site ? La conversation actuelle sera fermée.',
     send:'Envoyer', error:'Erreur',
-    free_t:'{mois} mois offerts', free_s:'Votre site sur nom.{domaine}', paid_t:'Pro : {prix} / an', paid_s:'Domaine propre, e-mails pros, modifications avec Youpii',
+    free_t:'{mois} mois offerts', free_s:'Votre site sur nom.{domaine}', paid_t:'Pro : {prix} / an', paid_s:'Domaine propre, e-mails pros, modifications avec Youpi',
     pay_note:"Paiement par Mobile Money, sans carte bancaire. Après les {mois} mois offerts, votre site continue seulement avec l'offre Pro.", code_help:"Pas encore de code ? Demandez-le-nous sur WhatsApp.", code_help_nowa:"Le code d'accès vous est donné par Ktekdesign.",
     help:'Une question ? Écrivez-nous sur WhatsApp', share:'Partager sur WhatsApp', upgrade:'Offre Pro — {prix}/an',
-    free_until:"Gratuit jusqu'au {fin}. Ensuite {prix}/an pour le garder.", comeback:"Pour le modifier, connectez-vous à l'administration WordPress ci-dessous. Avec l'offre Pro ({prix}/an), vous pourrez aussi le modifier en discutant avec Youpii.",
+    free_until:"Gratuit jusqu'au {fin}. Ensuite {prix}/an pour le garder.", comeback:"Pour le modifier, connectez-vous à l'administration WordPress ci-dessous. Avec l'offre Pro ({prix}/an), vous pourrez aussi le modifier en discutant avec Youpi.",
     share_text:'Découvrez notre nouveau site : {url}', upgrade_text:"Bonjour, je veux l'offre Pro ({prix}/an) pour mon site {url}. Comment payer ?",
-    help_text:"Bonjour, j'ai une question sur Youpii.", publishing:'Préparation de la mise en ligne...'},
+    help_text:"Bonjour, j'ai une question sur Youpi.", publishing:'Préparation de la mise en ligne...'},
   en: {consent:'I have read and accept the', policy:'privacy policy', tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
     h1a:'Your website,', h1b:'built by chatting.',
-    intro:'Answer a few questions about your business. Youpii writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
+    intro:'Answer a few questions about your business. Youpi writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
     s1:'Tell us about your business (10 minutes)', s2:'See your website and ask for changes', s3:'Put it online in one click',
     code:'Access code', go:'Start', desktop:'Desktop', mobile:'Mobile', open:'Open in a new tab ↗',
     undo:'Undo', undo_long:' the last change', publish:'Put my website online',
-    c1t:'We chat', c1:'Your business, your services, your colours.', c2t:'Youpii builds', c2:'Texts, photos and pages, ready to sell.',
+    c1t:'We chat', c1:'Your business, your services, your colours.', c2t:'Youpi builds', c2:'Texts, photos and pages, ready to sell.',
     c3t:'You publish', c3:'Your website online, with your address.', empty:'Your website preview will appear here.',
     see:'See my website', see_online:'See my website online', admin:'Administration', user:'Username', password:'Password',
     keep_safe:'Keep this information somewhere safe.', pick_many:'Tick one or more answers', pick_one:'Choose one answer',
@@ -249,19 +249,19 @@ const I18N = {
     ph_answer:'Your answer...', not_configured:'Putting websites online is not configured on this server.', version:'Version',
     robot_err:'Anti-robot check unavailable. Please reload the page.', confirm_new:'Start a new website? The current conversation will be closed.',
     send:'Send', error:'Error',
-    free_t:'{mois} months free', free_s:'Your website at name.{domaine}', paid_t:'Pro: {prix} / year', paid_s:'Own domain, professional e-mails, edits with Youpii',
+    free_t:'{mois} months free', free_s:'Your website at name.{domaine}', paid_t:'Pro: {prix} / year', paid_s:'Own domain, professional e-mails, edits with Youpi',
     pay_note:'Payment by Mobile Money, no bank card needed. After the {mois} free months, your website only continues with the Pro plan.', code_help:'No code yet? Ask us on WhatsApp.', code_help_nowa:'Your access code is given by Ktekdesign.',
     help:'A question? Message us on WhatsApp', share:'Share on WhatsApp', upgrade:'Pro plan — {prix}/year',
-    free_until:'Free until {fin}. Then {prix}/year to keep it.', comeback:'To edit it, log in to the WordPress administration below. With the Pro plan ({prix}/year), you can also edit it by chatting with Youpii.',
+    free_until:'Free until {fin}. Then {prix}/year to keep it.', comeback:'To edit it, log in to the WordPress administration below. With the Pro plan ({prix}/year), you can also edit it by chatting with Youpi.',
     share_text:'Check out our new website: {url}', upgrade_text:'Hello, I want the Pro plan ({prix}/year) for my website {url}. How do I pay?',
-    help_text:'Hello, I have a question about Youpii.', publishing:'Getting ready to go online...'},
+    help_text:'Hello, I have a question about Youpi.', publishing:'Getting ready to go online...'},
   pt: {consent:'Li e aceito a', policy:'política de privacidade', tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
     h1a:'O seu site,', h1b:'criado a conversar.',
-    intro:'Responda a algumas perguntas sobre a sua atividade. O Youpii escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
+    intro:'Responda a algumas perguntas sobre a sua atividade. O Youpi escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
     s1:'Fale-nos da sua atividade (10 minutos)', s2:'Veja o seu site e peça alterações', s3:'Ponha-o online com um clique',
     code:'Código de acesso', go:'Começar', desktop:'Computador', mobile:'Telemóvel', open:'Abrir num separador ↗',
     undo:'Anular', undo_long:' a última alteração', publish:'Pôr o meu site online',
-    c1t:'Conversamos', c1:'A sua atividade, os seus serviços, as suas cores.', c2t:'O Youpii cria', c2:'Textos, fotos e páginas, prontos a vender.',
+    c1t:'Conversamos', c1:'A sua atividade, os seus serviços, as suas cores.', c2t:'O Youpi cria', c2:'Textos, fotos e páginas, prontos a vender.',
     c3t:'Publica', c3:'O seu site online, com o seu endereço.', empty:'A pré-visualização do seu site aparecerá aqui.',
     see:'Ver o meu site', see_online:'Ver o meu site online', admin:'Administração', user:'Utilizador', password:'Palavra-passe',
     keep_safe:'Guarde estas informações num lugar seguro.', pick_many:'Marque uma ou mais respostas', pick_one:'Escolha uma resposta',
@@ -269,19 +269,19 @@ const I18N = {
     ph_answer:'A sua resposta...', not_configured:'A publicação online não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     send:'Enviar', error:'Erro',
-    free_t:'{mois} meses grátis', free_s:'O seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, alterações com o Youpii',
+    free_t:'{mois} meses grátis', free_s:'O seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, alterações com o Youpi',
     pay_note:'Pagamento por Mobile Money, sem cartão bancário. Depois dos {mois} meses grátis, o site só continua com a oferta Pro.', code_help:'Ainda não tem código? Peça-nos no WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
     help:'Uma pergunta? Escreva-nos no WhatsApp', share:'Partilhar no WhatsApp', upgrade:'Oferta Pro — {prix}/ano',
-    free_until:'Grátis até {fin}. Depois {prix}/ano para o manter.', comeback:'Para o alterar, entre na administração do WordPress abaixo. Com a oferta Pro ({prix}/ano), também o pode alterar a conversar com o Youpii.',
+    free_until:'Grátis até {fin}. Depois {prix}/ano para o manter.', comeback:'Para o alterar, entre na administração do WordPress abaixo. Com a oferta Pro ({prix}/ano), também o pode alterar a conversar com o Youpi.',
     share_text:'Conheça o nosso novo site: {url}', upgrade_text:'Olá, quero a oferta Pro ({prix}/ano) para o meu site {url}. Como pago?',
-    help_text:'Olá, tenho uma pergunta sobre o Youpii.', publishing:'A preparar a publicação...'},
+    help_text:'Olá, tenho uma pergunta sobre o Youpi.', publishing:'A preparar a publicação...'},
   'pt-BR': {consent:'Li e aceito a', policy:'política de privacidade', tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
     h1a:'Seu site,', h1b:'criado conversando.',
-    intro:'Responda algumas perguntas sobre o seu negócio. O Youpii escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
+    intro:'Responda algumas perguntas sobre o seu negócio. O Youpi escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
     s1:'Conte sobre o seu negócio (10 minutos)', s2:'Veja seu site e peça mudanças', s3:'Coloque no ar com um clique',
     code:'Código de acesso', go:'Começar', desktop:'Computador', mobile:'Celular', open:'Abrir em outra aba ↗',
     undo:'Desfazer', undo_long:' a última mudança', publish:'Colocar meu site no ar',
-    c1t:'A gente conversa', c1:'Seu negócio, seus serviços, suas cores.', c2t:'O Youpii cria', c2:'Textos, fotos e páginas, prontos para vender.',
+    c1t:'A gente conversa', c1:'Seu negócio, seus serviços, suas cores.', c2t:'O Youpi cria', c2:'Textos, fotos e páginas, prontos para vender.',
     c3t:'Você publica', c3:'Seu site no ar, com seu endereço.', empty:'A pré-visualização do seu site vai aparecer aqui.',
     see:'Ver meu site', see_online:'Ver meu site no ar', admin:'Administração', user:'Usuário', password:'Senha',
     keep_safe:'Guarde essas informações em um lugar seguro.', pick_many:'Marque uma ou mais respostas', pick_one:'Escolha uma resposta',
@@ -289,12 +289,12 @@ const I18N = {
     ph_answer:'Sua resposta...', not_configured:'A publicação não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     send:'Enviar', error:'Erro',
-    free_t:'{mois} meses grátis', free_s:'Seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, edições com o Youpii',
+    free_t:'{mois} meses grátis', free_s:'Seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, edições com o Youpi',
     pay_note:'Pagamento por Mobile Money, sem cartão de crédito. Depois dos {mois} meses grátis, o site só continua no plano Pro.', code_help:'Ainda não tem código? Peça pelo WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
     help:'Alguma dúvida? Fale com a gente no WhatsApp', share:'Compartilhar no WhatsApp', upgrade:'Plano Pro — {prix}/ano',
-    free_until:'Grátis até {fin}. Depois {prix}/ano para manter.', comeback:'Para editar, entre na administração do WordPress abaixo. Com o plano Pro ({prix}/ano), você também pode editar conversando com o Youpii.',
+    free_until:'Grátis até {fin}. Depois {prix}/ano para manter.', comeback:'Para editar, entre na administração do WordPress abaixo. Com o plano Pro ({prix}/ano), você também pode editar conversando com o Youpi.',
     share_text:'Conheça nosso novo site: {url}', upgrade_text:'Olá, quero o plano Pro ({prix}/ano) para meu site {url}. Como pago?',
-    help_text:'Olá, tenho uma dúvida sobre o Youpii.', publishing:'Preparando a publicação...'},
+    help_text:'Olá, tenho uma dúvida sobre o Youpi.', publishing:'Preparando a publicação...'},
 };
 function pickLang(code) {
   code = (code || '').replace('_', '-').toLowerCase();

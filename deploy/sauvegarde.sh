@@ -9,7 +9,7 @@
 #
 # Sauvegardé : toutes les bases MySQL/MariaDB, /var/www (sites), /var/vmail (e-mails),
 # /etc (configuration du serveur et /etc/youpii.env), /usr/local/ispconfig, /opt/youpii
-# (comptes, versions et mots de passe des sites Youpii).
+# (comptes, versions et mots de passe des sites Youpi).
 # Réglages dans /etc/youpii-sauvegarde.env (lisible par root seulement).
 set -eu
 
@@ -45,7 +45,7 @@ EOF
     restic cat config >/dev/null 2>&1 || restic init
     script=$(readlink -f "$0")
     cat > /etc/cron.d/youpii-sauvegarde <<EOF
-# Sauvegarde Youpii chaque nuit à 3 h (heure du serveur)
+# Sauvegarde Youpi chaque nuit à 3 h (heure du serveur)
 0 3 * * * root sh $script >> /var/log/youpii-sauvegarde.log 2>&1
 EOF
     echo "Installé. Première sauvegarde : sh $script"

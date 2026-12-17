@@ -1,6 +1,6 @@
-# Youpii, prototype
+# Youpi, prototype
 
-Youpii crée un site WordPress à partir d'une conversation. Ce prototype couvre le
+Youpi crée un site WordPress à partir d'une conversation. Ce prototype couvre le
 cœur du système décrit dans le document de conception : l'entretien guidé, la
 génération du plan du site, les corrections, le retour arrière et la publication
 sur WordPress. Il n'a pas encore d'interface web : tout se teste en ligne de commande.
@@ -48,7 +48,7 @@ Une ancienne clé `PEXELS_API_KEY` fonctionne aussi (Pexels ne délivre plus de 
 ## Essai complet
 
 ```bash
-youpii entretien --sortie brief.json          # répondre aux questions de Youpii
+youpii entretien --sortie brief.json          # répondre aux questions de Youpi
 youpii generer brief.json --site mon-site     # crée la version 1 du plan
 youpii images mon-site                        # complète les photos (si clé Pixabay)
 youpii apercu mon-site                        # aperçu HTML dans apercu/mon-site/
@@ -70,14 +70,14 @@ youpii apercu demo
 Le WordPress de test doit utiliser un thème de blocs (Twenty Twenty-Five convient)
 et avoir les mots de passe d'application activés (HTTPS requis).
 
-## Thème WordPress « Youpii »
+## Thème WordPress « Youpi »
 
 `youpii theme` produit `youpii-theme.zip`, à installer dans WordPress
 (Apparence > Thèmes > Ajouter > Téléverser un thème), puis à activer. Il apporte :
 
 - l'en-tête (menu, bouton WhatsApp) et le pied de page, que `publier` remplit
   avec les informations du site ;
-- la feuille de style Youpii (`assets/youpii.css`, la même que l'aperçu), les
+- la feuille de style Youpi (`assets/youpii.css`, la même que l'aperçu), les
   polices et les icônes ;
 - le formulaire de contact : sans JavaScript, il envoie un e-mail à l'adresse de
   contact du site et garde une copie dans « Messages reçus » (anti-robots et
@@ -95,7 +95,7 @@ des titres et du texte (Google Fonts), accroche (`photo`, `centre`, `partage`,
 titres (`normal`, `majuscules`), coins et en-tête. Sans site exemple, l'IA compose
 un style adapté au secteur.
 
-Quand le client donne un site qu'il aime, Youpii le lit lui-même : couleurs,
+Quand le client donne un site qu'il aime, Youpi le lit lui-même : couleurs,
 polices, arrondis et majuscules mesurés dans le HTML et les CSS, plus deux captures
 d'écran (si Playwright est installé : `pip install .[captures]` puis
 `playwright install chromium` ; l'image Docker l'inclut). Sonnet en tire les
@@ -119,7 +119,7 @@ youpii web                     # puis ouvrir http://127.0.0.1:8000
 youpii web --hote 0.0.0.0      # accessible depuis les autres machines du réseau
 ```
 
-Le client discute avec Youpii à gauche et voit l'aperçu de son site à droite (sur téléphone,
+Le client discute avec Youpi à gauche et voit l'aperçu de son site à droite (sur téléphone,
 deux onglets « Discussion » et « Mon site »). Après l'entretien, il peut demander des
 changements dans le chat, annuler le dernier, puis cliquer sur « Mettre mon site en ligne ».
 Ce bouton n'est actif que si les réglages de mise en ligne (ci-dessous) sont présents. À la
@@ -139,15 +139,15 @@ e-mails pros, paiement Mobile Money (`YOUPII_PAIEMENT_INFO`), sans paiement en l
 « Mettre mon site en ligne » (ou « je veux publier » écrit dans le chat) ouvre un
 récapitulatif : adresse proposée, durée gratuite, prix ensuite, avec « Publier » ou
 « Choisir une autre adresse ». L'adresse choisie est vérifiée (noms réservés, autres sites
-Youpii, DNS si `YOUPII_VERIFIER_DNS=1`) et des variantes libres sont proposées si elle est
+Youpi, DNS si `YOUPII_VERIFIER_DNS=1`) et des variantes libres sont proposées si elle est
 prise. Viennent ensuite la vérification de l'e-mail puis la mise en ligne. L'écran final
 donne l'adresse, la date de fin de gratuité (`offre.json` du site), un bouton « Partager
 sur WhatsApp », un bouton « Mon propre domaine » (message WhatsApp pré-rempli au support)
 et la façon de revenir modifier le site.
 
 Un site **gratuit** déjà en ligne ne se modifie plus avec le chat : le client qui le
-rouvre est renvoyé vers l'administration WordPress et Youpii lui propose l'**offre Pro**
-(`YOUPII_PRO_PRIX`/an : modifications avec Youpii, domaine propre, e-mails pros). Quand le
+rouvre est renvoyé vers l'administration WordPress et Youpi lui propose l'**offre Pro**
+(`YOUPII_PRO_PRIX`/an : modifications avec Youpi, domaine propre, e-mails pros). Quand le
 paiement est reçu, passez le site en Pro :
 
 ```bash
@@ -182,7 +182,7 @@ docker compose exec youpii youpii pro <site> --domaine atelier-ama.com
   `--fin AAAA-MM-JJ` fixe la date) ; l'extension doit être dans `YOUPII_PRO_EXTENSIONS` ;
 - si le domaine est dans votre compte Cloudflare : enregistrements A (domaine et www), SSL,
   MX et SPF créés tout seuls, et le site bascule aussitôt ;
-- sinon, Youpii vérifie que le domaine pointe vers le VPS. Tant que ce n'est pas le cas, rien
+- sinon, Youpi vérifie que le domaine pointe vers le VPS. Tant que ce n'est pas le cas, rien
   ne change : la commande (et l'e-mail au client) donne les enregistrements DNS à créer, puis
   on relance la même commande. Le certificat est alors fait par Let's Encrypt (ISPConfig) ;
 - ISPConfig : le site web prend le domaine propre, l'ancienne adresse
@@ -219,7 +219,7 @@ serveur mail.
 rappels par e-mail `YOUPII_RAPPELS_JOURS` jours avant la fin (gratuit et Pro, une fois
 chacun), et **suppression des sites gratuits expirés** depuis plus de
 `YOUPII_GRATUIT_GRACE_JOURS` jours : base, utilisateur de base, site ISPConfig,
-enregistrement Cloudflare, puis e-mail au client. Les versions Youpii restent dans
+enregistrement Cloudflare, puis e-mail au client. Les versions Youpi restent dans
 `versions/`. Les sites Pro ne sont jamais supprimés automatiquement. Avec
 `YOUPII_EXPIRATION_AUTO=1`, le chat le fait une fois par jour.
 
@@ -277,7 +277,7 @@ sites pour le modifier, puis le remet en ligne, ou en crée un nouveau. La répo
 la même que l'adresse ait un compte ou non, et aucun e-mail n'est envoyé sans compte.
 
 Avant toute mise en ligne, un client qui ne s'est pas identifié au début doit vérifier
-son adresse : Youpii envoie un code à l'e-mail donné pendant l'entretien (ou en demande
+son adresse : Youpi envoie un code à l'e-mail donné pendant l'entretien (ou en demande
 un) et ne met le site en ligne qu'avec le bon code ; on ne peut pas passer cette étape,
 seulement changer d'adresse ou redemander un code. Le site rejoint alors le compte de
 cette adresse, qu'il soit nouveau ou existant. Un client vérifié qui crée un autre site le retrouve
@@ -293,7 +293,7 @@ Fichiers dans `deploy/`.
 
 ### Avec Docker (conseillé)
 
-Même principe, mais Youpii tourne dans un conteneur : la version de Python du VPS ne compte
+Même principe, mais Youpi tourne dans un conteneur : la version de Python du VPS ne compte
 plus, et les mises à jour se font en une commande. Il faut Docker et le plugin `docker compose`.
 
 1. **DNS** : enregistrement A `chat` vers l'IP du VPS dans Cloudflare, proxy activé.
@@ -327,7 +327,7 @@ Python 3.10 ou plus est nécessaire (Debian 12, Ubuntu 22.04).
    bash /opt/youpii/src/deploy/installer.sh
    ```
    Le script crée l'utilisateur `youpii`, l'environnement Python, une clé SSH réservée à
-   Youpii (acceptée par root uniquement depuis 127.0.0.1), `/etc/youpii.env` et le service.
+   Youpi (acceptée par root uniquement depuis 127.0.0.1), `/etc/youpii.env` et le service.
 3. **Réglages** : remplir `/etc/youpii.env` (clés API, code d'accès, ISPConfig, Cloudflare),
    puis `systemctl restart youpii`.
 4. **Utilisateur distant ISPConfig** : Système > Utilisateurs distants, fonctions client,
@@ -350,7 +350,7 @@ Journal : `journalctl -u youpii -f`.
 
 ## Mise en ligne automatique (ISPConfig 3 + Cloudflare)
 
-À la fin du parcours, Youpii met le site en ligne sur notre VPS et donne son adresse :
+À la fin du parcours, Youpi met le site en ligne sur notre VPS et donne son adresse :
 
 ```bash
 youpii creer-site --site studio-lagune --compte client@exemple.org   # entretien, génération, mise en ligne
@@ -358,7 +358,7 @@ youpii mettre-en-ligne studio-lagune            # seulement la mise en ligne d'u
 youpii mettre-en-ligne studio-lagune --sous-domaine lagune --compte client@exemple.org
 ```
 
-Rien n'est publié sans adresse e-mail vérifiée. Youpii prend, dans l'ordre, le compte vérifié
+Rien n'est publié sans adresse e-mail vérifiée. Youpi prend, dans l'ordre, le compte vérifié
 de la session du chat (ou le compte qui contient déjà le site), puis l'e-mail du brief s'il est
 vérifié par code dans la session du chat. Sinon la mise en ligne est refusée. Dans le chat, la
 vérification par code est alors lancée (e-mail du brief, ou une autre adresse au choix du
@@ -371,12 +371,12 @@ doit être l'e-mail d'un compte vérifié (`youpii compte` pour en rattacher un)
 
 1. **Cloudflare** : enregistrement A `<site>.<YOUPII_DOMAINE>` vers le VPS, proxy activé.
 2. **ISPConfig** (API distante JSON) : client, site web PHP-FPM, utilisateur et base MySQL.
-3. **Serveur** (SSH + WP-CLI) : WordPress en français, thème Youpii activé, mot de passe
-   d'application pour Youpii. WP-CLI est installé dans `/usr/local/bin/wp` s'il manque.
+3. **Serveur** (SSH + WP-CLI) : WordPress en français, thème Youpi activé, mot de passe
+   d'application pour Youpi. WP-CLI est installé dans `/usr/local/bin/wp` s'il manque.
 4. **Publication** des pages de la dernière version, comme `youpii publier`.
 
 Chaque étape faite est notée dans `versions/<site>/en_ligne.json`. Si une étape échoue,
-corrigez puis relancez la même commande : Youpii reprend là où il s'était arrêté.
+corrigez puis relancez la même commande : Youpi reprend là où il s'était arrêté.
 **Ce fichier contient les mots de passe du client (ISPConfig, base, admin WordPress) :
 ne le partagez pas et ne le mettez pas dans Git.**
 
@@ -384,20 +384,20 @@ ne le partagez pas et ne le mettez pas dans Git.**
 
 - ISPConfig 3.2 : *Système > Utilisateurs distants*, créer un utilisateur avec au moins les
   fonctions *Client functions*, *Sites web domain functions*, *Sites database functions*.
-  Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpii.
-- Accès SSH en **root** par clé (Youpii lance WP-CLI au nom de l'utilisateur du site).
+  Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpi.
+- Accès SSH en **root** par clé (Youpi lance WP-CLI au nom de l'utilisateur du site).
 - Cloudflare : un jeton API avec les droits *Zone > DNS > Edit*, *Zone > Config Rules > Edit*,
   *Zone > Cache Rules > Edit*, *Zone > Cache Purge > Purge* et *Zone > SSL and Certificates > Edit*
   (certificats d'origine, mode strict) sur la zone du domaine de base
   (et sur les zones des domaines propres des clients Pro).
 
-Cache agressif : à chaque mise en ligne, Youpii pose deux règles de cache Cloudflare qui listent
+Cache agressif : à chaque mise en ligne, Youpi pose deux règles de cache Cloudflare qui listent
 tous les sites clients. Les pages HTML restent 7 jours en cache Cloudflare et 5 minutes dans le
 navigateur, sauf administration, API, aperçus et visiteurs connectés. Les fichiers statiques
 (CSS, JS, images, polices) restent 1 an. Le cache du site est vidé après chaque publication par
-Youpii, et quand le client modifie son site dans l'admin WordPress : le thème appelle
+Youpi, et quand le client modifie son site dans l'admin WordPress : le thème appelle
 `YOUPII_PURGE_URL/api/purge/<site>` (signature propre au site, demandes regroupées sur 10 s).
-  Youpii ajoute chaque sous-domaine à une règle de configuration « SSL Flexible » (les autres
+  Youpi ajoute chaque sous-domaine à une règle de configuration « SSL Flexible » (les autres
   sites de la zone gardent leur mode). Le HTTPS est servi par Cloudflare ; `wp-config.php`
   reçoit le réglage qui le fait reconnaître par WordPress.
 
@@ -425,17 +425,17 @@ créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
 ### Lancement : sécurité, sauvegardes, e-mails
 
 - **SSL strict** (`YOUPII_SSL=strict`, conseillé sur un serveur neuf) : la liaison Cloudflare -> serveur
-  est chiffrée. Youpii demande une fois un certificat d'origine Cloudflare (15 ans) pour
-  `<domaine>` et `*.<domaine>`, le garde dans `donnees/ssl/` (lisible par Youpii seulement), le
+  est chiffrée. Youpi demande une fois un certificat d'origine Cloudflare (15 ans) pour
+  `<domaine>` et `*.<domaine>`, le garde dans `donnees/ssl/` (lisible par Youpi seulement), le
   pose sur chaque site dans ISPConfig, puis passe le site en « Full (strict) » chez Cloudflare.
   Les domaines Pro gérés dans Cloudflare reçoivent leur propre certificat d'origine.
 - **Sauvegardes** : `sh deploy/sauvegarde.sh installer` (restic, chiffré, vers un stockage objet
   S3), puis une sauvegarde chaque nuit à 3 h ; `sh deploy/sauvegarde.sh test` pour une
   restauration d'essai. Garder le mot de passe restic hors du serveur.
-- **E-mails** : les domaines Pro reçoivent MX, SPF, DKIM (clé créée par Youpii, signée par
+- **E-mails** : les domaines Pro reçoivent MX, SPF, DKIM (clé créée par Youpi, signée par
   ISPConfig) et DMARC (`YOUPII_DMARC`, `YOUPII_SPF_EXTRA`, `YOUPII_DKIM_SELECTOR`).
   `sh deploy/verifier-email.sh [domaine]` vérifie le reverse DNS, les listes noires, le port 25
-  et les enregistrements du domaine. Les e-mails de Youpii (codes) passent par `YOUPII_SMTP_*` :
+  et les enregistrements du domaine. Les e-mails de Youpi (codes) passent par `YOUPII_SMTP_*` :
   un service d'envoi (Brevo, Mailgun, SES) dont le domaine expéditeur est authentifié.
 - **Ressources** : le conteneur est plafonné (`YOUPII_CPUS`, défaut 2 ; `YOUPII_RAM`, défaut 2g)
   pour ne jamais ralentir les sites clients du même serveur.

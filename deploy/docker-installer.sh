@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe ou met à jour Youpii avec Docker sur le VPS. À lancer en root depuis le dépôt cloné :
+# Installe ou met à jour Youpi avec Docker sur le VPS. À lancer en root depuis le dépôt cloné :
 #   git clone https://github.com/ktekdesign/youpii-chatbot.git /opt/youpii/src
 #   bash /opt/youpii/src/deploy/docker-installer.sh
 set -euo pipefail
@@ -14,7 +14,7 @@ docker compose version >/dev/null || { echo "Il manque le plugin docker compose.
 # 1. Dossier des données (sites générés, photos, mots de passe clients, clé SSH)
 mkdir -p "$DATA/versions" "$DATA/ssh"
 
-# 2. Clé SSH réservée à Youpii, acceptée par root seulement depuis ce serveur
+# 2. Clé SSH réservée à Youpi, acceptée par root seulement depuis ce serveur
 KEY="$DATA/ssh/id_ed25519"
 if [ ! -f "$KEY" ]; then
   ssh-keygen -q -t ed25519 -N "" -C "youpii-docker@$(hostname)" -f "$KEY"
@@ -22,7 +22,7 @@ if [ ! -f "$KEY" ]; then
   echo "from=\"127.0.0.1\" $(cat "$KEY.pub")" >> /root/.ssh/authorized_keys
   chmod 600 /root/.ssh/authorized_keys
 fi
-# Clé SSH de ce serveur, pour que Youpii refuse toute autre clé (YOUPII_SSH_KNOWN_HOSTS)
+# Clé SSH de ce serveur, pour que Youpi refuse toute autre clé (YOUPII_SSH_KNOWN_HOSTS)
 if [ ! -s "$DATA/ssh/known_hosts" ]; then
   ssh-keyscan -q -t ed25519 127.0.0.1 > "$DATA/ssh/known_hosts"
   attendu=$(awk '{print $2}' /etc/ssh/ssh_host_ed25519_key.pub)
@@ -43,4 +43,4 @@ cd "$SRC"
 docker compose up -d --build
 sleep 5
 docker compose ps
-curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpii répond sur 127.0.0.1:8000"
+curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpi répond sur 127.0.0.1:8000"

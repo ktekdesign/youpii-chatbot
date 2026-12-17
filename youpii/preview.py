@@ -15,8 +15,8 @@ from .render import fonts_for, render_footer, render_header, render_site, site_w
 
 THEME_DIR = Path(__file__).resolve().parent / "wordpress_theme" / "youpii"
 
-# Reproduit, pour l'aperçu local, ce que WordPress fournit autour du thème Youpii
-# (variables de palette, largeur du contenu, colonnes). Tout le style Youpii vient
+# Reproduit, pour l'aperçu local, ce que WordPress fournit autour du thème Youpi
+# (variables de palette, largeur du contenu, colonnes). Tout le style Youpi vient
 # de assets/youpii.css, le même fichier que sur le site publié.
 PREVIEW_BASE_CSS = """
 :root{--wp--preset--color--youpii-principal:%(main)s;--wp--preset--color--youpii-secondaire:%(second)s;

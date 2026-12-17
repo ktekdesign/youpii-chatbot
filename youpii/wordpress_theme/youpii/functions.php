@@ -1,16 +1,16 @@
 <?php
 /**
- * Thème Youpii : fonctions du thème (styles, polices, formulaire de contact, bouton WhatsApp).
- * Les pages, l'en-tête et le pied de page sont écrits par Youpii au moment de la publication.
+ * Thème Youpi : fonctions du thème (styles, polices, formulaire de contact, bouton WhatsApp).
+ * Les pages, l'en-tête et le pied de page sont écrits par Youpi au moment de la publication.
  */
 
 if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.7');
+define('YOUPII_THEME_VERSION', '0.4.8');
 
-// L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
+// L'ancienne extension « Youpi Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
 add_action('admin_init', function () {
     if (function_exists('deactivate_plugins') && is_plugin_active('youpii-passerelle/youpii-passerelle.php')) {
@@ -25,7 +25,7 @@ const YOUPII_THEME_FONTS = [
     'chaleureux' => 'family=Nunito:wght@400;600;700;800',
 ];
 
-// Réglages écrits par Youpii au moment de la publication (API REST /wp/v2/settings).
+// Réglages écrits par Youpi au moment de la publication (API REST /wp/v2/settings).
 add_action('init', function () {
     register_setting('general', 'youpii_whatsapp', [
         'type' => 'string',
@@ -43,7 +43,7 @@ add_action('init', function () {
             return array_key_exists($value, YOUPII_THEME_FONTS) ? $value : 'moderne';
         },
     ]);
-    // Paramètres du lien Google Fonts choisis par Youpii (ex. family=Lora:wght@400;700&family=Inter:wght@400;600).
+    // Paramètres du lien Google Fonts choisis par Youpi (ex. family=Lora:wght@400;700&family=Inter:wght@400;600).
     register_setting('general', 'youpii_fonts', [
         'type' => 'string',
         'default' => '',
@@ -53,7 +53,7 @@ add_action('init', function () {
             return preg_match('/^[A-Za-z0-9+:;@&=,.]{0,300}$/', $value) ? $value : '';
         },
     ]);
-    // Données SEO écrites par Youpii (JSON) : type, nom, description, coordonnées, photo.
+    // Données SEO écrites par Youpi (JSON) : type, nom, description, coordonnées, photo.
     register_setting('general', 'youpii_seo', [
         'type' => 'string',
         'default' => '',
@@ -101,7 +101,7 @@ add_action('init', function () {
     ]);
 });
 
-// Feuille de style Youpii et polices, sur le site et dans l'éditeur.
+// Feuille de style Youpi et polices, sur le site et dans l'éditeur.
 add_action('enqueue_block_assets', function () {
     $family = get_option('youpii_fonts', '');
     if ($family === '') {
@@ -210,7 +210,7 @@ function youpii_theme_contact(WP_REST_Request $request) {
 
 /* ---------------------------------------------------------------------------------------
  * Cache Cloudflare : les pages sont gardées longtemps en cache. Quand le client modifie son
- * site dans l'admin (page, menu, éditeur de site, réglages), on demande à Youpii de vider le
+ * site dans l'admin (page, menu, éditeur de site, réglages), on demande à Youpi de vider le
  * cache du site. Une seule demande par chargement de page, envoyée à la fin.
  * ------------------------------------------------------------------------------------- */
 function youpii_theme_purge_soon()

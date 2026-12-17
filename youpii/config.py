@@ -14,7 +14,7 @@ VERSIONS_DIR = os.environ.get("YOUPII_VERSIONS_DIR", "versions")
 PHOTO_MODEL = os.environ.get("YOUPII_PHOTO_MODEL", "claude-haiku-5-5")
 
 # Offre commerciale affichée aux clients (accueil, chat, publication).
-# Prix de l'offre Pro (domaine propre, e-mails, modifications avec Youpii). YOUPII_PRIX_AN reste accepté.
+# Prix de l'offre Pro (domaine propre, e-mails, modifications avec Youpi). YOUPII_PRIX_AN reste accepté.
 DEVISE = os.environ.get("YOUPII_DEVISE", "FCFA")
 _prix = (os.environ.get("YOUPII_PRO_PRIX") or os.environ.get("YOUPII_PRIX_AN") or "30 000").strip()
 # « 30 000 » devient « 30 000 FCFA » : la devise est toujours affichée.
@@ -53,7 +53,7 @@ EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
 # Pause avant le nouvel essai automatique d'une mise en ligne en échec (secondes)
 REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
-# Adresse de Youpii vue depuis les sites WordPress (même VPS) : le thème y demande de vider
+# Adresse de Youpi vue depuis les sites WordPress (même VPS) : le thème y demande de vider
 # le cache Cloudflare quand le client modifie son site dans l'admin. Vide = désactivé.
 PURGE_URL = os.environ.get("YOUPII_PURGE_URL", "http://127.0.0.1:8000")
 

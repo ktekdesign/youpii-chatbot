@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe ou met à jour Youpii sur le VPS. À lancer en root depuis le dossier du dépôt cloné :
+# Installe ou met à jour Youpi sur le VPS. À lancer en root depuis le dossier du dépôt cloné :
 #   git clone https://github.com/ktekdesign/youpii-chatbot.git /opt/youpii/src
 #   bash /opt/youpii/src/deploy/installer.sh
 set -euo pipefail
@@ -21,7 +21,7 @@ mkdir -p "$BASE/donnees/versions" "$BASE/donnees/ssh"
 "$BASE/venv/bin/pip" install --quiet --upgrade pip
 "$BASE/venv/bin/pip" install --quiet --upgrade "$SRC"
 
-# 3. Clé SSH réservée à Youpii, acceptée par root seulement depuis ce serveur
+# 3. Clé SSH réservée à Youpi, acceptée par root seulement depuis ce serveur
 KEY="$BASE/donnees/ssh/id_ed25519"
 if [ ! -f "$KEY" ]; then
   ssh-keygen -q -t ed25519 -N "" -C "youpii@$(hostname)" -f "$KEY"
@@ -46,4 +46,4 @@ systemctl enable --now youpii
 systemctl restart youpii
 sleep 2
 systemctl --no-pager --lines=5 status youpii || true
-curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpii répond sur 127.0.0.1:8000"
+curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpi répond sur 127.0.0.1:8000"

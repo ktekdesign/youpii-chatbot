@@ -48,7 +48,7 @@ def tint(hex_color: str, amount: float = 0.9) -> str:
     mix = [round(c + (255 - c) * amount) for c in (r, g, b)]
     return "#" + "".join(f"{c:02X}" for c in mix)
 
-# Polices par ambiance. Elles sont chargées par le thème Youpii
+# Polices par ambiance. Elles sont chargées par le thème Youpi
 # (et par l'aperçu local) depuis Google Fonts, avec une police système en secours.
 def soft_background(hex_color: str) -> str:
     """Gris très clair, à peine teinté de la couleur principale, pour les fonds alternés."""
@@ -159,7 +159,7 @@ def _style_attr(style: dict | None) -> str:
 
 
 def _cls(base: str, class_name: str | None) -> tuple[dict, str]:
-    """Attributs et classes d'un bloc avec une classe CSS Youpii optionnelle."""
+    """Attributs et classes d'un bloc avec une classe CSS Youpi optionnelle."""
     return ({"className": class_name} if class_name else {}), (f"{base} {class_name}" if class_name else base)
 
 
@@ -728,7 +728,7 @@ def render_blog_template(lang: str = "fr") -> str:
     )
 
 
-# --- En-tête et pied de page (parties du thème Youpii) ---------------------------
+# --- En-tête et pied de page (parties du thème Youpi) ---------------------------
 
 
 def _page_link(page: Page) -> str:

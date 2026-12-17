@@ -1,6 +1,6 @@
 # /etc/systemd/system/youpii.service
 [Unit]
-Description=Youpii, chat de création de sites
+Description=Youpi, chat de création de sites
 After=network-online.target
 Wants=network-online.target
 

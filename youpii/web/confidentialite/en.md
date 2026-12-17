@@ -2,7 +2,7 @@
 
 Last updated: 17 December 2026
 
-Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekhosting.com and our website-building assistant Youpii, and how we use it.
+Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekhosting.com and our website-building assistant Youpi, and how we use it.
 
 ## Information we collect
 
@@ -15,7 +15,7 @@ When you fill in a form or contact us, we may collect:
 - the plan you are interested in (1-year hosting, 3-year hosting with a free showcase website, or a simple request for information);
 - the domain name you would like, if you give it to us.
 
-When you create your website with Youpii, we also collect:
+When you create your website with Youpi, we also collect:
 
 - the messages you write in the chat and the information you give there (business, services, opening hours, contact details, colours, pages you want);
 - the address of a website you like, if you give it, which we visit to take inspiration from its style;
@@ -41,7 +41,7 @@ We do not sell or rent your personal information to third parties.
 
 ## Sharing
 
-Your information may be processed by the platforms we use to receive your requests (Meta / Facebook) and to host our services. For Youpii, it is also processed by:
+Your information may be processed by the platforms we use to receive your requests (Meta / Facebook) and to host our services. For Youpi, it is also processed by:
 
 - Anthropic (United States), whose artificial intelligence Claude runs the conversation and writes your website from your answers;
 - Cloudflare, for the security of the service (anti-robot protection) and for putting websites online;
@@ -56,7 +56,7 @@ We do not share your information with any third party for marketing purposes.
 
 We keep contact requests for 12 months at most, unless you become a customer, in which case we keep the information needed to manage your account for the duration of the service and the applicable legal obligations.
 
-Your conversation with Youpii is deleted from our servers at the latest 24 hours after your last message. Your website's information and its versions are kept as long as the website exists, or until you ask for them to be deleted.
+Your conversation with Youpi is deleted from our servers at the latest 24 hours after your last message. Your website's information and its versions are kept as long as the website exists, or until you ask for them to be deleted.
 
 ## Your rights
 

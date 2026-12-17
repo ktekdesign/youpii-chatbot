@@ -2,7 +2,7 @@
 
 Dernière mise à jour : 17 décembre 2026
 
-Ktekdesign (« nous ») respecte votre vie privée. Cette politique explique quelles informations nous collectons lorsque vous nous contactez, notamment via nos formulaires publicitaires (Facebook / Instagram), notre site ktekhosting.com et notre assistant de création de sites Youpii, et comment nous les utilisons.
+Ktekdesign (« nous ») respecte votre vie privée. Cette politique explique quelles informations nous collectons lorsque vous nous contactez, notamment via nos formulaires publicitaires (Facebook / Instagram), notre site ktekhosting.com et notre assistant de création de sites Youpi, et comment nous les utilisons.
 
 ## Informations collectées
 
@@ -15,7 +15,7 @@ Lorsque vous remplissez un formulaire ou nous contactez, nous pouvons collecter 
 - la formule qui vous intéresse (hébergement 1 an, hébergement 3 ans avec site vitrine offert, ou simple demande d'informations) ;
 - le nom de domaine souhaité, si vous nous le communiquez.
 
-Lorsque vous créez votre site avec Youpii, nous collectons aussi :
+Lorsque vous créez votre site avec Youpi, nous collectons aussi :
 
 - les messages que vous écrivez dans la discussion et les informations que vous y donnez (activité, services, horaires, coordonnées, couleurs, pages souhaitées) ;
 - l'adresse d'un site web que vous aimez, si vous la donnez, que nous consultons pour nous inspirer de son style ;
@@ -41,7 +41,7 @@ Nous ne vendons ni ne louons vos informations personnelles à des tiers.
 
 ## Partage
 
-Vos informations peuvent être traitées par les plateformes que nous utilisons pour recevoir vos demandes (Meta / Facebook) et pour héberger nos services. Pour Youpii, elles sont aussi traitées par :
+Vos informations peuvent être traitées par les plateformes que nous utilisons pour recevoir vos demandes (Meta / Facebook) et pour héberger nos services. Pour Youpi, elles sont aussi traitées par :
 
 - Anthropic (États-Unis), dont l'intelligence artificielle Claude mène la discussion et rédige votre site à partir de vos réponses ;
 - Cloudflare, pour la sécurité du service (protection anti-robot) et la mise en ligne des sites ;
@@ -56,7 +56,7 @@ Nous ne partageons vos informations avec aucun tiers à des fins de prospection 
 
 Nous conservons les demandes de contact pendant 12 mois maximum, sauf si vous devenez client, auquel cas nous conservons les informations nécessaires à la gestion de votre compte pendant la durée du service et les obligations légales applicables.
 
-La discussion avec Youpii est effacée de nos serveurs au plus tard 24 heures après votre dernier message. Les informations de votre site et ses versions sont conservées tant que le site existe, ou jusqu'à ce que vous demandiez leur suppression.
+La discussion avec Youpi est effacée de nos serveurs au plus tard 24 heures après votre dernier message. Les informations de votre site et ses versions sont conservées tant que le site existe, ou jusqu'à ce que vous demandiez leur suppression.
 
 ## Vos droits
 

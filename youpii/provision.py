@@ -3,8 +3,8 @@
 Étapes (chacune peut être relancée sans rien casser) :
 1. Cloudflare : sous-domaine <slug>.<YOUPII_DOMAINE> qui pointe vers le VPS (proxy activé).
 2. ISPConfig  : client, site web, utilisateur et base de données MySQL (API distante JSON).
-3. Serveur    : WordPress installé par SSH avec WP-CLI, thème Youpii activé,
-                mot de passe d'application créé pour que Youpii publie les pages.
+3. Serveur    : WordPress installé par SSH avec WP-CLI, thème Youpi activé,
+                mot de passe d'application créé pour que Youpi publie les pages.
 Ensuite, `WordPressClient.publish` envoie les pages comme pour n'importe quel site.
 
 Réglages : voir `ProvisionConfig.from_env` (variables d'environnement, jamais dans le code).
@@ -185,14 +185,14 @@ class Cloudflare:
         records = self._call("GET", f"/zones/{self.zone}/dns_records", params={"name": name, "type": kind})["result"]
         if any(r.get("content") == content for r in records):
             return
-        body = {"type": kind, "name": name, "content": content, "ttl": 1, "comment": "Youpii"}
+        body = {"type": kind, "name": name, "content": content, "ttl": 1, "comment": "Youpi"}
         if priority is not None:
             body["priority"] = priority
         self._call("POST", f"/zones/{self.zone}/dns_records", json=body)
 
     def ensure_a_record(self, name: str, ip: str) -> str:
         """Crée (ou corrige) l'enregistrement A, proxifié par Cloudflare. Renvoie son identifiant."""
-        body = {"type": "A", "name": name, "content": ip, "proxied": True, "ttl": 1, "comment": "Youpii"}
+        body = {"type": "A", "name": name, "content": ip, "proxied": True, "ttl": 1, "comment": "Youpi"}
         existing = self.find_record(name)
         if existing:
             if existing.get("content") != ip or not existing.get("proxied"):
@@ -201,7 +201,7 @@ class Cloudflare:
         return self._call("POST", f"/zones/{self.zone}/dns_records", json=body)["result"]["id"]
 
 
-    # Règles de zone (« rulesets ») : chaque règle Youpii liste les hôtes des sites clients,
+    # Règles de zone (« rulesets ») : chaque règle Youpi liste les hôtes des sites clients,
     # et l'on n'y touche qu'en ajoutant un hôte. Les autres règles de la zone sont conservées.
     def _ensure_host_rule(self, phase: str, description: str, build: Callable[[list[str]], dict], name: str) -> None:
         path = f"/zones/{self.zone}/rulesets/phases/{phase}/entrypoint"
@@ -220,7 +220,7 @@ class Cloudflare:
             return
         hosts = _hosts_of(rule.get("expression", ""))
         if name not in hosts or build(hosts) != {k: rule.get(k) for k in build(hosts)}:
-            # Hôte manquant, ou réglages Youpii changés depuis : la règle est réécrite.
+            # Hôte manquant, ou réglages Youpi changés depuis : la règle est réécrite.
             hosts = hosts if name in hosts else hosts + [name]
             self._call("PATCH", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules/{rule['id']}",
                        json=build(hosts))
@@ -228,8 +228,8 @@ class Cloudflare:
     # Mode SSL entre Cloudflare et le serveur, par site : « flexible » (le serveur parle en HTTP)
     # ou « strict » (HTTPS avec un certificat d'origine Cloudflare posé sur le site). Une règle
     # de configuration par mode liste les sites concernés.
-    RULE_NAME = "Youpii : SSL flexible pour les sites clients"
-    RULE_NAMES = {"flexible": RULE_NAME, "strict": "Youpii : SSL strict pour les sites clients"}
+    RULE_NAME = "Youpi : SSL flexible pour les sites clients"
+    RULE_NAMES = {"flexible": RULE_NAME, "strict": "Youpi : SSL strict pour les sites clients"}
     PHASE = "http_config_settings"
 
     def ensure_ssl(self, name: str, mode: str = "flexible") -> None:
@@ -276,11 +276,11 @@ class Cloudflare:
     # Cache agressif (règles de cache Cloudflare, disponibles sur l'offre gratuite) :
     # - pages HTML gardées 7 jours en périphérie, 5 minutes dans le navigateur, sauf
     #   administration, API, aperçus et visiteurs connectés ; vidées à chaque modification
-    #   (publication par Youpii, ou modification dans l'admin WordPress via le thème) ;
+    #   (publication par Youpi, ou modification dans l'admin WordPress via le thème) ;
     # - fichiers statiques (CSS, JS, images, polices) gardés 1 an partout.
     CACHE_PHASE = "http_request_cache_settings"
-    CACHE_PAGES = "Youpii : cache des pages"
-    CACHE_STATIC = "Youpii : cache des fichiers statiques"
+    CACHE_PAGES = "Youpi : cache des pages"
+    CACHE_STATIC = "Youpi : cache des fichiers statiques"
     PAGE_EDGE_TTL = 7 * 24 * 3600
     PAGE_BROWSER_TTL = 300
     STATIC_TTL = 365 * 24 * 3600
@@ -602,9 +602,9 @@ class OnlineSite:
     wp_admin_user: str = ""
     wp_admin_password: str = ""
     wp_app_password: str = ""
-    # True seulement quand le client ISPConfig est celui du compte vérifié du même client Youpii.
+    # True seulement quand le client ISPConfig est celui du compte vérifié du même client Youpi.
     client_existant: bool = False
-    # E-mail vérifié (compte Youpii, ou e-mail du brief s'il est celui d'un compte vérifié) :
+    # E-mail vérifié (compte Youpi, ou e-mail du brief s'il est celui d'un compte vérifié) :
     # contact du client ISPConfig et de l'administrateur WordPress. Obligatoire pour publier.
     email_compte: str = ""
     # Clé partagée avec le thème WordPress : signe les demandes « videz le cache » envoyées
@@ -614,7 +614,7 @@ class OnlineSite:
     etapes: list[str] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
-        # Mots de passe (WordPress, base, ISPConfig) : lisible par Youpii seulement.
+        # Mots de passe (WordPress, base, ISPConfig) : lisible par Youpi seulement.
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
         os.chmod(tmp, 0o600)
@@ -698,8 +698,8 @@ class Provisioner:
     def dns(self, site: OnlineSite) -> None:
         self.progress(f"Sous-domaine {site.domain} sur Cloudflare...")
         existing = self.cf.find_record(site.domain)
-        if existing and existing.get("comment") != "Youpii":
-            # Adresse déjà utilisée hors de Youpii : on ne la détourne jamais.
+        if existing and existing.get("comment") != "Youpi":
+            # Adresse déjà utilisée hors de Youpi : on ne la détourne jamais.
             raise AddressTaken(f"L'adresse {site.domain} est déjà utilisée. Choisissez-en une autre.")
         self.cf.ensure_a_record(site.domain, self.cfg.vps_ip)
         site.etapes.append("dns")
@@ -748,7 +748,7 @@ class Provisioner:
             else:
                 raise ProvisionError("Impossible de trouver un identifiant client libre dans ISPConfig.")
         if existing:
-            # Client qui a déjà un site (même compte Youpii) : un site et une base de plus.
+            # Client qui a déjà un site (même compte Youpi) : un site et une base de plus.
             site.ispc_client_id = int(existing["client_id"])
             self._make_room(site.ispc_client_id)
         else:
@@ -766,7 +766,7 @@ class Provisioner:
                 "telephone": c.telephone,
                 "mobile": c.whatsapp,
                 "email": site.email_compte,
-                "notes": "Créé par Youpii",
+                "notes": "Créé par Youpi",
                 "username": site.ispc_username,
                 "password": site.ispc_password,
                 "language": "fr",
@@ -815,7 +815,7 @@ class Provisioner:
         self.progress(f"Site web {site.domain} dans ISPConfig...")
         existing = self.ispc.web_domain_by_name(site.domain)
         if existing and int(existing["domain_id"]) != site.ispc_domain_id:
-            # Site web d'un autre client ou créé hors de Youpii : on n'y touche pas.
+            # Site web d'un autre client ou créé hors de Youpi : on n'y touche pas.
             raise AddressTaken(f"Le site {site.domain} existe déjà dans ISPConfig. Choisissez une autre adresse.")
         if existing:
             site.ispc_domain_id = int(existing["domain_id"])
@@ -981,7 +981,7 @@ class Provisioner:
             shell.upload(theme_zip, remote_zip)
             shell.run(f"chown {q(owner)} {remote_zip} && {wp} theme install {remote_zip} --force --activate; rm -f {remote_zip}")
             # Vidage du cache Cloudflare quand le client modifie son site dans l'admin :
-            # le thème appelle Youpii (sur le VPS même), avec une signature par clé du site.
+            # le thème appelle Youpi (sur le VPS même), avec une signature par clé du site.
             site.purge_secret = site.purge_secret or secrets.token_urlsafe(32)
             purge_url = f"{config.PURGE_URL.rstrip('/')}/api/purge/{site_id_of(site)}" if config.PURGE_URL else ""
             shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no")
@@ -1034,7 +1034,7 @@ class Provisioner:
                 web = self.origin_ssl(site, web)
                 self.ssl_rule(site, "strict")
             self.database(site)
-            # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
+            # À chaque fois : WordPress est installé une seule fois, mais le thème Youpi est
             # remplacé par la version courante pour que les sites existants en profitent.
             email = site.email_compte
             self.wordpress(site, web, brief.nom, email, theme_zip, getattr(brief, "langue", "fr"))
@@ -1047,8 +1047,8 @@ class Provisioner:
 
 
 def origin_cert(cf: Cloudflare, domain: str) -> tuple[str, str]:
-    """Certificat d'origine pour « domain » et « *.domain », gardé sur le disque de Youpii
-    (dossier ssl/, lisible par Youpii seulement) : un seul certificat sert tous les
+    """Certificat d'origine pour « domain » et « *.domain », gardé sur le disque de Youpi
+    (dossier ssl/, lisible par Youpi seulement) : un seul certificat sert tous les
     sous-domaines du domaine de base."""
     if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", domain):
         raise ProvisionError(f"domaine invalide pour le certificat : {domain!r}")
@@ -1073,7 +1073,7 @@ def ssl_params(domain: str, cert: str, key: str) -> dict:
 
 
 def site_id_of(site: OnlineSite) -> str:
-    """Identifiant Youpii du site (dossier des versions), gardé dans l'état en ligne."""
+    """Identifiant Youpi du site (dossier des versions), gardé dans l'état en ligne."""
     return site.site_id or site.domain.split(".", 1)[0]
 
 

@@ -1,4 +1,4 @@
-"""Ligne de commande pour tester Youpii de bout en bout, sans interface web.
+"""Ligne de commande pour tester Youpi de bout en bout, sans interface web.
 
     youpii entretien --sortie brief.json
     youpii generer brief.json --site boutique-ama
@@ -55,7 +55,7 @@ def cmd_entretien(args) -> bool:
     interview = Interview()
     turn = interview.send("Bonjour, je veux créer mon site.")
     while True:
-        print(f"\nYoupii : {turn.reply}")
+        print(f"\nYoupi : {turn.reply}")
         if turn.choix:
             for i, option in enumerate(turn.choix.options, 1):
                 print(f"  {i}. {option}")
@@ -170,8 +170,8 @@ def cmd_publier(args) -> None:
         print("Ces pages publiées ne font pas partie du site généré : " + ", ".join(s for _, s in others))
         print("Pour les retirer (en brouillon), relancez avec --retirer-anciennes.")
     if not result.theme_active:
-        print("Attention : le thème Youpii n'est pas actif sur ce site. Sans lui, pas d'en-tête, de pied de page, "
-              "de formulaire ni de mise en forme Youpii. Créez-le avec « youpii theme », installez-le et activez-le "
+        print("Attention : le thème Youpi n'est pas actif sur ce site. Sans lui, pas d'en-tête, de pied de page, "
+              "de formulaire ni de mise en forme Youpi. Créez-le avec « youpii theme », installez-le et activez-le "
               "(Apparence > Thèmes > Ajouter > Téléverser), puis publiez à nouveau.")
 
 
@@ -278,7 +278,7 @@ def _check_code(email: str) -> bool:
 def cmd_web(args) -> None:
     from .web.app import serve
 
-    print(f"Youpii est ouvert sur http://{args.hote}:{args.port} (Ctrl+C pour arrêter)")
+    print(f"Youpi est ouvert sur http://{args.hote}:{args.port} (Ctrl+C pour arrêter)")
     serve(args.hote, args.port)
 
 
@@ -287,7 +287,7 @@ def cmd_creer_site(args) -> None:
     brief_path = str(_store(args.site).dir / "brief.json")
     if not cmd_entretien(argparse.Namespace(sortie=brief_path)):
         sys.exit("Entretien interrompu : rien n'a été créé.")
-    print("\nYoupii prépare votre site, cela prend quelques minutes...")
+    print("\nYoupi prépare votre site, cela prend quelques minutes...")
     cmd_generer(argparse.Namespace(brief=brief_path, site=args.site))
     cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine,
                                            compte=args.compte))
@@ -403,7 +403,7 @@ def cmd_supprimer(args) -> None:
         matches = [p.parent.name for p in root.glob("*/en_ligne.json")
                    if json.loads(p.read_text(encoding="utf-8")).get("domain") == site_id.removeprefix("https://")]
         if not matches:
-            sys.exit(f"Aucun site Youpii à l'adresse {site_id}.")
+            sys.exit(f"Aucun site Youpi à l'adresse {site_id}.")
         site_id = matches[0]
     state = _store(site_id).dir / "en_ligne.json"
     if not state.exists():
@@ -414,12 +414,12 @@ def cmd_supprimer(args) -> None:
                  "Irréversible : relancez avec --oui pour le faire.")
     expiration.delete_site(site_id)
     offre.update(site_id, formule=offre.SUPPRIME)
-    print(f"{domain} supprimé du serveur. Les versions Youpii de « {site_id} » restent.")
+    print(f"{domain} supprimé du serveur. Les versions Youpi de « {site_id} » restent.")
 
 
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
-    parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
+    parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpi")
     sub = parser.add_subparsers(required=True)
 
     p = sub.add_parser("entretien", help="Mener l'entretien guidé dans le terminal")
@@ -449,7 +449,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--dossier", default="apercu")
     p.set_defaults(func=cmd_apercu)
 
-    p = sub.add_parser("theme", aliases=["extension"], help="Écrire le zip du thème WordPress Youpii")
+    p = sub.add_parser("theme", aliases=["extension"], help="Écrire le zip du thème WordPress Youpi")
     p.add_argument("--sortie", default="youpii-theme.zip")
     p.set_defaults(func=cmd_theme)
 
@@ -517,13 +517,13 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=cmd_web)
 
     args = parser.parse_args(argv)
-    from .ai import YoupiiError
+    from .ai import YoupiError
     from .provision import ProvisionError
     from .wordpress import WordPressError
 
     try:
         args.func(args)
-    except (YoupiiError, WordPressError, ProvisionError, ValueError, FileNotFoundError) as err:
+    except (YoupiError, WordPressError, ProvisionError, ValueError, FileNotFoundError) as err:
         sys.exit(f"Erreur : {err}")
     except httpx.HTTPError as err:
         sys.exit(f"Erreur : impossible de joindre le site ({err}). Vérifiez l'adresse et que le site est démarré.")

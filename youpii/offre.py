@@ -1,7 +1,7 @@
 """Formule de chaque site (offre.json) : gratuit la première période, puis payant.
 
 Un site gratuit déjà en ligne ne se modifie plus avec le chat, seulement dans
-l'administration WordPress. Les sites payants restent modifiables avec Youpii.
+l'administration WordPress. Les sites payants restent modifiables avec Youpi.
 """
 
 from __future__ import annotations
@@ -91,5 +91,5 @@ def is_online(site_id: str) -> bool:
 
 
 def chat_editable(site_id: str) -> bool:
-    """Modifiable avec Youpii : pas encore en ligne, ou formule payante."""
+    """Modifiable avec Youpi : pas encore en ligne, ou formule payante."""
     return not is_online(site_id) or read(site_id).get("formule") == PAYANT

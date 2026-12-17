@@ -300,24 +300,24 @@ def delete_mailbox(site_id: str, email: str, prov: Provisioner | None = None) ->
 # --- E-mail de confirmation -------------------------------------------------------------
 
 PRO_MAIL = {
-    "fr": ("Votre offre Pro Youpii est active",
+    "fr": ("Votre offre Pro Youpi est active",
            "Bonjour,\n\nMerci pour votre paiement. L'offre Pro de votre site est active jusqu'au {fin}.\n\n"
-           "Adresse du site : {url}\n{dns}\nVous pouvez maintenant modifier votre site en discutant avec Youpii, "
+           "Adresse du site : {url}\n{dns}\nVous pouvez maintenant modifier votre site en discutant avec Youpi, "
            "et créer jusqu'à {emails} adresses e-mail professionnelles de {go} Go chacune (« Gérer mes e-mails » dans le chat).\n\n"
            "L'équipe Ktekdesign"),
-    "en": ("Your Youpii Pro plan is active",
+    "en": ("Your Youpi Pro plan is active",
            "Hello,\n\nThank you for your payment. Your website's Pro plan is active until {fin}.\n\n"
-           "Website address: {url}\n{dns}\nYou can now edit your website by chatting with Youpii, "
+           "Website address: {url}\n{dns}\nYou can now edit your website by chatting with Youpi, "
            "and create up to {emails} professional email addresses of {go} GB each (\"Manage my emails\" in the chat).\n\n"
            "The Ktekdesign team"),
-    "pt": ("A sua oferta Pro Youpii está ativa",
+    "pt": ("A sua oferta Pro Youpi está ativa",
            "Olá,\n\nObrigado pelo seu pagamento. A oferta Pro do seu site está ativa até {fin}.\n\n"
-           "Endereço do site: {url}\n{dns}\nJá pode alterar o seu site a conversar com o Youpii "
+           "Endereço do site: {url}\n{dns}\nJá pode alterar o seu site a conversar com o Youpi "
            "e criar até {emails} endereços de e-mail profissionais de {go} GB cada («Gerir os meus e-mails» no chat).\n\n"
            "A equipa Ktekdesign"),
-    "pt-BR": ("Seu plano Pro Youpii está ativo",
+    "pt-BR": ("Seu plano Pro Youpi está ativo",
               "Olá,\n\nObrigado pelo pagamento. O plano Pro do seu site está ativo até {fin}.\n\n"
-              "Endereço do site: {url}\n{dns}\nAgora você pode editar seu site conversando com o Youpii "
+              "Endereço do site: {url}\n{dns}\nAgora você pode editar seu site conversando com o Youpi "
               "e criar até {emails} e-mails profissionais de {go} GB cada (\"Gerenciar meus e-mails\" no chat).\n\n"
               "Equipe Ktekdesign"),
 }
