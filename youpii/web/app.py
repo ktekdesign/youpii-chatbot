@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import comptes, parcours
+from .. import comptes, langues, parcours
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -72,6 +72,7 @@ class ChatSession:
     id: str
     interview: object = None
     etat: str = "entretien"  # compte, entretien, apercu, en_ligne
+    langue: str = "fr"  # fr, en ou pt : langue du navigateur ou choisie sur l'accueil
     occupe: bool = False
     messages: list[dict] = field(default_factory=list)
     site_id: str = ""
@@ -99,12 +100,18 @@ class ChatSession:
             "en_ligne": self.en_ligne,
             "mise_en_ligne_possible": parcours.online_ready(),
             "compte": self.compte,
+            "langue": self.langue,
         }
 
 
 class Start(BaseModel):
     code: str = ""
+    langue: str = Field(default="fr", max_length=10)
     robot: str = Field(default="", max_length=2048)  # jeton Cloudflare Turnstile
+
+
+class Lang(BaseModel):
+    langue: str = Field(max_length=10)
 
 
 class Say(BaseModel):
@@ -146,15 +153,21 @@ def client_ispc(email: str) -> str:
     return ""
 
 
-def friendly(err: Exception) -> str:
+def friendly(err: Exception, lang: str = "fr") -> str:
     log.exception("étape en échec", exc_info=err)
-    return f"Désolé, un problème est survenu : {err}. Vous pouvez réessayer."
+    return langues.chat_text(lang, "erreur", err=err)
 
 
-# Réponses aux questions sur le compte (boutons radio)
-OUI, NON = "Oui, j'ai déjà un compte", "Non, c'est ma première fois"
-RENVOYER, AUTRE_EMAIL, SANS_COMPTE = "Renvoyer le code", "Utiliser une autre adresse", "Continuer sans compte"
-NOUVEAU_SITE = "Créer un nouveau site"
+# Réponses aux questions sur le compte (boutons radio), en français ; voir langues.CHAT
+_fr = langues.CHAT["fr"]
+OUI, NON = _fr["oui"], _fr["non"]
+RENVOYER, AUTRE_EMAIL, SANS_COMPTE = _fr["renvoyer"], _fr["autre_email"], _fr["sans_compte"]
+NOUVEAU_SITE = _fr["nouveau_site"]
+
+
+def t(s: "ChatSession", key: str, **values) -> str:
+    """Texte fixe du chat dans la langue de la conversation."""
+    return langues.chat_text(s.langue, key, **values)
 
 
 def site_label(site_id: str) -> str:
@@ -204,50 +217,51 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         """Lance une étape longue ; un seul travail à la fois par conversation."""
         with s.lock:
             if s.occupe:
-                raise HTTPException(409, "Youpii travaille encore, patientez un instant.")
+                raise HTTPException(409, t(s, "occupe"))
             s.occupe = True
 
         def run():
             try:
                 job()
             except Exception as err:  # noqa: BLE001 - on prévient le client au lieu de planter
-                s.say("erreur", friendly(err))
+                s.say("erreur", friendly(err, s.langue))
             finally:
                 s.occupe = False
 
         threading.Thread(target=run, daemon=True).start()
 
     def step(s: ChatSession) -> Callable[[str], None]:
-        return lambda texte: s.say("etape", texte)
+        return lambda texte: s.say("etape", langues.translate_step(s.langue, texte))
 
     def build(s: ChatSession, brief) -> None:
+        s.langue = langues.langue(brief.langue)  # la langue choisie pendant l'entretien
         s.site_id = parcours.reserve_site_id(brief.nom)
         s.version, plan = parcours.generate(brief, s.site_id, progress=step(s))
         s.etat = "apercu"
-        message = ("Voici votre site ! Parcourez-le dans l'aperçu. Dites-moi ce que vous voulez changer "
-                   "(une couleur, un texte, une photo, une page...), ou mettez-le en ligne quand il vous plaît.")
+        message = t(s, "site_pret")
         if plan.a_completer:
-            message += "\n\nÀ compléter de votre côté :\n" + "\n".join(f"- {x}" for x in plan.a_completer)
+            message += f"\n\n{t(s, 'a_completer')}\n" + "\n".join(f"- {x}" for x in plan.a_completer)
         s.say("youpii", message, apercu=True)
 
-    def begin_interview(s: ChatSession, hello: str = "Bonjour, je veux créer mon site.") -> None:
+    def radio(s: ChatSession, *keys: str) -> dict:
+        return {"options": [t(s, k) for k in keys], "multiple": False, "autre": False}
+
+    def begin_interview(s: ChatSession) -> None:
         s.etat, s.compte_etape = "entretien", ""
+        hello = t(s, "hello_interview")
         if s.compte:
-            hello += f" Mon adresse e-mail : {s.compte}."
+            hello += t(s, "email_hint", email=s.compte)
         say_turn(s, s.interview.send(hello))
 
     def ask_code(s: ChatSession, email: str) -> None:
         if not limiter.allow(email):
-            s.say("youpii", "Trop de codes demandés pour cette adresse. Réessayez dans une heure, "
-                            "ou continuez sans compte.",
-                  choix={"options": [AUTRE_EMAIL, SANS_COMPTE], "multiple": False, "autre": False})
+            s.say("youpii", t(s, "trop_codes"), choix=radio(s, "autre_email", "sans_compte"))
             return
-        s.code = comptes.new_code(email, comptes.find(email) is not None, mail)
+        send = mail if send_code else (lambda e, c: comptes.send_code_email(e, c, s.langue))
+        s.code = comptes.new_code(email, comptes.find(email) is not None, send)
         s.compte_etape = "code"
-        s.say("youpii", f"Si un compte existe pour **{email}**, je viens d'y envoyer un code à 6 chiffres "
-                        f"(pensez aux courriers indésirables). Tapez-le ici. Il est valable "
-                        f"{comptes.CODE_TTL // 60} minutes.",
-              choix={"options": [RENVOYER, AUTRE_EMAIL, SANS_COMPTE], "multiple": False, "autre": False})
+        s.say("youpii", t(s, "code_envoye", email=email, minutes=comptes.CODE_TTL // 60),
+              choix=radio(s, "renvoyer", "autre_email", "sans_compte"))
 
     def open_site(s: ChatSession, site_id: str) -> None:
         import json
@@ -256,49 +270,47 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         if not latest:
             raise ValueError("ce site n'a pas encore de version")
         s.site_id, s.version, s.etat, s.compte_etape = site_id, latest[0], "apercu", ""
-        message = f"Voici « {site_label(site_id)} ». Dites-moi ce que vous voulez changer."
+        message = t(s, "voici_site", site=site_label(site_id))
         state = parcours.store(site_id).dir / "en_ligne.json"
         if state.exists():
-            url = json.loads(state.read_text(encoding="utf-8")).get("url", "")
-            message += (f" Le site en ligne ({url}) sera mis à jour quand vous cliquerez sur "
-                        "« Mettre mon site en ligne ».")
+            message += t(s, "site_en_ligne_maj", url=json.loads(state.read_text(encoding="utf-8")).get("url", ""))
         s.say("youpii", message, apercu=True)
 
     def account_step(s: ChatSession, texte: str) -> None:
         """Vérification du compte avant l'entretien : question, e-mail, code, choix du site."""
-        if texte == SANS_COMPTE or (s.compte_etape == "question" and texte != OUI):
+        choice = langues.answer_key(texte, "oui", "non", "renvoyer", "autre_email", "sans_compte", "nouveau_site")
+        if choice == "sans_compte" or (s.compte_etape == "question" and choice != "oui"):
             s.code = None
             begin_interview(s)
-        elif texte == OUI or texte == AUTRE_EMAIL:
+        elif choice in ("oui", "autre_email"):
             s.compte_etape, s.code = "email", None
-            s.say("youpii", "Quelle est l'adresse e-mail de votre compte ?")
+            s.say("youpii", t(s, "quel_email"))
         elif s.compte_etape == "email":
             email = comptes.clean_email(texte)
             if not email:
-                s.say("youpii", "Cette adresse ne semble pas valide. Pouvez-vous la retaper ?")
+                s.say("youpii", t(s, "email_invalide"))
                 return
             ask_code(s, email)
-        elif s.compte_etape == "code" and texte == RENVOYER:
+        elif s.compte_etape == "code" and choice == "renvoyer":
             ask_code(s, s.code.email)
         elif s.compte_etape == "code":
             ok = s.code.check(texte)
             if ok is None:
-                s.say("youpii", "Ce code n'est plus valable. Je peux vous en envoyer un nouveau.",
-                      choix={"options": [RENVOYER, AUTRE_EMAIL, SANS_COMPTE], "multiple": False, "autre": False})
+                s.say("youpii", t(s, "code_expire"), choix=radio(s, "renvoyer", "autre_email", "sans_compte"))
             elif not ok:
-                s.say("youpii", "Ce code ne correspond pas. Vérifiez-le et retapez-le.")
+                s.say("youpii", t(s, "code_faux"))
             else:
                 s.compte, s.code = s.code.email, None
                 sites = [x for x in (comptes.find(s.compte) or {}).get("sites", [])
                          if parcours.store(x).latest()]
                 if not sites:
-                    s.say("youpii", "Merci, votre compte est vérifié !")
+                    s.say("youpii", t(s, "compte_ok"))
                     begin_interview(s)
                     return
-                s.sites_proposes = {f"Modifier {site_label(x)}": x for x in sites}
+                s.sites_proposes = {t(s, "modifier", site=site_label(x)): x for x in sites}
                 s.compte_etape = "site"
-                s.say("youpii", "Merci, votre compte est vérifié ! Que voulez-vous faire ?",
-                      choix={"options": [*s.sites_proposes, NOUVEAU_SITE], "multiple": False, "autre": False})
+                s.say("youpii", t(s, "compte_ok_choix"),
+                      choix={"options": [*s.sites_proposes, t(s, "nouveau_site")], "multiple": False, "autre": False})
         elif s.compte_etape == "site":
             if texte in s.sites_proposes:
                 open_site(s, s.sites_proposes[texte])
@@ -321,26 +333,31 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     @app.post("/api/sessions")
     def start(body: Start, request: Request):
         # Derrière Cloudflare, la vraie adresse du visiteur est dans CF-Connecting-IP.
+        lang = langues.langue(body.langue)
         ip = (request.headers.get("cf-connecting-ip") or (request.client.host if request.client else ""))[:64]
         if access_code and not secrets.compare_digest(body.code.strip(), access_code):
-            raise HTTPException(403, "Code d'accès incorrect.")
+            raise HTTPException(403, langues.chat_text(lang, "code_acces"))
         if robot_secret and not is_human(robot_secret, body.robot, ip):
-            raise HTTPException(403, "La vérification anti-robot a échoué. Réessayez.")
+            raise HTTPException(403, langues.chat_text(lang, "robot"))
         if not per_ip.allow(ip):
-            raise HTTPException(429, "Trop de conversations ouvertes depuis votre connexion. Réessayez dans une heure.")
+            raise HTTPException(429, langues.chat_text(lang, "trop_conversations"))
         now = time.time()
         for sid in [k for k, v in sessions.items() if now - v.vu > SESSION_TTL and not v.occupe]:
             sessions.pop(sid, None)
-        s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview())
+        s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview(), langue=lang)
         sessions[s.id] = s
         if accounts_on:
             # Avant l'entretien : le client a-t-il déjà un compte ?
             s.etat, s.compte_etape = "compte", "question"
-            s.say("youpii", "Bonjour, je suis Youpii ! Avez-vous déjà un compte chez nous ?",
-                  choix={"options": [OUI, NON], "multiple": False, "autre": False})
+            s.say("youpii", t(s, "compte_question"), choix=radio(s, "oui", "non"))
         else:
             background(s, lambda: begin_interview(s))
         return {"id": s.id}
+
+    @app.post("/api/sessions/{sid}/langue")
+    def set_language(sid: str, body: Lang):
+        get(sid).langue = langues.langue(body.langue)
+        return {"ok": True}
 
     @app.get("/api/sessions/{sid}")
     def state(sid: str, apres: int = 0):
@@ -350,9 +367,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def message(sid: str, body: Say):
         s = get(sid)
         if s.etat == "en_ligne":
-            raise HTTPException(400, "Votre site est en ligne. Ouvrez une nouvelle conversation pour un autre site.")
+            raise HTTPException(400, t(s, "deja_en_ligne"))
         if s.tours >= MAX_TURNS:
-            raise HTTPException(429, "Cette conversation a atteint sa limite de messages.")
+            raise HTTPException(429, t(s, "limite"))
         texte = body.texte.strip()
 
         def job():
@@ -366,10 +383,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                     build(s, turn.brief)
             else:
                 s.version, _ = parcours.edit(s.site_id, texte, progress=step(s))
-                s.say("youpii", f"C'est fait (version {s.version}). Autre chose à changer ?", apercu=True)
+                s.say("youpii", t(s, "modif_faite", version=s.version), apercu=True)
 
         if s.occupe:
-            raise HTTPException(409, "Youpii travaille encore, patientez un instant.")
+            raise HTTPException(409, t(s, "occupe"))
         s.say("client", texte)
         background(s, job)
         return {"ok": True}
@@ -378,11 +395,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def undo(sid: str):
         s = get(sid)
         if s.etat != "apercu":
-            raise HTTPException(400, "Rien à annuler pour l'instant.")
+            raise HTTPException(400, t(s, "rien_annuler"))
 
         def job():
             s.version, _ = parcours.store(s.site_id).rollback()
-            s.say("youpii", "J'ai remis la version précédente de votre site.", apercu=True)
+            s.say("youpii", t(s, "annule"), apercu=True)
 
         background(s, job)
         return {"ok": True}
@@ -391,13 +408,13 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def publish(sid: str):
         s = get(sid)
         if s.etat != "apercu":
-            raise HTTPException(400, "Votre site n'est pas encore prêt.")
+            raise HTTPException(400, t(s, "pas_pret"))
         if not parcours.online_ready():
-            raise HTTPException(503, "La mise en ligne n'est pas encore configurée sur ce serveur.")
-        s.say("client", "Je mets mon site en ligne !")
+            raise HTTPException(503, t(s, "pas_configure"))
+        s.say("client", t(s, "je_publie"))
 
         def job():
-            s.say("etape", "Je prépare votre hébergement, cela prend quelques minutes...")
+            s.say("etape", t(s, "prepare"))
             # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
             ispc = client_ispc(s.compte) if s.compte else ""
             result = parcours.go_online(s.site_id, progress=step(s), **({"client_ispc": ispc} if ispc else {}))
@@ -407,7 +424,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             s.etat = "en_ligne"
             s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                           "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
-            s.say("youpii", "Félicitations, votre site est en ligne !", en_ligne=True)
+            s.say("youpii", t(s, "bravo"), en_ligne=True)
 
         background(s, job)
         return {"ok": True}

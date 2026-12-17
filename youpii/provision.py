@@ -27,6 +27,8 @@ from typing import Callable, Protocol
 
 import httpx
 
+from .langues import LOCALES_WP
+
 log = logging.getLogger("youpii.provision")
 
 
@@ -644,7 +646,8 @@ class Provisioner:
                 "(ex. apt install php8.2-mysql) ou indiquez le PHP à utiliser dans YOUPII_WP_PHP."
             ) from err
 
-    def wordpress(self, site: OnlineSite, web: dict, title: str, admin_email: str, theme_zip: str) -> None:
+    def wordpress(self, site: OnlineSite, web: dict, title: str, admin_email: str, theme_zip: str,
+                  lang: str = "fr") -> None:
         self.progress("Installation de WordPress sur le serveur..." if "wordpress" not in site.etapes
                       else "Mise à jour du thème du site...")
         shell = self.shell_factory()
@@ -697,6 +700,11 @@ class Provisioner:
                 # Extensions d'exemple livrées avec WordPress, inutiles ici.
                 shell.run(f"{wp} plugin delete akismet hello || true")
                 shell.run(f"{wp} option update blog_public 1")
+            # Langue de WordPress (administration, dates) : celle du site.
+            locale = LOCALES_WP.get(lang, "fr_FR")
+            if locale != "fr_FR" or "wordpress" in site.etapes:
+                shell.run(f"({wp} language core install {locale} || true) && {wp} site switch-language {locale}",
+                          timeout=300)
             # WP-CLI n'écrit pas le .htaccess : sans lui, Apache renvoie 404 sur les pages et l'API.
             htaccess = q(docroot + "/.htaccess")
             shell.run(f"sudo -u {q(web['system_user'])} -- sh -c {q(f'test -f {htaccess} || printf %s {q(HTACCESS)} > {htaccess}')}")
@@ -742,7 +750,7 @@ class Provisioner:
             # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
             # remplacé par la version courante pour que les sites existants en profitent.
             email = brief.coordonnees.email or f"contact@{self.cfg.domaine}"
-            self.wordpress(site, web, brief.nom, email, theme_zip)
+            self.wordpress(site, web, brief.nom, email, theme_zip, getattr(brief, "langue", "fr"))
         finally:
             try:
                 self.ispc.logout()

@@ -170,3 +170,25 @@ def test_light_header_and_square_corners(plan):
 
 def test_old_brief_without_reference_still_loads(brief):
     assert brief.site_reference == ""
+
+
+def test_fixed_site_texts_follow_site_language(plan):
+    from youpii.render import render_footer, render_site
+
+    plan.langue = "pt"
+    pages = render_site(plan)
+    joined = "\n".join(pages.values())
+    assert "Envie-nos uma mensagem" in joined and "Enviar mensagem" in joined
+    assert "Envoyer le message" not in joined
+    footer = render_footer(plan, 2026)
+    assert "Todos os direitos reservados." in footer and "Horário" in footer
+
+
+def test_translate_step():
+    from youpii.langues import langue, translate_step
+
+    assert translate_step("en", "Site web a.b.com dans ISPConfig...") == "Website a.b.com on the server..."
+    assert translate_step("pt", "Je publie vos pages...") == "A publicar as suas páginas..."
+    assert translate_step("fr", "Je publie vos pages...") == "Je publie vos pages..."
+    assert translate_step("en", "Étape inconnue") == "Étape inconnue"
+    assert (langue("pt-BR"), langue("en_US"), langue(""), langue("de")) == ("pt", "en", "fr", "fr")

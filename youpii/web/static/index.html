@@ -24,7 +24,9 @@ a{color:var(--a)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em;text-decoration:none;color:#fff}
 .logo-mark{width:36px;height:36px;border-radius:12px;background:var(--grad);display:grid;place-items:center}
 .top small{color:#A9B0C2;font-size:13px}
-.top .new{margin-left:auto;background:transparent;border:1px solid #2E3650;color:#fff;border-radius:999px;padding:7px 14px;font-size:13px}
+.top .lang{margin-left:auto;background:transparent;border:1px solid #2E3650;color:#fff;border-radius:999px;padding:6px 8px;font-size:13px}
+.top .lang option{color:#000}
+.top .new{background:transparent;border:1px solid #2E3650;color:#fff;border-radius:999px;padding:7px 14px;font-size:13px}
 .top .new:hover{border-color:#fff}
 
 /* Disposition */
@@ -37,7 +39,7 @@ a{color:var(--a)}
 .welcome #robot{margin:0 0 1rem}
 .welcome{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 28px;gap:18px}
 .welcome h1{font-size:32px;line-height:1.15;margin:0;letter-spacing:-.02em;font-weight:800}
-.welcome h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.welcome h1 span[data-t=h1b]{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .welcome p{margin:0;color:var(--muted)}
 .welcome ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
 .welcome li{display:flex;gap:10px;align-items:flex-start}
@@ -132,54 +134,55 @@ a{color:var(--a)}
 <body>
 <header class="top">
   <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpii</a>
-  <small>Votre site web en discutant</small>
-  <button class="new hidden" id="new">Nouveau site</button>
+  <small data-t="tagline">Votre site web en discutant</small>
+  <select class="lang" id="lang" aria-label="Langue"><option value="fr">FR</option><option value="en">EN</option><option value="pt">PT</option></select>
+  <button class="new hidden" id="new" data-t="new">Nouveau site</button>
 </header>
 
 <div class="app" id="app" data-tab="chat">
   <nav class="tabs" id="tabs">
-    <button data-tab="chat" class="on">Discussion</button>
-    <button data-tab="site">Mon site<span class="dot hidden" id="dot"></span></button>
+    <button data-tab="chat" class="on" data-t="tab_chat">Discussion</button>
+    <button data-tab="site"><span data-t="tab_site">Mon site</span><span class="dot hidden" id="dot"></span></button>
   </nav>
 
   <section class="chat">
     <div class="welcome" id="welcome">
-      <h1>Votre site web, <span>créé en discutant.</span></h1>
-      <p>Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.</p>
+      <h1><span data-t="h1a">Votre site web,</span> <span data-t="h1b">créé en discutant.</span></h1>
+      <p data-t="intro">Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.</p>
       <ul>
-        <li><b>1</b><span>Parlez-nous de votre activité (10 minutes)</span></li>
-        <li><b>2</b><span>Découvrez votre site et demandez des changements</span></li>
-        <li><b>3</b><span>Mettez-le en ligne en un clic</span></li>
+        <li><b>1</b><span data-t="s1">Parlez-nous de votre activité (10 minutes)</span></li>
+        <li><b>2</b><span data-t="s2">Découvrez votre site et demandez des changements</span></li>
+        <li><b>3</b><span data-t="s3">Mettez-le en ligne en un clic</span></li>
       </ul>
-      <input class="field hidden" id="code" placeholder="Code d'accès" autocomplete="off">
+      <input class="field hidden" id="code" placeholder="Code d'accès" data-tp="code" autocomplete="off">
       <div id="robot" class="hidden"></div>
-      <button class="btn" id="go">Commencer</button>
+      <button class="btn" id="go" data-t="go">Commencer</button>
       <div class="note" id="note"></div>
     </div>
     <div class="msgs hidden" id="msgs" aria-live="polite"></div>
     <form class="composer hidden" id="composer">
       <textarea id="text" rows="1" maxlength="2000" placeholder="Votre réponse..."></textarea>
-      <button class="send" id="send" aria-label="Envoyer"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button>
+      <button class="send" id="send" aria-label="Envoyer" data-ta="send"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button>
     </form>
   </section>
 
   <section class="panel">
     <div class="bar hidden" id="bar">
-      <div class="seg" id="seg"><button class="on" data-v="desktop">Ordinateur</button><button data-v="mobile">Mobile</button></div>
+      <div class="seg" id="seg"><button class="on" data-v="desktop" data-t="desktop">Ordinateur</button><button data-v="mobile" data-t="mobile">Mobile</button></div>
       <span class="ver" id="ver"></span>
-      <a class="ver" id="open" target="_blank">Ouvrir dans un onglet ↗</a>
+      <a class="ver" id="open" target="_blank" data-t="open">Ouvrir dans un onglet ↗</a>
       <span class="grow"></span>
-      <button class="btn light small" id="undo">Annuler<span class="long"> la dernière modification</span></button>
-      <button class="btn small" id="publish">Mettre mon site en ligne</button>
+      <button class="btn light small" id="undo"><span data-t="undo">Annuler</span><span class="long" data-t="undo_long"> la dernière modification</span></button>
+      <button class="btn small" id="publish" data-t="publish">Mettre mon site en ligne</button>
     </div>
     <div class="stage" id="stage">
       <div class="empty" id="empty">
         <div class="cards">
-          <div class="card"><em>1</em><b>On discute</b>Votre activité, vos services, vos couleurs.</div>
-          <div class="card"><em>2</em><b>Youpii crée</b>Textes, photos et pages, prêts à vendre.</div>
-          <div class="card"><em>3</em><b>Vous publiez</b>Votre site en ligne, avec votre adresse.</div>
+          <div class="card"><em>1</em><b data-t="c1t">On discute</b><span data-t="c1">Votre activité, vos services, vos couleurs.</span></div>
+          <div class="card"><em>2</em><b data-t="c2t">Youpii crée</b><span data-t="c2">Textes, photos et pages, prêts à vendre.</span></div>
+          <div class="card"><em>3</em><b data-t="c3t">Vous publiez</b><span data-t="c3">Votre site en ligne, avec votre adresse.</span></div>
         </div>
-        <p>L'aperçu de votre site apparaîtra ici.</p>
+        <p data-t="empty">L'aperçu de votre site apparaîtra ici.</p>
       </div>
       <iframe id="frame" class="hidden" title="Aperçu du site"></iframe>
     </div>
@@ -188,13 +191,71 @@ a{color:var(--a)}
 
 <script>
 const $ = id => document.getElementById(id);
+
+// --- Langue de l'interface : celle du navigateur, ou choisie en haut à droite ---------------
+const I18N = {
+  fr: {tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
+    h1a:'Votre site web,', h1b:'créé en discutant.',
+    intro:"Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.",
+    s1:'Parlez-nous de votre activité (10 minutes)', s2:'Découvrez votre site et demandez des changements', s3:'Mettez-le en ligne en un clic',
+    code:"Code d'accès", go:'Commencer', desktop:'Ordinateur', mobile:'Mobile', open:'Ouvrir dans un onglet ↗',
+    undo:'Annuler', undo_long:' la dernière modification', publish:'Mettre mon site en ligne',
+    c1t:'On discute', c1:'Votre activité, vos services, vos couleurs.', c2t:'Youpii crée', c2:'Textes, photos et pages, prêts à vendre.',
+    c3t:'Vous publiez', c3:'Votre site en ligne, avec votre adresse.', empty:"L'aperçu de votre site apparaîtra ici.",
+    see:'Voir mon site', see_online:'Voir mon site en ligne', admin:'Administration', user:'Identifiant', password:'Mot de passe',
+    keep_safe:'Notez ces informations dans un endroit sûr.', pick_many:'Cochez une ou plusieurs réponses', pick_one:'Choisissez une réponse',
+    other:'Autre', other_ph:'Précisez votre réponse...', ok:'Valider', ph_done:'Votre site est en ligne !', ph_edit:'Que voulez-vous changer ?',
+    ph_answer:'Votre réponse...', not_configured:"La mise en ligne n'est pas configurée sur ce serveur.", version:'Version',
+    robot_err:'Vérification anti-robot impossible. Rechargez la page.', confirm_new:'Commencer un nouveau site ? La conversation actuelle sera fermée.',
+    confirm_publish:'Mettre votre site en ligne maintenant ? Cela prend quelques minutes.', send:'Envoyer', error:'Erreur'},
+  en: {tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
+    h1a:'Your website,', h1b:'built by chatting.',
+    intro:'Answer a few questions about your business. Youpii writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
+    s1:'Tell us about your business (10 minutes)', s2:'See your website and ask for changes', s3:'Put it online in one click',
+    code:'Access code', go:'Start', desktop:'Desktop', mobile:'Mobile', open:'Open in a new tab ↗',
+    undo:'Undo', undo_long:' the last change', publish:'Put my website online',
+    c1t:'We chat', c1:'Your business, your services, your colours.', c2t:'Youpii builds', c2:'Texts, photos and pages, ready to sell.',
+    c3t:'You publish', c3:'Your website online, with your address.', empty:'Your website preview will appear here.',
+    see:'See my website', see_online:'See my website online', admin:'Administration', user:'Username', password:'Password',
+    keep_safe:'Keep this information somewhere safe.', pick_many:'Tick one or more answers', pick_one:'Choose one answer',
+    other:'Other', other_ph:'Type your answer...', ok:'Confirm', ph_done:'Your website is online!', ph_edit:'What would you like to change?',
+    ph_answer:'Your answer...', not_configured:'Putting websites online is not configured on this server.', version:'Version',
+    robot_err:'Anti-robot check unavailable. Please reload the page.', confirm_new:'Start a new website? The current conversation will be closed.',
+    confirm_publish:'Put your website online now? It takes a few minutes.', send:'Send', error:'Error'},
+  pt: {tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
+    h1a:'O seu site,', h1b:'criado a conversar.',
+    intro:'Responda a algumas perguntas sobre a sua atividade. O Youpii escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
+    s1:'Fale-nos da sua atividade (10 minutos)', s2:'Veja o seu site e peça alterações', s3:'Ponha-o online com um clique',
+    code:'Código de acesso', go:'Começar', desktop:'Computador', mobile:'Telemóvel', open:'Abrir num separador ↗',
+    undo:'Anular', undo_long:' a última alteração', publish:'Pôr o meu site online',
+    c1t:'Conversamos', c1:'A sua atividade, os seus serviços, as suas cores.', c2t:'O Youpii cria', c2:'Textos, fotos e páginas, prontos a vender.',
+    c3t:'Publica', c3:'O seu site online, com o seu endereço.', empty:'A pré-visualização do seu site aparecerá aqui.',
+    see:'Ver o meu site', see_online:'Ver o meu site online', admin:'Administração', user:'Utilizador', password:'Palavra-passe',
+    keep_safe:'Guarde estas informações num lugar seguro.', pick_many:'Marque uma ou mais respostas', pick_one:'Escolha uma resposta',
+    other:'Outro', other_ph:'Escreva a sua resposta...', ok:'Confirmar', ph_done:'O seu site está online!', ph_edit:'O que quer mudar?',
+    ph_answer:'A sua resposta...', not_configured:'A publicação online não está configurada neste servidor.', version:'Versão',
+    robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
+    confirm_publish:'Pôr o seu site online agora? Demora alguns minutos.', send:'Enviar', error:'Erro'},
+};
+function pickLang(code) { code = (code || '').slice(0, 2).toLowerCase(); return I18N[code] ? code : 'fr'; }
+let lang = pickLang(localStorage.getItem('youpii_lang') || navigator.language);
+function T(key) { return (I18N[lang] || I18N.fr)[key] || I18N.fr[key] || key; }
+function setLang(code) {
+  lang = pickLang(code);
+  localStorage.setItem('youpii_lang', lang);
+  document.documentElement.lang = lang;
+  $('lang').value = lang;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = T(e.dataset.t));
+  document.querySelectorAll('[data-tp]').forEach(e => e.placeholder = T(e.dataset.tp));
+  document.querySelectorAll('[data-ta]').forEach(e => e.setAttribute('aria-label', T(e.dataset.ta)));
+}
 const AVATAR = '<span class="av"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg></span>';
 let sid = localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.detail || 'Erreur ' + r.status), {status: r.status});
+  if (!r.ok) throw Object.assign(new Error(data.detail || T('error') + ' ' + r.status), {status: r.status});
   return data;
 }
 
@@ -226,13 +287,13 @@ function addMessage(m) {
   d.className = 'm ' + m.role;
   let extra = '';
   if (m.choix) extra += choiceForm(m);
-  if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">Voir mon site</button>';
+  if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">' + T('see') + '</button>';
   if (m.en_ligne && st.en_ligne) {
     const o = st.en_ligne;
-    extra += '<div class="online"><a class="btn" target="_blank" href="' + esc(o.url) + '">Voir mon site en ligne</a>' +
-      '<div>' + esc(o.url) + '</div><dl><dt>Administration</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
-      '<dt>Identifiant</dt><dd>' + esc(o.utilisateur) + '</dd><dt>Mot de passe</dt><dd>' + esc(o.mot_de_passe) + '</dd></dl>' +
-      '<small>Notez ces informations dans un endroit sûr.</small></div>';
+    extra += '<div class="online"><a class="btn" target="_blank" href="' + esc(o.url) + '">' + T('see_online') + '</a>' +
+      '<div>' + esc(o.url) + '</div><dl><dt>' + T('admin') + '</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
+      '<dt>' + T('user') + '</dt><dd>' + esc(o.utilisateur) + '</dd><dt>' + T('password') + '</dt><dd>' + esc(o.mot_de_passe) + '</dd></dl>' +
+      '<small>' + T('keep_safe') + '</small></div>';
   }
   d.innerHTML = (m.role === 'client' ? '' : AVATAR) + '<div class="bubble">' + format(m.texte) + extra + '</div>';
   box.appendChild(d);
@@ -240,11 +301,11 @@ function addMessage(m) {
 
 function choiceForm(m) {
   const c = m.choix, type = c.multiple ? 'checkbox' : 'radio', name = 'c' + m.n;
-  let h = '<form class="choices" data-choix><span class="hint">' + (c.multiple ? 'Cochez une ou plusieurs réponses' : 'Choisissez une réponse') + '</span>';
+  let h = '<form class="choices" data-choix><span class="hint">' + T(c.multiple ? 'pick_many' : 'pick_one') + '</span>';
   for (const o of c.options) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="' + esc(o) + '"><span>' + esc(o) + '</span></label>';
-  if (c.autre) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="" data-autre><span>Autre</span></label>' +
-    '<input class="field hidden" data-autre-texte maxlength="300" placeholder="Précisez votre réponse...">';
-  return h + '<button class="btn small" disabled>Valider</button></form>';
+  if (c.autre) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="" data-autre><span>' + T('other') + '</span></label>' +
+    '<input class="field hidden" data-autre-texte maxlength="300" placeholder="' + T('other_ph') + '">';
+  return h + '<button class="btn small" disabled>' + T('ok') + '</button></form>';
 }
 
 function closeChoices() {
@@ -290,15 +351,15 @@ function render() {
   const done = st.etat === 'en_ligne';
   $('text').disabled = done;
   $('send').disabled = busy || done;
-  $('text').placeholder = done ? 'Votre site est en ligne !' : st.etat === 'apercu' ? 'Que voulez-vous changer ?' : 'Votre réponse...';
+  $('text').placeholder = T(done ? 'ph_done' : st.etat === 'apercu' ? 'ph_edit' : 'ph_answer');
   const hasSite = st.version > 0;
   $('bar').classList.toggle('hidden', !hasSite);
   $('undo').disabled = busy || st.etat !== 'apercu' || st.version < 2;
   $('publish').disabled = busy || st.etat !== 'apercu' || !st.mise_en_ligne_possible;
-  $('publish').title = st.mise_en_ligne_possible ? '' : "La mise en ligne n'est pas configurée sur ce serveur.";
+  $('publish').title = st.mise_en_ligne_possible ? '' : T('not_configured');
   $('publish').classList.toggle('hidden', done);
   $('undo').classList.toggle('hidden', done);
-  $('ver').textContent = hasSite ? 'Version ' + st.version : '';
+  $('ver').textContent = hasSite ? T('version') + ' ' + st.version : '';
   $('new').classList.toggle('hidden', !sid);
 }
 
@@ -320,6 +381,7 @@ async function poll() {
     if (e.status === 404) { reset(); return; }
     timer = setTimeout(poll, 3000); return;
   }
+  if (st.langue && st.langue !== lang) setLang(st.langue);  // langue choisie pendant l'entretien
   st.messages.forEach(addMessage);
   seen += st.messages.length;
   refreshPreview();
@@ -344,7 +406,7 @@ function reset() {
 async function start() {
   $('note').textContent = ''; $('go').disabled = true;
   try {
-    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken})).id;
+    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang})).id;
     localStorage.setItem('youpii_sid', sid);
     showChat(); render(); poll();
   } catch (e) { $('note').textContent = e.message; }
@@ -360,10 +422,10 @@ function setupRobot(siteKey) {
   $('go').disabled = true;
   window.onTurnstileLoad = () => {
     robotWidget = window.turnstile.render('#robot', {
-      sitekey: siteKey, language: 'fr', action: 'chat',
+      sitekey: siteKey, language: lang, action: 'chat',
       callback: t => { robotToken = t; $('go').disabled = false; },
       'expired-callback': () => { robotToken = ''; $('go').disabled = true; },
-      'error-callback': () => { $('note').textContent = 'Vérification anti-robot impossible. Rechargez la page.'; },
+      'error-callback': () => { $('note').textContent = T('robot_err'); },
     });
   };
   const sc = document.createElement('script');
@@ -385,7 +447,7 @@ function tab(name) {
 
 $('go').onclick = start;
 $('code').onkeydown = e => { if (e.key === 'Enter') start(); };
-$('new').onclick = () => { if (confirm('Commencer un nouveau site ? La conversation actuelle sera fermée.')) reset(); };
+$('new').onclick = () => { if (confirm(T('confirm_new'))) reset(); };
 function sendText(t) {
   closeChoices();
   st.occupe = true; render();
@@ -402,7 +464,7 @@ $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDe
 $('text').oninput = e => { e.target.style.height = ''; e.target.style.height = e.target.scrollHeight + 'px'; };
 $('undo').onclick = () => { st.occupe = true; render(); act('/api/sessions/' + sid + '/annuler', {}); };
 $('publish').onclick = () => {
-  if (!confirm('Mettre votre site en ligne maintenant ? Cela prend quelques minutes.')) return;
+  if (!confirm(T('confirm_publish'))) return;
   tab('chat'); st.occupe = true; render();
   act('/api/sessions/' + sid + '/mettre-en-ligne', {});
 };
@@ -412,6 +474,12 @@ $('seg').onclick = e => {
   $('stage').classList.toggle('mobile', v === 'mobile');
 };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) tab(b.dataset.tab); };
+
+setLang(lang);
+$('lang').onchange = e => {
+  setLang(e.target.value);
+  if (sid) { api('/api/sessions/' + sid + '/langue', {langue: lang}).catch(() => {}); st.langue = lang; render(); }
+};
 
 (async () => {
   const cfg = await api('/api/config').catch(() => ({}));

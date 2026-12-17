@@ -375,3 +375,37 @@ def test_turnstile_check_calls_cloudflare(monkeypatch):
     assert sent["url"] == webapp.TURNSTILE_VERIFY
     assert not webapp.turnstile_check("s", "faux", "1.2.3.4")
     assert not webapp.turnstile_check("s", "", "1.2.3.4")
+
+
+# --- Langues -------------------------------------------------------------------------------
+
+def test_chat_speaks_the_browser_language(web_comptes, brief):
+    from youpii import langues
+
+    sid = web_comptes.post("/api/sessions", json={"langue": "pt-BR"}).json()["id"]
+    data = wait(web_comptes, sid)
+    assert data["langue"] == "pt" and data["messages"][0]["texte"] == langues.CHAT["pt"]["compte_question"]
+    assert data["messages"][0]["choix"]["options"][0] == langues.CHAT["pt"]["oui"]
+    # Les boutons sont reconnus dans la langue de la conversation
+    data = say(web_comptes, sid, langues.CHAT["pt"]["oui"])
+    assert data["messages"][-1]["texte"] == langues.CHAT["pt"]["quel_email"]
+    # Le client peut changer de langue en cours de route
+    assert web_comptes.post(f"/api/sessions/{sid}/langue", json={"langue": "en"}).status_code == 200
+    data = say(web_comptes, sid, "pas-une-adresse")
+    assert data["messages"][-1]["texte"] == langues.CHAT["en"]["email_invalide"]
+
+
+def test_unknown_language_falls_back_to_french(web):
+    sid = web.post("/api/sessions", json={"langue": "xx"}).json()["id"]
+    assert wait(web, sid)["langue"] == "fr"
+
+
+def test_conversation_follows_the_site_language_after_interview(web, brief, monkeypatch):
+    english = brief.model_copy(update={"langue": "en"})
+    web2 = TestClient(create_app(interview_factory=lambda: FakeInterview(english)))
+    sid = web2.post("/api/sessions", json={"langue": "fr"}).json()["id"]
+    wait(web2, sid)
+    data = say(web2, sid, "go")
+    assert data["langue"] == "en" and data["messages"][-1]["texte"].startswith("Here is your website")
+    assert data["messages"][-2] == {**data["messages"][-2], "role": "etape",
+                                    "texte": "I'm writing the texts and laying out your pages..."}

@@ -12,6 +12,7 @@ import json
 import re
 from html import escape as _escape
 
+from .langues import SITE, site_text
 from .plan import (
     Accroche,
     Actualites,
@@ -414,9 +415,9 @@ def render_accroche(s: Accroche, tinted: bool = False, style=None, **_) -> str:
     return cover(s.image, [texte], class_name="yp-hero yp-hero--centre" if centered else "yp-hero")
 
 
-def page_banner(page: Page) -> str:
+def page_banner(page: Page, lang: str = "fr") -> str:
     """Bandeau sombre en haut des pages intérieures : titre et fil d'Ariane."""
-    crumbs = f'<a href="/">Accueil</a> › {escape(page.titre)}'
+    crumbs = f'<a href="/">{escape(site_text(lang, "accueil"))}</a> › {escape(page.titre)}'
     return group(
         [heading(page.titre, level=1), paragraph_html(crumbs, class_name="yp-crumbs")],
         background=SOMBRE,
@@ -561,16 +562,21 @@ def render_appel_action(s: AppelAction, tinted: bool = False, **_) -> str:
 
 
 CONTACT_FORM = """<form class="yp-form" method="post" action="/?rest_route=/youpii/v1/contact">
-<p class="yp-form-msg yp-form-ok" id="yp-envoye">Merci ! Votre message est bien arrivé. Nous vous répondons très vite.</p>
-<p class="yp-form-msg yp-form-err" id="yp-erreur">Le message n'est pas parti. Vérifiez votre nom, votre message et un moyen de vous joindre.</p>
-<div class="yp-form-row"><label>Votre nom<input name="nom" required autocomplete="name"></label>
-<label>Téléphone ou WhatsApp<input name="telephone" type="tel" autocomplete="tel" placeholder="+229 01 ..."></label></div>
-<label>E-mail<input name="email" type="email" autocomplete="email"></label>
-<label>Votre message<textarea name="message" rows="5" required placeholder="Décrivez votre besoin en quelques mots"></textarea></label>
-<label class="yp-hp" aria-hidden="true">Ne pas remplir<input name="site_web" tabindex="-1" autocomplete="off"></label>
+<p class="yp-form-msg yp-form-ok" id="yp-envoye">%(form_ok)s</p>
+<p class="yp-form-msg yp-form-err" id="yp-erreur">%(form_err)s</p>
+<div class="yp-form-row"><label>%(form_nom)s<input name="nom" required autocomplete="name"></label>
+<label>%(form_tel)s<input name="telephone" type="tel" autocomplete="tel" placeholder="+229 01 ..."></label></div>
+<label>%(form_email)s<input name="email" type="email" autocomplete="email"></label>
+<label>%(form_message)s<textarea name="message" rows="5" required placeholder="%(form_placeholder)s"></textarea></label>
+<label class="yp-hp" aria-hidden="true">-<input name="site_web" tabindex="-1" autocomplete="off"></label>
 <input type="hidden" name="retour" value="/%(slug)s/">
-<button type="submit">Envoyer le message</button>
+<button type="submit">%(form_envoyer)s</button>
 </form>"""
+
+
+def contact_form(slug: str, lang: str = "fr") -> str:
+    texts = {k: attr(v) for k, v in SITE[lang if lang in SITE else "fr"].items() if k.startswith("form_")}
+    return CONTACT_FORM % {"slug": attr(slug), **texts}
 
 
 def contact_lines(s: Contact) -> tuple[list[str], list[str]]:
@@ -586,17 +592,17 @@ def contact_lines(s: Contact) -> tuple[list[str], list[str]]:
     return lignes, icones
 
 
-def render_contact(s: Contact, tinted: bool = False, slug: str = "contact", **_) -> str:
+def render_contact(s: Contact, tinted: bool = False, slug: str = "contact", lang: str = "fr", **_) -> str:
     lignes, icones = contact_lines(s)
     infos = [
-        heading("Nos coordonnées", level=3),
+        heading(site_text(lang, "coordonnees"), level=3),
         bullet_list(lignes, class_name="yp-contact-list", item_classes=icones) if lignes else "",
     ]
     if s.whatsapp:
-        infos.append(buttons((Bouton(libelle="Écrire sur WhatsApp", cible="whatsapp", valeur=s.whatsapp), "grad")))
+        infos.append(buttons((Bouton(libelle=site_text(lang, "ecrire_whatsapp"), cible="whatsapp", valeur=s.whatsapp), "grad")))
     cols = [[card(infos, class_name="yp-card yp-contact-card")]]
     if s.formulaire:
-        form = card([heading("Envoyez-nous un message", level=3), html_block(CONTACT_FORM % {"slug": attr(slug)})])
+        form = card([heading(site_text(lang, "envoyez_message"), level=3), html_block(contact_form(slug, lang))])
         cols = [cols[0], [form]]
     return group([section_head(s.titre), columns(cols, class_name="yp-contact")], background=_bg(tinted))
 
@@ -631,10 +637,10 @@ def _page_link(page: Page) -> str:
 def header_cta(plan: SitePlan) -> Bouton | None:
     whatsapp = site_whatsapp(plan)
     if whatsapp:
-        return Bouton(libelle="Nous écrire", cible="whatsapp", valeur=whatsapp)
+        return Bouton(libelle=site_text(plan.langue, "nous_ecrire"), cible="whatsapp", valeur=whatsapp)
     for page in plan.pages:
         if any(sec.type == "contact" for sec in page.sections):
-            return Bouton(libelle="Nous contacter", cible="page", valeur=page.slug)
+            return Bouton(libelle=page.titre, cible="page", valeur=page.slug)
     return None
 
 
@@ -670,17 +676,17 @@ def render_footer(plan: SitePlan, year: int) -> str:
     cta = header_cta(plan)
     if cta:
         col_brand.append(buttons((cta, "grad")))
-    cols = [col_brand, [heading("Pages", level=4), bullet_list([_page_link(p) for p in plan.pages], class_name="yp-footer-links", raw=True)]]
+    cols = [col_brand, [heading(site_text(plan.langue, "pages"), level=4), bullet_list([_page_link(p) for p in plan.pages], class_name="yp-footer-links", raw=True)]]
     if contact:
         coord = [v for v in (contact.telephone, contact.email, contact.adresse) if v]
         if coord:
-            cols.append([heading("Contact", level=4), bullet_list(coord, class_name="yp-footer-links")])
+            cols.append([heading(site_text(plan.langue, "contact"), level=4), bullet_list(coord, class_name="yp-footer-links")])
         if contact.horaires:
-            cols.append([heading("Horaires", level=4), bullet_list(contact.horaires, class_name="yp-footer-links")])
+            cols.append([heading(site_text(plan.langue, "horaires"), level=4), bullet_list(contact.horaires, class_name="yp-footer-links")])
     return group(
         [
             columns(cols, class_name="yp-footer-cols"),
-            paragraph(f"© {year} {plan.nom}. Tous droits réservés.", class_name="yp-footer-bas"),
+            paragraph(f"© {year} {plan.nom}. {site_text(plan.langue, 'droits')}", class_name="yp-footer-bas"),
         ],
         background=SOMBRE if plan.style.entete == "sombre" else DOUX,
         style={},
@@ -709,24 +715,24 @@ RENDERERS = {
 COLORED = {"accroche", "chiffres", "appel_action", "don"}
 
 
-def render_page(page: Page, style=None) -> str:
+def render_page(page: Page, style=None, lang: str = "fr") -> str:
     """Rend une page. Les sections neutres alternent fond blanc et fond teinté."""
     blocks = []
     if page.slug != "accueil" and (not page.sections or page.sections[0].type != "accroche"):
-        blocks.append(page_banner(page))
+        blocks.append(page_banner(page, lang))
     neutral_index = 0
     for section in page.sections:
         tinted = False
         if section.type not in COLORED:
             tinted = neutral_index % 2 == 1
             neutral_index += 1
-        blocks.append(RENDERERS[section.type](section, tinted=tinted, slug=page.slug, style=style))
+        blocks.append(RENDERERS[section.type](section, tinted=tinted, slug=page.slug, style=style, lang=lang))
     return "\n\n".join(b for b in blocks if b)
 
 
 def render_site(plan: SitePlan) -> dict[str, str]:
     """Renvoie le contenu de chaque page, indexé par slug."""
-    return {page.slug: render_page(page, plan.style) for page in plan.pages}
+    return {page.slug: render_page(page, plan.style, plan.langue) for page in plan.pages}
 
 
 def site_whatsapp(plan: SitePlan) -> str:

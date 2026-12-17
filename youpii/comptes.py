@@ -124,7 +124,20 @@ def mail_ready() -> bool:
     return bool(os.environ.get("YOUPII_SMTP_HOST") and os.environ.get("YOUPII_SMTP_FROM"))
 
 
-def send_code_email(email: str, code: str) -> None:
+CODE_MAIL = {
+    "fr": ("Votre code Youpii : {code}",
+           "Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpii : {code}\n\n"
+           "Il est valable {minutes} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\nL'équipe Youpii\n"),
+    "en": ("Your Youpii code: {code}",
+           "Hello,\n\nHere is your code to access your websites in Youpii: {code}\n\n"
+           "It is valid for {minutes} minutes. If you did not ask for it, ignore this message.\n\nThe Youpii team\n"),
+    "pt": ("O seu código Youpii: {code}",
+           "Olá,\n\nEste é o seu código para aceder aos seus sites no Youpii: {code}\n\n"
+           "É válido durante {minutes} minutos. Se não o pediu, ignore esta mensagem.\n\nA equipa Youpii\n"),
+}
+
+
+def send_code_email(email: str, code: str, lang: str = "fr") -> None:
     """Envoie le code par SMTP (réglages YOUPII_SMTP_*)."""
     host = os.environ["YOUPII_SMTP_HOST"]
     tls = os.environ.get("YOUPII_SMTP_TLS", "starttls").lower()  # starttls, ssl ou aucun
@@ -135,12 +148,9 @@ def send_code_email(email: str, code: str) -> None:
     msg = EmailMessage()
     msg["From"] = os.environ["YOUPII_SMTP_FROM"]
     msg["To"] = email
-    msg["Subject"] = f"Votre code Youpii : {code}"
-    msg.set_content(
-        f"Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpii : {code}\n\n"
-        f"Il est valable {CODE_TTL // 60} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\n"
-        "L'équipe Youpii\n"
-    )
+    subject, body = CODE_MAIL.get(lang, CODE_MAIL["fr"])
+    msg["Subject"] = subject.format(code=code)
+    msg.set_content(body.format(code=code, minutes=CODE_TTL // 60))
     smtp_class = smtplib.SMTP_SSL if tls == "ssl" else smtplib.SMTP
     with smtp_class(host, port, timeout=20) as smtp:
         if tls == "starttls":

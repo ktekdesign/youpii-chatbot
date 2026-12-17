@@ -1,0 +1,270 @@
+"""Textes fixes en français, anglais et portugais : le chat et les sites générés.
+
+Les textes écrits par l'IA (questions de l'entretien, contenu des sites) suivent la langue
+du client ; ceux-ci sont les phrases écrites par le code.
+"""
+
+from __future__ import annotations
+
+import re
+
+LANGUES = ("fr", "en", "pt")
+LOCALES_WP = {"fr": "fr_FR", "en": "en_US", "pt": "pt_PT"}
+
+
+def langue(code: str | None) -> str:
+    """« pt-BR », « en_US »... -> « pt », « en » ; français par défaut."""
+    base = (code or "").strip().lower()[:2]
+    return base if base in LANGUAGES_SET else "fr"
+
+
+LANGUAGES_SET = set(LANGUES)
+
+
+# --- Site généré ---------------------------------------------------------------------------
+
+SITE = {
+    "fr": {
+        "accueil": "Accueil",
+        "pages": "Pages",
+        "contact": "Contact",
+        "horaires": "Horaires",
+        "droits": "Tous droits réservés.",
+        "coordonnees": "Nos coordonnées",
+        "ecrire_whatsapp": "Écrire sur WhatsApp",
+        "envoyez_message": "Envoyez-nous un message",
+        "nous_ecrire": "Nous écrire",
+        "form_ok": "Merci ! Votre message est bien arrivé. Nous vous répondons très vite.",
+        "form_err": "Le message n'est pas parti. Vérifiez votre nom, votre message et un moyen de vous joindre.",
+        "form_nom": "Votre nom",
+        "form_tel": "Téléphone ou WhatsApp",
+        "form_email": "E-mail",
+        "form_message": "Votre message",
+        "form_placeholder": "Décrivez votre besoin en quelques mots",
+        "form_envoyer": "Envoyer le message",
+    },
+    "en": {
+        "accueil": "Home",
+        "pages": "Pages",
+        "contact": "Contact",
+        "horaires": "Opening hours",
+        "droits": "All rights reserved.",
+        "coordonnees": "Get in touch",
+        "ecrire_whatsapp": "Chat on WhatsApp",
+        "envoyez_message": "Send us a message",
+        "nous_ecrire": "Message us",
+        "form_ok": "Thank you! Your message has arrived. We will reply very soon.",
+        "form_err": "Your message was not sent. Please check your name, your message and a way to reach you.",
+        "form_nom": "Your name",
+        "form_tel": "Phone or WhatsApp",
+        "form_email": "Email",
+        "form_message": "Your message",
+        "form_placeholder": "Tell us briefly what you need",
+        "form_envoyer": "Send message",
+    },
+    "pt": {
+        "accueil": "Início",
+        "pages": "Páginas",
+        "contact": "Contacto",
+        "horaires": "Horário",
+        "droits": "Todos os direitos reservados.",
+        "coordonnees": "Os nossos contactos",
+        "ecrire_whatsapp": "Escrever no WhatsApp",
+        "envoyez_message": "Envie-nos uma mensagem",
+        "nous_ecrire": "Fale connosco",
+        "form_ok": "Obrigado! A sua mensagem chegou. Respondemos muito em breve.",
+        "form_err": "A mensagem não foi enviada. Verifique o seu nome, a mensagem e um contacto.",
+        "form_nom": "O seu nome",
+        "form_tel": "Telefone ou WhatsApp",
+        "form_email": "E-mail",
+        "form_message": "A sua mensagem",
+        "form_placeholder": "Descreva em poucas palavras o que precisa",
+        "form_envoyer": "Enviar mensagem",
+    },
+}
+
+
+def site_text(lang: str, key: str) -> str:
+    return SITE.get(lang, SITE["fr"])[key]
+
+
+# --- Chat ----------------------------------------------------------------------------------
+
+CHAT = {
+    "fr": {
+        "hello_interview": "Bonjour, je veux créer mon site.",
+        "email_hint": " Mon adresse e-mail : {email}.",
+        "compte_question": "Bonjour, je suis Youpii ! Avez-vous déjà un compte chez nous ?",
+        "oui": "Oui, j'ai déjà un compte",
+        "non": "Non, c'est ma première fois",
+        "renvoyer": "Renvoyer le code",
+        "autre_email": "Utiliser une autre adresse",
+        "sans_compte": "Continuer sans compte",
+        "nouveau_site": "Créer un nouveau site",
+        "modifier": "Modifier {site}",
+        "trop_codes": "Trop de codes demandés pour cette adresse. Réessayez dans une heure, ou continuez sans compte.",
+        "code_envoye": "Si un compte existe pour **{email}**, je viens d'y envoyer un code à 6 chiffres "
+                       "(pensez aux courriers indésirables). Tapez-le ici. Il est valable {minutes} minutes.",
+        "quel_email": "Quelle est l'adresse e-mail de votre compte ?",
+        "email_invalide": "Cette adresse ne semble pas valide. Pouvez-vous la retaper ?",
+        "code_expire": "Ce code n'est plus valable. Je peux vous en envoyer un nouveau.",
+        "code_faux": "Ce code ne correspond pas. Vérifiez-le et retapez-le.",
+        "compte_ok": "Merci, votre compte est vérifié !",
+        "compte_ok_choix": "Merci, votre compte est vérifié ! Que voulez-vous faire ?",
+        "voici_site": "Voici « {site} ». Dites-moi ce que vous voulez changer.",
+        "site_en_ligne_maj": " Le site en ligne ({url}) sera mis à jour quand vous cliquerez sur « Mettre mon site en ligne ».",
+        "site_pret": "Voici votre site ! Parcourez-le dans l'aperçu. Dites-moi ce que vous voulez changer "
+                     "(une couleur, un texte, une photo, une page...), ou mettez-le en ligne quand il vous plaît.",
+        "a_completer": "À compléter de votre côté :",
+        "modif_faite": "C'est fait (version {version}). Autre chose à changer ?",
+        "annule": "J'ai remis la version précédente de votre site.",
+        "je_publie": "Je mets mon site en ligne !",
+        "prepare": "Je prépare votre hébergement, cela prend quelques minutes...",
+        "bravo": "Félicitations, votre site est en ligne !",
+        "erreur": "Désolé, un problème est survenu : {err}. Vous pouvez réessayer.",
+        "occupe": "Youpii travaille encore, patientez un instant.",
+        "introuvable": "Conversation introuvable. Recommencez.",
+        "code_acces": "Code d'accès incorrect.",
+        "robot": "La vérification anti-robot a échoué. Réessayez.",
+        "trop_conversations": "Trop de conversations ouvertes depuis votre connexion. Réessayez dans une heure.",
+        "deja_en_ligne": "Votre site est en ligne. Ouvrez une nouvelle conversation pour un autre site.",
+        "limite": "Cette conversation a atteint sa limite de messages.",
+        "rien_annuler": "Rien à annuler pour l'instant.",
+        "pas_pret": "Votre site n'est pas encore prêt.",
+        "pas_configure": "La mise en ligne n'est pas encore configurée sur ce serveur.",
+    },
+    "en": {
+        "hello_interview": "Hello, I want to create my website. Please talk to me in English.",
+        "email_hint": " My email address: {email}.",
+        "compte_question": "Hello, I'm Youpii! Do you already have an account with us?",
+        "oui": "Yes, I already have an account",
+        "non": "No, it's my first time",
+        "renvoyer": "Send the code again",
+        "autre_email": "Use another address",
+        "sans_compte": "Continue without an account",
+        "nouveau_site": "Create a new website",
+        "modifier": "Edit {site}",
+        "trop_codes": "Too many codes requested for this address. Try again in an hour, or continue without an account.",
+        "code_envoye": "If an account exists for **{email}**, I have just sent a 6-digit code to it "
+                       "(check your spam folder). Type it here. It is valid for {minutes} minutes.",
+        "quel_email": "What is your account's email address?",
+        "email_invalide": "This address does not look valid. Could you type it again?",
+        "code_expire": "This code is no longer valid. I can send you a new one.",
+        "code_faux": "This code does not match. Check it and type it again.",
+        "compte_ok": "Thank you, your account is verified!",
+        "compte_ok_choix": "Thank you, your account is verified! What would you like to do?",
+        "voici_site": "Here is “{site}”. Tell me what you would like to change.",
+        "site_en_ligne_maj": " The live website ({url}) will be updated when you click “Put my website online”.",
+        "site_pret": "Here is your website! Browse it in the preview. Tell me what you would like to change "
+                     "(a colour, a text, a photo, a page...), or put it online whenever you like.",
+        "a_completer": "For you to complete:",
+        "modif_faite": "Done (version {version}). Anything else to change?",
+        "annule": "I have restored the previous version of your website.",
+        "je_publie": "I'm putting my website online!",
+        "prepare": "I'm preparing your hosting, this takes a few minutes...",
+        "bravo": "Congratulations, your website is online!",
+        "erreur": "Sorry, something went wrong: {err}. You can try again.",
+        "occupe": "Youpii is still working, please wait a moment.",
+        "introuvable": "Conversation not found. Please start again.",
+        "code_acces": "Wrong access code.",
+        "robot": "The anti-robot check failed. Please try again.",
+        "trop_conversations": "Too many conversations opened from your connection. Try again in an hour.",
+        "deja_en_ligne": "Your website is online. Open a new conversation for another website.",
+        "limite": "This conversation has reached its message limit.",
+        "rien_annuler": "Nothing to undo yet.",
+        "pas_pret": "Your website is not ready yet.",
+        "pas_configure": "Putting websites online is not configured on this server yet.",
+    },
+    "pt": {
+        "hello_interview": "Olá, quero criar o meu site. Fale comigo em português, por favor.",
+        "email_hint": " O meu e-mail: {email}.",
+        "compte_question": "Olá, sou o Youpii! Já tem uma conta connosco?",
+        "oui": "Sim, já tenho uma conta",
+        "non": "Não, é a primeira vez",
+        "renvoyer": "Reenviar o código",
+        "autre_email": "Usar outro endereço",
+        "sans_compte": "Continuar sem conta",
+        "nouveau_site": "Criar um novo site",
+        "modifier": "Alterar {site}",
+        "trop_codes": "Foram pedidos demasiados códigos para este endereço. Tente daqui a uma hora, ou continue sem conta.",
+        "code_envoye": "Se existir uma conta para **{email}**, acabei de enviar um código de 6 dígitos "
+                       "(veja também o spam). Escreva-o aqui. É válido durante {minutes} minutos.",
+        "quel_email": "Qual é o e-mail da sua conta?",
+        "email_invalide": "Este endereço não parece válido. Pode escrevê-lo de novo?",
+        "code_expire": "Este código já não é válido. Posso enviar-lhe um novo.",
+        "code_faux": "Este código não corresponde. Verifique-o e escreva-o de novo.",
+        "compte_ok": "Obrigado, a sua conta está verificada!",
+        "compte_ok_choix": "Obrigado, a sua conta está verificada! O que quer fazer?",
+        "voici_site": "Aqui está «{site}». Diga-me o que quer mudar.",
+        "site_en_ligne_maj": " O site online ({url}) será atualizado quando clicar em «Pôr o meu site online».",
+        "site_pret": "Aqui está o seu site! Veja-o na pré-visualização. Diga-me o que quer mudar "
+                     "(uma cor, um texto, uma foto, uma página...), ou ponha-o online quando quiser.",
+        "a_completer": "Para completar da sua parte:",
+        "modif_faite": "Feito (versão {version}). Mais alguma alteração?",
+        "annule": "Repus a versão anterior do seu site.",
+        "je_publie": "Vou pôr o meu site online!",
+        "prepare": "Estou a preparar o seu alojamento, demora alguns minutos...",
+        "bravo": "Parabéns, o seu site está online!",
+        "erreur": "Desculpe, ocorreu um problema: {err}. Pode tentar de novo.",
+        "occupe": "O Youpii ainda está a trabalhar, aguarde um momento.",
+        "introuvable": "Conversa não encontrada. Recomece.",
+        "code_acces": "Código de acesso incorreto.",
+        "robot": "A verificação anti-robô falhou. Tente de novo.",
+        "trop_conversations": "Demasiadas conversas abertas a partir da sua ligação. Tente daqui a uma hora.",
+        "deja_en_ligne": "O seu site está online. Abra uma nova conversa para outro site.",
+        "limite": "Esta conversa atingiu o limite de mensagens.",
+        "rien_annuler": "Nada para anular por agora.",
+        "pas_pret": "O seu site ainda não está pronto.",
+        "pas_configure": "A publicação online ainda não está configurada neste servidor.",
+    },
+}
+
+
+def chat_text(lang: str, key: str, **values) -> str:
+    text = CHAT.get(lang, CHAT["fr"])[key]
+    return text.format(**values) if values else text
+
+
+def answer_key(text: str, *keys: str) -> str | None:
+    """Retrouve quel bouton (dans n'importe quelle langue) le client a choisi."""
+    for key in keys:
+        if any(text == CHAT[lang][key] for lang in LANGUES):
+            return key
+    return None
+
+
+# --- Étapes affichées pendant la génération et la mise en ligne ----------------------------
+
+# Motif français -> traductions ; {x} reprend la partie variable.
+STEPS = [
+    (r"J'étudie le style de (.+)\.\.\.", "I'm studying the style of {0}...", "Estou a estudar o estilo de {0}..."),
+    (r"Je n'ai pas pu ouvrir ce site : je compose un style adapté à votre activité\.",
+     "I couldn't open that website: I'm designing a style suited to your business.",
+     "Não consegui abrir esse site: vou criar um estilo adequado à sua atividade."),
+    (r"J'écris les textes et je compose vos pages\.\.\.", "I'm writing the texts and laying out your pages...",
+     "Estou a escrever os textos e a compor as suas páginas..."),
+    (r"Je choisis des photos adaptées à chaque section\.\.\.", "I'm choosing photos for each section...",
+     "Estou a escolher fotos para cada secção..."),
+    (r"Je modifie votre site\.\.\.", "I'm updating your website...", "Estou a alterar o seu site..."),
+    (r"J'attends que votre site réponde sur Internet\.\.\.", "Waiting for your website to come online...",
+     "À espera que o seu site responda na Internet..."),
+    (r"Je publie vos pages\.\.\.", "Publishing your pages...", "A publicar as suas páginas..."),
+    (r"Sous-domaine (.+) sur Cloudflare\.\.\.", "Subdomain {0} on Cloudflare...", "Subdomínio {0} na Cloudflare..."),
+    (r"Client dans ISPConfig\.\.\.", "Creating your hosting account...", "A criar a sua conta de alojamento..."),
+    (r"Site web (.+) dans ISPConfig\.\.\.", "Website {0} on the server...", "Site {0} no servidor..."),
+    (r"Base de données MySQL\.\.\.", "Database...", "Base de dados..."),
+    (r"Installation de WordPress sur le serveur\.\.\.", "Installing WordPress on the server...",
+     "A instalar o WordPress no servidor..."),
+    (r"Mise à jour du thème du site\.\.\.", "Updating the website theme...", "A atualizar o tema do site..."),
+]
+
+
+def translate_step(lang: str, text: str) -> str:
+    """Traduit une étape connue ; les autres (rares, techniques) restent en français."""
+    if lang == "fr":
+        return text
+    for pattern, en, pt in STEPS:
+        m = re.fullmatch(pattern, text)
+        if m:
+            return (en if lang == "en" else pt).format(*m.groups())
+    return text
