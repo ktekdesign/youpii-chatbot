@@ -576,7 +576,8 @@ class Provisioner:
             if not installed:
                 # Page par défaut d'ISPConfig à retirer avant de télécharger WordPress.
                 shell.run(f"rm -f {q(docroot)}/index.html {q(docroot)}/standard_index.html")
-                shell.run(f"{wp} core download --locale=fr_FR --skip-content --force", timeout=600)
+                # Archive .tar.gz (sans --skip-content, qui exige l'extension PHP zip en ligne de commande).
+                shell.run(f"{wp} core download --locale=fr_FR --force", timeout=600)
                 shell.run(
                     f"printf '%s\\n' {q(WP_CONFIG_EXTRA)} | {wp} config create --dbname={q(site.db_name)} "
                     f"--dbuser={q(site.db_user)} --dbpass={q(site.db_password)} --dbhost=localhost "
@@ -592,6 +593,8 @@ class Provisioner:
                 # La base peut arriver quelques instants après le dossier.
                 self._retry(lambda: shell.run(install, timeout=300), "La base de données n'est pas prête")
                 shell.run(f"{wp} rewrite structure '/%postname%/'")
+                # Extensions d'exemple livrées avec WordPress, inutiles ici.
+                shell.run(f"{wp} plugin delete akismet hello || true")
                 shell.run(f"{wp} option update blog_public 1")
             remote_zip = f"/tmp/youpii-theme-{secrets.token_hex(4)}.zip"
             shell.upload(theme_zip, remote_zip)
