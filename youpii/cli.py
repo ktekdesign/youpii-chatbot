@@ -8,6 +8,8 @@
     youpii apercu boutique-ama
     youpii theme
     youpii publier boutique-ama --url https://exemple.bj --utilisateur admin
+    youpii mettre-en-ligne boutique-ama      (ISPConfig + Cloudflare + WordPress, puis publication)
+    youpii creer-site --site boutique-ama    (tout d'un coup : entretien, génération, mise en ligne)
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ def _print_missing(plan) -> None:
             print(f"  - {item}")
 
 
-def cmd_entretien(args) -> None:
+def cmd_entretien(args) -> bool:
     from .ai import Interview
 
     interview = Interview()
@@ -55,13 +57,13 @@ def cmd_entretien(args) -> None:
         if turn.brief:
             Path(args.sortie).write_text(turn.brief.model_dump_json(indent=2), encoding="utf-8")
             print(f"\nBrief enregistré dans {args.sortie}")
-            return
+            return True
         text = ""
         while not text:  # une ligne vide ne relance pas la question
             try:
                 text = input("\nVous : ").strip()
             except EOFError:
-                return
+                return False
         turn = interview.send(text)
 
 
@@ -86,6 +88,7 @@ def cmd_generer(args) -> None:
     elif found:
         print(f"{found} photos ajoutées depuis {provider_name()}.")
     number = store.save(plan)
+    (store.dir / "brief.json").write_text(brief.model_dump_json(indent=2), encoding="utf-8")
     print(f"Version {number} créée : {len(plan.pages)} pages ({', '.join(p.titre for p in plan.pages)})")
     _print_missing(plan)
 
@@ -225,15 +228,20 @@ def cmd_apercu(args) -> None:
     print(f"Aperçu de la version {number} : {out / 'accueil.html'}")
 
 
-def cmd_theme(args) -> None:
-    """Écrit le zip du thème, à installer via Apparence > Thèmes > Ajouter > Téléverser."""
+def write_theme_zip(target: Path) -> Path:
     import zipfile
 
-    target = Path(args.sortie)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
         for file in sorted(THEME_DIR.rglob("*")):
             if file.is_file():
                 zf.write(file, f"youpii/{file.relative_to(THEME_DIR).as_posix()}")
+    return target
+
+
+def cmd_theme(args) -> None:
+    """Écrit le zip du thème, à installer via Apparence > Thèmes > Ajouter > Téléverser."""
+    target = Path(args.sortie)
+    write_theme_zip(target)
     print(
         f"Thème écrit : {target}. Installez-le dans WordPress : Apparence > Thèmes > Ajouter > "
         "Téléverser un thème, puis activez-le."
@@ -262,6 +270,71 @@ def cmd_publier(args) -> None:
         print("Attention : le thème Youpii n'est pas actif sur ce site. Sans lui, pas d'en-tête, de pied de page, "
               "de formulaire ni de mise en forme Youpii. Créez-le avec « youpii theme », installez-le et activez-le "
               "(Apparence > Thèmes > Ajouter > Téléverser), puis publiez à nouveau.")
+
+
+def _wait_online(url: str, attempts: int = 30, delay: float = 10) -> None:
+    """Attend que le nouveau site réponde (DNS Cloudflare et tâches ISPConfig)."""
+    import time
+
+    for i in range(attempts):
+        try:
+            r = httpx.get(url.rstrip("/") + "/wp-json/", timeout=20, follow_redirects=True)
+            if r.status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if i < attempts - 1:
+            time.sleep(delay)
+    raise ValueError(f"le site {url} ne répond pas encore. Relancez la même commande dans quelques minutes.")
+
+
+def cmd_mettre_en_ligne(args) -> None:
+    import tempfile
+
+    from .provision import OnlineSite, ProvisionConfig, Provisioner, new_site, slugify
+    from .wordpress import WordPressClient
+
+    store = _store(args.site)
+    brief_path = Path(args.brief) if args.brief else store.dir / "brief.json"
+    if not brief_path.exists():
+        sys.exit(f"Brief introuvable ({brief_path}). Indiquez-le avec --brief brief.json.")
+    brief = Brief.model_validate_json(brief_path.read_text(encoding="utf-8"))
+    number, plan = _latest(args.site)
+    cfg = ProvisionConfig.from_env()
+
+    state_path = store.dir / "en_ligne.json"
+    site = OnlineSite.load(state_path) or new_site(slugify(args.sous_domaine or args.site), cfg.domaine)
+    print(f"Mise en ligne de « {brief.nom} » sur {site.url}")
+    with tempfile.TemporaryDirectory() as tmp:
+        theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
+        try:
+            Provisioner(cfg, progress=lambda m: print("  - " + m)).run(brief, site, str(theme_zip))
+        finally:
+            site.save(state_path)  # pour reprendre là où on s'est arrêté
+
+    print("  - Attente de la réponse du site...")
+    _wait_online(site.url)
+    print(f"  - Publication de la version {number}...")
+    client = WordPressClient(site.url, site.wp_admin_user, site.wp_app_password)
+    result = client.publish(plan)
+    others = client.other_published_pages(set(result.pages.values()))
+    for page_id, _ in others:  # page d'exemple de WordPress
+        client.unpublish_page(page_id)
+    print(f"\nVotre site est en ligne : {site.url}")
+    print(f"Administration : {site.url}/wp-admin/ (identifiant {site.wp_admin_user}, "
+          f"mot de passe dans {state_path})")
+    print("Attention : ce fichier contient les mots de passe du client. Ne le partagez pas.")
+    _print_missing(plan)
+
+
+def cmd_creer_site(args) -> None:
+    """Le parcours complet du client : entretien, génération, mise en ligne, adresse du site."""
+    brief_path = str(_store(args.site).dir / "brief.json")
+    if not cmd_entretien(argparse.Namespace(sortie=brief_path)):
+        sys.exit("Entretien interrompu : rien n'a été créé.")
+    print("\nYoupii prépare votre site, cela prend quelques minutes...")
+    cmd_generer(argparse.Namespace(brief=brief_path, site=args.site))
+    cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -308,13 +381,25 @@ def main(argv: list[str] | None = None) -> None:
                    help="Passer en brouillon les pages publiées qui ne sont plus dans le plan")
     p.set_defaults(func=cmd_publier)
 
+    p = sub.add_parser("mettre-en-ligne", help="Créer client, site, base et WordPress sur le VPS, puis publier")
+    p.add_argument("site")
+    p.add_argument("--brief", help="Brief à utiliser (par défaut celui enregistré par « generer »)")
+    p.add_argument("--sous-domaine", help="Sous-domaine voulu (par défaut l'identifiant du site)")
+    p.set_defaults(func=cmd_mettre_en_ligne)
+
+    p = sub.add_parser("creer-site", help="Parcours complet : entretien, génération, mise en ligne")
+    p.add_argument("--site", required=True, help="Identifiant du site, ex. boutique-ama")
+    p.add_argument("--sous-domaine")
+    p.set_defaults(func=cmd_creer_site)
+
     args = parser.parse_args(argv)
     from .ai import YoupiiError
+    from .provision import ProvisionError
     from .wordpress import WordPressError
 
     try:
         args.func(args)
-    except (YoupiiError, WordPressError, ValueError, FileNotFoundError) as err:
+    except (YoupiiError, WordPressError, ProvisionError, ValueError, FileNotFoundError) as err:
         sys.exit(f"Erreur : {err}")
     except httpx.HTTPError as err:
         sys.exit(f"Erreur : impossible de joindre le site ({err}). Vérifiez l'adresse et que le site est démarré.")

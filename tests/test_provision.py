@@ -1,0 +1,278 @@
+"""Mise en ligne : ISPConfig et Cloudflare simulés (httpx.MockTransport), serveur SSH simulé."""
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from youpii.plan import Brief
+from youpii.provision import (
+    Cloudflare,
+    ISPConfig,
+    OnlineSite,
+    ProvisionConfig,
+    ProvisionError,
+    Provisioner,
+    new_site,
+    redact,
+    slugify,
+)
+
+EXEMPLES = Path(__file__).parent.parent / "exemples"
+
+ENV = {
+    "YOUPII_ISPC_URL": "https://vps.test:8080/remote/json.php",
+    "YOUPII_ISPC_USER": "youpii",
+    "YOUPII_ISPC_PASSWORD": "secret",
+    "YOUPII_CF_TOKEN": "cf-token",
+    "YOUPII_CF_ZONE_ID": "zone1",
+    "YOUPII_DOMAINE": "youpii.africa",
+    "YOUPII_VPS_IP": "203.0.113.10",
+}
+
+
+def brief() -> Brief:
+    return Brief.model_validate_json((EXEMPLES / "brief_agence.json").read_text(encoding="utf-8"))
+
+
+class FakeISPConfig:
+    """Mémoire de ce qu'ISPConfig a reçu ; répond comme /remote/json.php."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, dict]] = []
+        self.clients: dict[str, int] = {}
+        self.domains: dict[str, int] = {}
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        method = request.url.query.decode()
+        body = json.loads(request.content)
+        self.calls.append((method, body))
+        ok = lambda r: httpx.Response(200, json={"code": "ok", "message": "", "response": r})  # noqa: E731
+        if method == "login":
+            if body != {"username": "youpii", "password": "secret"}:
+                return httpx.Response(200, json={"code": "remote_fault", "message": "login failed"})
+            return ok("sess-1")
+        assert body["session_id"] == "sess-1"
+        if method == "client_get_by_username":
+            cid = self.clients.get(body["username"])
+            return ok({"client_id": cid} if cid else False)
+        if method == "client_add":
+            self.clients[body["params"]["username"]] = 7
+            return ok(7)
+        if method == "sites_web_domain_get":
+            key = body["primary_id"]
+            if isinstance(key, dict):
+                did = self.domains.get(key["domain"])
+                return ok([{"domain_id": did}] if did else [])
+            return ok({"domain_id": key, "document_root": "/var/www/clients/client7/web12/",
+                       "system_user": "web12", "system_group": "client7"})
+        if method == "sites_web_domain_add":
+            self.domains[body["params"]["domain"]] = 12
+            return ok(12)
+        if method == "sites_database_user_add":
+            return ok(3)
+        if method in ("sites_database_add", "logout"):
+            return ok(True)
+        raise AssertionError(method)
+
+    def names(self) -> list[str]:
+        return [m for m, _ in self.calls]
+
+
+class FakeCloudflare:
+    def __init__(self):
+        self.records: dict[str, dict] = {}
+        self.requests: list[tuple[str, str]] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer cf-token"
+        self.requests.append((request.method, request.url.path))
+        if request.method == "GET":
+            name = request.url.params["name"]
+            found = [self.records[name]] if name in self.records else []
+            return httpx.Response(200, json={"success": True, "result": found})
+        body = json.loads(request.content)
+        record = {**body, "id": "rec1"}
+        self.records[body["name"]] = record
+        return httpx.Response(200, json={"success": True, "result": record})
+
+
+class FakeShell:
+    def __init__(self, installed: bool = False):
+        self.commands: list[str] = []
+        self.uploads: list[str] = []
+        self.installed = installed
+
+    def run(self, command: str, timeout: int = 300) -> str:
+        self.commands.append(command)
+        if command.endswith("core is-installed") and not self.installed:
+            raise ProvisionError("pas installé")
+        if "application-password create" in command:
+            return "AbCd EfGh IjKl\n"
+        return ""
+
+    def upload(self, local: str, remote: str) -> None:
+        self.uploads.append(remote)
+
+
+def provisioner(ispc: FakeISPConfig, cf: FakeCloudflare, shell: FakeShell) -> Provisioner:
+    cfg = ProvisionConfig.from_env(ENV)
+    return Provisioner(
+        cfg,
+        ispc=ISPConfig(cfg.ispc_url, cfg.ispc_user, cfg.ispc_password, http=httpx.Client(transport=httpx.MockTransport(ispc.handler))),
+        cloudflare=Cloudflare(cfg.cf_token, cfg.cf_zone_id, http=httpx.Client(transport=httpx.MockTransport(cf.handler))),
+        shell_factory=lambda: shell,
+        progress=lambda m: None,
+        sleep=lambda s: None,
+    )
+
+
+def test_config_missing_values_are_listed():
+    with pytest.raises(ProvisionError, match="YOUPII_CF_TOKEN"):
+        ProvisionConfig.from_env({k: v for k, v in ENV.items() if k != "YOUPII_CF_TOKEN"})
+    cfg = ProvisionConfig.from_env(ENV)
+    assert cfg.ssh_host == "203.0.113.10" and cfg.ssh_user == "root"
+
+
+def test_slug_and_site_names():
+    assert slugify("KTEKDESIGN SARL") == "ktekdesign"
+    assert slugify("École Les Écureuils") == "ecole-les-ecureuils"
+    site = new_site("studio-lagune", "youpii.africa")
+    assert site.url == "https://studio-lagune.youpii.africa"
+    assert site.ispc_username == "studiolagune"
+
+
+def test_full_provisioning(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = new_site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+
+    # Cloudflare : enregistrement A proxifié vers le VPS
+    record = cf.records["studio-lagune.youpii.africa"]
+    assert record["content"] == "203.0.113.10" and record["proxied"] is True
+
+    # ISPConfig : client, site, base, dans cet ordre
+    names = ispc.names()
+    assert names[0] == "login" and names[-1] == "logout"
+    for step in ("client_add", "sites_web_domain_add", "sites_database_user_add", "sites_database_add"):
+        assert step in names
+    web = dict(ispc.calls)["sites_web_domain_add"]
+    assert web["client_id"] == 7 and web["params"]["domain"] == "studio-lagune.youpii.africa"
+    assert web["params"]["pm_process_idle_timeout"] and "pm_max_requests" in web["params"]
+    db = dict(ispc.calls)["sites_database_add"]["params"]
+    assert db["parent_domain_id"] == 12 and db["database_user_id"] == 3 and db["database_name"] == "c7wp12"
+
+    # Serveur : WordPress installé avec le thème, en tant qu'utilisateur du site
+    joined = "\n".join(shell.commands)
+    assert "sudo -u web12" in joined and "--path=/var/www/clients/client7/web12/web" in joined
+    assert "core download --locale=fr_FR" in joined
+    assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined
+    assert "core install --url=https://studio-lagune.youpii.africa" in joined
+    assert "theme install" in joined and "--activate" in joined and shell.uploads
+
+    assert site.wp_app_password == "AbCd EfGh IjKl"
+    assert site.etapes == ["dns", "client", "web", "database", "wordpress"]
+    assert site.db_password and site.wp_admin_password and site.ispc_password
+
+
+def test_rerun_skips_done_steps(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = new_site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    p = provisioner(ispc, cf, shell)
+    p.run(brief(), site, str(zip_path))
+
+    state = tmp_path / "en_ligne.json"
+    site.save(state)
+    again = OnlineSite.load(state)
+    ispc.calls.clear()
+    shell.commands.clear()
+    p.run(brief(), again, str(zip_path))
+    assert "client_add" not in ispc.names() and "sites_database_add" not in ispc.names()
+    assert not shell.commands  # WordPress déjà fait
+
+
+def test_existing_client_and_wordpress_are_reused(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell(installed=True)
+    ispc.clients["studiolagune"] = 9
+    site = new_site("studio-lagune", "youpii.africa")
+    site.wp_admin_user = "admin-abc"
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    assert "client_add" not in ispc.names() and site.ispc_client_id == 9
+    joined = "\n".join(shell.commands)
+    assert "core download" not in joined and "theme install" in joined
+
+
+def test_ispconfig_error_is_readable():
+    ispc = FakeISPConfig()
+    client = ISPConfig("https://vps.test/remote/json.php", "youpii", "faux", http=httpx.Client(transport=httpx.MockTransport(ispc.handler)))
+    with pytest.raises(ProvisionError, match="login failed"):
+        client.login()
+
+
+def test_cloudflare_error_is_readable():
+    def handler(request):
+        return httpx.Response(403, json={"success": False, "errors": [{"message": "Authentication error"}]})
+
+    cf = Cloudflare("t", "z", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    with pytest.raises(ProvisionError, match="Authentication error"):
+        cf.ensure_a_record("a.youpii.africa", "1.2.3.4")
+
+
+def test_passwords_hidden_in_errors():
+    assert "s3cret" not in redact("wp core install --admin_password=s3cret --dbpass='s3cret'")
+
+
+def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
+    """La commande enchaîne mise en ligne puis publication, et garde l'état pour reprendre."""
+    import shutil
+
+    from youpii import cli, config, provision, wordpress
+    from youpii.plan import SitePlan
+    from youpii.versions import VersionStore
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    store = VersionStore(tmp_path, "studio")
+    store.save(SitePlan.model_validate_json((EXEMPLES / "plan_agence.json").read_text(encoding="utf-8")))
+    shutil.copy(EXEMPLES / "brief_agence.json", store.dir / "brief.json")
+
+    def fake_run(self, brief, site, theme_zip):
+        assert Path(theme_zip).exists()
+        site.wp_admin_user, site.wp_app_password = "admin-x", "app pw"
+        site.etapes += ["dns", "client", "web", "database", "wordpress"]
+        return site
+
+    published = {}
+
+    class FakeWP:
+        def __init__(self, url, user, pw):
+            published["auth"] = (url, user, pw)
+
+        def publish(self, plan):
+            published["pages"] = len(plan.pages)
+            return wordpress.PublishResult(pages={"accueil": 1}, front_page_id=1, theme_active=True)
+
+        def other_published_pages(self, keep):
+            return [(2, "page-d-exemple")]
+
+        def unpublish_page(self, page_id):
+            published["retiree"] = page_id
+
+    monkeypatch.setattr(provision.Provisioner, "run", fake_run)
+    monkeypatch.setattr(wordpress, "WordPressClient", FakeWP)
+    monkeypatch.setattr(cli, "_wait_online", lambda url: None)
+
+    cli.main(["mettre-en-ligne", "studio"])
+    out = capsys.readouterr().out
+    assert "https://studio.youpii.africa" in out
+    assert published["auth"] == ("https://studio.youpii.africa", "admin-x", "app pw")
+    assert published["retiree"] == 2
+    assert OnlineSite.load(store.dir / "en_ligne.json").etapes[-1] == "wordpress"

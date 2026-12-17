@@ -90,6 +90,58 @@ exactement le même en-tête, pied de page et style que le site publié.
 Une page « don » n'est jamais créée pour une entreprise : le code la retire
 si le brief n'est pas celui d'une ONG.
 
+## Mise en ligne automatique (ISPConfig 3 + Cloudflare)
+
+À la fin du parcours, Youpii met le site en ligne sur notre VPS et donne son adresse :
+
+```bash
+youpii creer-site --site studio-lagune          # entretien, génération, mise en ligne
+youpii mettre-en-ligne studio-lagune            # seulement la mise en ligne d'un site déjà généré
+youpii mettre-en-ligne studio-lagune --sous-domaine lagune
+```
+
+Étapes, dans l'ordre :
+
+1. **Cloudflare** : enregistrement A `<site>.<YOUPII_DOMAINE>` vers le VPS, proxy activé.
+2. **ISPConfig** (API distante JSON) : client, site web PHP-FPM, utilisateur et base MySQL.
+3. **Serveur** (SSH + WP-CLI) : WordPress en français, thème Youpii activé, mot de passe
+   d'application pour Youpii. WP-CLI est installé dans `/usr/local/bin/wp` s'il manque.
+4. **Publication** des pages de la dernière version, comme `youpii publier`.
+
+Chaque étape faite est notée dans `versions/<site>/en_ligne.json`. Si une étape échoue,
+corrigez puis relancez la même commande : Youpii reprend là où il s'était arrêté.
+**Ce fichier contient les mots de passe du client (ISPConfig, base, admin WordPress) :
+ne le partagez pas et ne le mettez pas dans Git.**
+
+### Prérequis sur le serveur
+
+- ISPConfig 3.2 : *Système > Utilisateurs distants*, créer un utilisateur avec au moins les
+  fonctions *Client functions*, *Sites web domain functions*, *Sites database functions*.
+  Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpii.
+- Accès SSH en **root** par clé (Youpii lance WP-CLI au nom de l'utilisateur du site).
+- Cloudflare : un jeton API avec le droit *Zone > DNS > Edit* sur la zone du domaine de base.
+  Mode SSL de la zone : **Flexible** (ou **Full** si le VPS a un certificat). Le HTTPS est
+  servi par Cloudflare ; `wp-config.php` reçoit le réglage qui le fait reconnaître par WordPress.
+
+### Variables d'environnement
+
+| Variable | Rôle |
+| --- | --- |
+| `YOUPII_ISPC_URL` | ex. `https://vps.exemple.com:8080/remote/json.php` |
+| `YOUPII_ISPC_USER`, `YOUPII_ISPC_PASSWORD` | Utilisateur distant ISPConfig |
+| `YOUPII_CF_TOKEN`, `YOUPII_CF_ZONE_ID` | Jeton et identifiant de zone Cloudflare |
+| `YOUPII_DOMAINE` | Domaine de base, ex. `youpii.africa` |
+| `YOUPII_VPS_IP` | IP publique du VPS |
+| `YOUPII_SSH_HOST`, `YOUPII_SSH_USER`, `YOUPII_SSH_KEY`, `YOUPII_SSH_PORT` | Facultatif (défaut : l'IP du VPS, root, clé par défaut, 22) |
+| `YOUPII_ISPC_SERVER_ID` | Facultatif, serveur ISPConfig (défaut 1) |
+| `YOUPII_ISPC_PHP_ID` | Facultatif, version PHP supplémentaire d'ISPConfig (défaut : PHP du serveur) |
+| `YOUPII_ISPC_CLIENT_TEMPLATE` | Facultatif, modèle de client ISPConfig (limites) |
+| `YOUPII_ISPC_WEB_PARAMS` | Facultatif, fichier JSON qui complète les champs du site web |
+| `YOUPII_ISPC_VERIFY_TLS=0` | Si le panneau ISPConfig a un certificat auto-signé |
+
+Si ISPConfig refuse la création du site web (champ manquant), copiez les valeurs d'un site
+créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
+
 ## Tests
 
 ```bash
@@ -120,5 +172,5 @@ modèle dans le même appel. Il suffit de retirer `fallbacks` et `betas` dans
   corrections ciblées sur une section.
 - Le menu du site s'appuie sur la navigation par défaut du thème.
 - La page Boutique présente les offres avec commande par WhatsApp ; le paiement en ligne (WooCommerce) viendra plus tard.
-- À venir : interface de chat web, création automatique d'un WordPress par client
-  (WP-CLI), quotas, paiement Mobile Money.
+- La mise en ligne n'a pas encore été essayée sur un vrai ISPConfig ni un vrai compte Cloudflare.
+- À venir : interface de chat web, quotas, paiement Mobile Money.
