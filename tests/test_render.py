@@ -108,7 +108,9 @@ def test_header_and_footer_parts(plan):
     from youpii.render import render_footer, render_header
 
     header = render_header(plan)
-    assert '<p class="yp-nav"><a href="/">Accueil</a><a href="/nos-programmes/">' in header
+    assert '<!-- wp:navigation {"className":"yp-wpnav"' in header and '"openSubmenusOnClick":false' in header
+    assert '"label":"Accueil","url":"/"' in header
+    assert '<li><a href="/">Accueil</a></li><li><a href="/nos-programmes/">' in render_header(plan, wp=False)
     assert 'href="https://wa.me/2290100000000"' in header
     assert_balanced(header)
     footer = render_footer(plan, 2026)
@@ -201,3 +203,58 @@ def test_brazilian_portuguese_site(plan):
     plan.langue = "pt-BR"
     joined = "\n".join(render_site(plan).values())
     assert "Envie uma mensagem" in joined and "Contato" in render_footer(plan, 2026)
+
+
+def test_submenus_from_page_parent(plan):
+    from youpii.render import render_header
+
+    child = plan.pages[1]
+    data = plan.model_dump()
+    data["pages"][1]["parent"] = plan.pages[0].slug
+    from youpii.plan import SitePlan
+
+    plan = SitePlan.model_validate(data)
+    assert plan.pages[1].parent == plan.pages[0].slug
+    header = render_header(plan)
+    assert "<!-- wp:navigation-submenu" in header and "<!-- /wp:navigation-submenu -->" in header
+    assert f'"url":"/{child.slug}/"' in header
+    static = render_header(plan, wp=False)
+    assert '<li class="yp-has-sub"><a href="/">' in static and '<ul class="yp-sub">' in static
+    assert 'class="yp-menu-sub"' in static
+    assert_balanced(static)
+
+
+def test_invalid_parent_is_dropped(plan):
+    from youpii.plan import SitePlan
+
+    data = plan.model_dump()
+    data["pages"][1]["parent"] = "inconnue"
+    data["pages"][0]["parent"] = data["pages"][1]["slug"]  # l'accueil n'est jamais une sous-page
+    plan = SitePlan.model_validate(data)
+    assert all(p.parent == "" for p in plan.pages)
+
+
+def test_style_variants_css(plan):
+    from youpii.render import render_header
+
+    plan.style.separateurs = "biais"
+    plan.style.rythme = "aere"
+    plan.style.entete_disposition = "capsule"
+    css = global_styles(plan)["styles"]["css"]
+    assert "clip-path:polygon" in css and "--wp--preset--spacing--70:clamp(4.5rem" in css
+    assert "yp-header--capsule" in render_header(plan)
+
+
+def test_diversify_is_seeded_and_keeps_ai_choices(plan):
+    from youpii.parcours import diversify
+
+    styles = []
+    for seed in ("site-a", "site-b", "site-c", "site-d", "site-e"):
+        st = plan.style.model_copy(update={"accroche": "couleur"})
+        diversify(st, seed)
+        assert st.accroche == "couleur"  # choix explicite de l'IA gardé
+        styles.append((st.entete_disposition, st.separateurs, st.rythme, st.cartes, st.boutons))
+    assert len(set(styles)) > 1
+    a, b = plan.style.model_copy(), plan.style.model_copy()
+    diversify(a, "x"); diversify(b, "x")
+    assert a == b

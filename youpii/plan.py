@@ -285,6 +285,12 @@ class Style(BaseModel):
     )
     boutons: Literal["degrade", "plein"] = Field(default="degrade", description="Boutons en dégradé ou en couleur unie.")
     titres: Literal["normal", "majuscules"] = Field(default="normal", description="Titres en casse normale ou en majuscules.")
+    entete_disposition: Literal["classique", "centre", "capsule"] = Field(
+        default="classique", description="En-tête : classique (nom à gauche, menu à droite), centre (nom centré "
+        "au-dessus du menu), capsule (barre arrondie flottante).")
+    separateurs: Literal["aucun", "biais", "arrondi"] = Field(
+        default="aucun", description="Transitions entre sections colorées : nettes, en biais, ou blocs arrondis.")
+    rythme: Literal["normal", "aere", "compact"] = Field(default="normal", description="Espacement des sections.")
 
     @field_validator("couleur_fonce")
     @classmethod
@@ -304,6 +310,8 @@ class Style(BaseModel):
 class Page(BaseModel):
     titre: str
     slug: str = Field(description="Minuscules, chiffres et tirets. La page d'accueil a le slug « accueil ».")
+    parent: str = Field(default="", description="Slug d'une page du menu principal sous laquelle cette page "
+                        "apparaît en sous-menu (au survol). Vide = page du menu principal.")
     sections: list[Section]
 
     @field_validator("slug")
@@ -336,6 +344,11 @@ class SitePlan(BaseModel):
             raise ValueError("deux pages ont le même slug")
         if len(pages) > MAX_PAGES:
             raise ValueError(f"{MAX_PAGES} pages au maximum")
+        # Sous-menus sur un seul niveau : le parent doit être une page du menu principal.
+        top = {p.slug for p in pages if not p.parent}
+        for page in pages:
+            if page.parent and (page.parent == page.slug or page.parent not in top or page.slug == "accueil"):
+                page.parent = ""
         return pages
 
 

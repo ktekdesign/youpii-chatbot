@@ -638,8 +638,7 @@ def render_actualites(s: Actualites, tinted: bool = False, **_) -> str:
 
 
 def _page_link(page: Page) -> str:
-    href = "/" if page.slug == "accueil" else f"/{page.slug}/"
-    return f'<a href="{href}">{escape(page.titre)}</a>'
+    return f'<a href="{_href(page)}">{escape(page.titre)}</a>'
 
 
 def header_cta(plan: SitePlan) -> Bouton | None:
@@ -652,25 +651,82 @@ def header_cta(plan: SitePlan) -> Bouton | None:
     return None
 
 
-def render_header(plan: SitePlan) -> str:
-    """En-tête sombre : nom du site, menu, bouton d'action, menu mobile."""
-    links = "".join(_page_link(p) for p in plan.pages)
+def menu_tree(plan: SitePlan) -> list[tuple[Page, list[Page]]]:
+    """Menu principal : pages sans parent, chacune avec ses sous-pages (un seul niveau)."""
+    children: dict[str, list[Page]] = {}
+    for page in plan.pages:
+        if page.parent:
+            children.setdefault(page.parent, []).append(page)
+    return [(page, children.get(page.slug, [])) for page in plan.pages if not page.parent]
+
+
+def _href(page: Page) -> str:
+    return "/" if page.slug == "accueil" else f"/{page.slug}/"
+
+
+def navigation_block(plan: SitePlan) -> str:
+    """Bloc Navigation de WordPress : modifiable dans l'éditeur de site, sous-menus
+    ouverts au survol, menu « hamburger » sur téléphone."""
+    items = []
+    for page, subs in menu_tree(plan):
+        link = {"label": escape(page.titre), "url": _href(page), "kind": "custom"}
+        if subs:
+            inner = "\n".join(
+                f"<!-- wp:navigation-link{_attrs({'label': escape(s.titre), 'url': _href(s), 'kind': 'custom'})} /-->"
+                for s in subs
+            )
+            items.append(f"<!-- wp:navigation-submenu{_attrs(link)} -->\n{inner}\n<!-- /wp:navigation-submenu -->")
+        else:
+            items.append(f"<!-- wp:navigation-link{_attrs({**link, 'isTopLevelLink': True})} /-->")
+    attrs = {
+        "className": "yp-wpnav",
+        "overlayMenu": "mobile",
+        "openSubmenusOnClick": False,
+        "showSubmenuIcon": True,
+        "layout": {"type": "flex", "justifyContent": "right", "flexWrap": "nowrap"},
+    }
+    return f"<!-- wp:navigation{_attrs(attrs)} -->\n" + "\n".join(items) + "\n<!-- /wp:navigation -->"
+
+
+def static_nav(plan: SitePlan) -> str:
+    """Même menu en HTML simple pour l'aperçu (sans JavaScript) : survol en CSS,
+    menu repliable <details> sur téléphone."""
+    top, mobile = [], []
+    for page, subs in menu_tree(plan):
+        mobile.append(_page_link(page))
+        if subs:
+            sub = "".join(f"<li>{_page_link(s)}</li>" for s in subs)
+            top.append(f'<li class="yp-has-sub">{_page_link(page)}<ul class="yp-sub">{sub}</ul></li>')
+            mobile += [_page_link(s).replace("<a ", '<a class="yp-menu-sub" ', 1) for s in subs]
+        else:
+            top.append(f"<li>{_page_link(page)}</li>")
+    return html_block(
+        f'<nav class="yp-nav"><ul>{"".join(top)}</ul></nav>'
+        '<details class="yp-menu"><summary aria-label="Menu"><span></span></summary>'
+        f'<nav>{"".join(mobile)}</nav></details>'
+    )
+
+
+def render_header(plan: SitePlan, wp: bool = True) -> str:
+    """En-tête : nom du site, menu (avec sous-menus au survol), bouton d'action.
+    wp=True : bloc Navigation de WordPress ; wp=False : HTML statique pour l'aperçu."""
     cta = header_cta(plan)
     inner = [
         paragraph_html(f'<a href="/">{escape(plan.nom)}<span>.</span></a>', class_name="yp-logo"),
-        paragraph_html(links, class_name="yp-nav"),
+        navigation_block(plan) if wp else static_nav(plan),
         buttons((cta, "grad")) if cta else "",
-        html_block(
-            '<details class="yp-menu"><summary aria-label="Menu"><span></span></summary>'
-            f"<nav>{links}</nav></details>"
-        ),
     ]
+    classes = ["yp-header"]
+    if plan.style.entete != "sombre":
+        classes.append("yp-header--clair")
+    if plan.style.entete_disposition != "classique":
+        classes.append(f"yp-header--{plan.style.entete_disposition}")
     return group(
         [group(inner, full=False, class_name="yp-header-in", layout={"type": "flex", "flexWrap": "nowrap"})],
         background=SOMBRE if plan.style.entete == "sombre" else CLAIR,
         text=CLAIR if plan.style.entete == "sombre" else SOMBRE,
         style={},
-        class_name="yp-header" if plan.style.entete == "sombre" else "yp-header yp-header--clair",
+        class_name=" ".join(classes),
     )
 
 
@@ -757,6 +813,27 @@ def site_whatsapp(plan: SitePlan) -> str:
     return ""
 
 
+# Sections colorées (hors en-tête et pied de page) : transitions en biais ou blocs arrondis.
+_COLORED = ".wp-block-group.alignfull.has-background:not(.yp-header):not(.yp-footer):not(.yp-hero)"
+SEPARATEURS = {
+    "biais": (
+        f"{_COLORED}{{clip-path:polygon(0 3vw,100% 0,100% calc(100% - 3vw),0 100%);"
+        "padding-top:calc(var(--wp--preset--spacing--70) + 3vw)!important;"
+        "padding-bottom:calc(var(--wp--preset--spacing--70) + 3vw)!important}"
+        ".yp-hero{clip-path:polygon(0 0,100% 0,100% calc(100% - 4vw),0 100%)}"
+    ),
+    "arrondi": (
+        f"{_COLORED}{{clip-path:inset(6px clamp(8px,2vw,24px) round calc(var(--yp-k,1)*36px))}}"
+        ".yp-hero{clip-path:inset(0 clamp(8px,2vw,24px) 6px round 0 0 calc(var(--yp-k,1)*44px) calc(var(--yp-k,1)*44px))}"
+    ),
+}
+# Espacement des sections : on ajuste les tailles d'espacement du thème.
+RYTHMES = {
+    "aere": ":root,body{--wp--preset--spacing--70:clamp(4.5rem,11vw,8.5rem);--wp--preset--spacing--60:clamp(3rem,7vw,5rem)}",
+    "compact": ":root,body{--wp--preset--spacing--70:clamp(2.5rem,6vw,4rem);--wp--preset--spacing--60:clamp(2rem,4.5vw,3rem)}",
+}
+
+
 def style_css(plan: SitePlan) -> str:
     """CSS propre au site, ajouté aux styles globaux (et à l'aperçu) : variantes du style."""
     st, css = plan.style, []
@@ -772,6 +849,8 @@ def style_css(plan: SitePlan) -> str:
                    ".has-youpii-doux-background-color .yp-card{background:#fff!important}")
     if st.titres == "majuscules":
         css.append("h1,h2,h3,.yp-logo{text-transform:uppercase;letter-spacing:.03em!important}")
+    css.append(SEPARATEURS.get(st.separateurs, ""))
+    css.append(RYTHMES.get(st.rythme, ""))
     if font_choice(st)[0] in ("Bebas Neue", "Oswald"):  # polices étroites : un peu plus grandes
         css.append("h1,h2{letter-spacing:.01em!important;font-weight:400!important}h2{font-size:clamp(2.1rem,4vw,3rem)!important}")
     return "".join(css)

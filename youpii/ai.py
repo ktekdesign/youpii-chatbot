@@ -148,6 +148,9 @@ sur le besoin, proposition, réalisation), sans délai ni prix inventés.
 puis un « appel_action » pour commander par WhatsApp ou téléphone. Le paiement en ligne \
 n'existe pas encore : ajoute « Liste des produits et prix » dans a_completer si elle manque.
 - Une page « contact » avec une section « contact » (formulaire = true).
+- Sous-menus : une page peut apparaître sous une autre dans le menu (au survol) via parent = slug \
+d'une page du menu principal (un seul niveau, jamais l'accueil). Utilise-le quand le client le \
+demande, ou au-delà de 6 pages pour regrouper les pages proches (ex. chaque service sous « Services »).
 - Section ou page « don » : UNIQUEMENT pour une ONG (type_structure « ong ») dont le numéro \
 Mobile Money est connu. Jamais pour une entreprise.
 - Boutons : préfère WhatsApp quand le numéro est connu, sinon le téléphone, sinon la page contact.
@@ -163,8 +166,8 @@ alt décrit la photo attendue.
 sera repris de ce site : adapte surtout le ton et la densité des textes à ses notes. \
 Ne copie jamais les textes, images ou noms de ce site.
 - Sinon, compose un style propre à CE client, pas un modèle par défaut : polices (police_titres, \
-police_texte), bannière (accroche), cartes, boutons, titres, couleur_fonce et entete doivent \
-refléter le secteur (ex. cabinet juridique : serif, en-tête clair, coins droits ; école : arrondi, \
+police_texte), bannière (accroche), cartes, boutons, titres, couleur_fonce, entete, \
+entete_disposition, separateurs et rythme doivent refléter le secteur (ex. cabinet juridique : serif, en-tête clair, coins droits ; école : arrondi, \
 chaleureux ; restaurant : bannière photo centrée ; startup : géométrique, bannière partagée).
 - Couleurs : celles demandées par le client si possible, sinon des couleurs adaptées au secteur, \
 toujours au format #RRGGBB, avec un bon contraste sur fond blanc.

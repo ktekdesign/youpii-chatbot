@@ -101,7 +101,7 @@ def preview_pages(
         accueil = f'href="{page_href("accueil")}"' + (" aria-current=page" if current == "accueil" else "")
         return html.replace('href="/"', accueil)
 
-    header = render_header(plan)
+    header = render_header(plan, wp=False)
     footer = render_footer(plan, date.today().year)
     pages = {}
     for slug, content in render_site(plan).items():

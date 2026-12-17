@@ -69,11 +69,38 @@ def generate(brief: Brief, site_id: str, progress: Progress = print) -> tuple[in
             progress("Je n'ai pas pu ouvrir ce site : je compose un style adapté à votre activité.")
     progress("J'écris les textes et je compose vos pages...")
     plan = generate_plan(brief, design=design)
+    if design is None:
+        diversify(plan.style, site_id)
     if provider_name():
         progress("Je choisis des photos adaptées à chaque section...")
         fill_stock_images(plan, st.dir / "medias", choose=choose_photo, context=brief.activite)
     keep_safe_images(plan, st.dir / "medias")
     return st.save(plan), plan
+
+
+# Variantes tirées au hasard quand l'IA a laissé la valeur par défaut : deux sites du même
+# secteur ne se ressemblent plus. Couleurs, polices, ambiance et en-tête clair/sombre restent
+# ceux choisis par l'IA.
+VARIANTES = {
+    "entete_disposition": ("classique", ["classique", "centre", "capsule"]),
+    "separateurs": ("aucun", ["aucun", "biais", "arrondi"]),
+    "rythme": ("normal", ["normal", "aere", "compact"]),
+    "cartes": ("ombre", ["ombre", "bordure", "teinte"]),
+    "boutons": ("degrade", ["degrade", "plein"]),
+    "accroche": ("photo", ["photo", "centre", "partage"]),
+}
+
+
+def diversify(style, seed: str) -> None:
+    """Complète le style avec des variantes tirées au sort (graine = identifiant du site :
+    même site, même tirage)."""
+    import random
+
+    rng = random.Random(f"youpii-style-{seed}")
+    for field, (default, choices) in VARIANTES.items():
+        pick = rng.choice(choices)
+        if getattr(style, field) == default:
+            setattr(style, field, pick)
 
 
 def keep_safe_images(plan: SitePlan, media_dir: Path) -> None:
