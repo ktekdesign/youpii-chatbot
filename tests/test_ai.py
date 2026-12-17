@@ -51,14 +51,22 @@ def test_interview_asks_then_returns_brief(brief):
     assert client.messages.calls[0]["model"] == "claude-haiku-5-5"
 
 
-def test_generate_plan_uses_structured_output_and_fallback(brief, plan):
+def test_generate_plan_sends_schema_in_prompt_and_fallback(brief, plan):
     client = FakeClient(beta_responses=[text_response(plan.model_dump_json())])
     result = ai.generate_plan(brief, client=client)
     assert result == plan
     call = client.beta.messages.calls[0]
     assert call["model"] == "claude-sonnet-5-5"
     assert call["fallbacks"] == "default"
-    assert call["output_config"]["format"]["type"] == "json_schema"
+    # Pas de sortie structurée stricte : le schéma est trop gros pour l'API.
+    assert "format" not in call["output_config"]
+    assert '"accroche"' in call["system"][0]["text"]
+
+
+def test_generate_plan_accepts_json_in_code_block(brief, plan):
+    wrapped = "Voici le plan :\n```json\n" + plan.model_dump_json() + "\n```"
+    client = FakeClient(beta_responses=[text_response(wrapped)])
+    assert ai.generate_plan(brief, client=client) == plan
 
 
 def test_generate_plan_retries_once_on_business_rule_error(brief, plan, plan_dict):
@@ -71,6 +79,44 @@ def test_generate_plan_retries_once_on_business_rule_error(brief, plan, plan_dic
     assert ai.generate_plan(brief, client=client) == plan
     retry_messages = client.beta.messages.calls[1]["messages"]
     assert "corrige" in retry_messages[-1]["content"]
+
+
+def test_interview_rejects_bad_phone_then_accepts(brief):
+    bad = brief.model_dump()
+    bad["coordonnees"]["telephone"] = "41997527702"
+    bad["coordonnees"]["whatsapp"] = "41997527702"
+    good = brief.model_dump()
+    client = FakeClient(
+        responses=[
+            NS(content=[NS(type="tool_use", name="terminer_entretien", id="tu_1", input=bad)],
+               stop_reason="tool_use", usage=usage()),
+            text_response("Ce numéro ne semble pas béninois. Pouvez-vous le donner avec l'indicatif ?"),
+            NS(content=[NS(type="tool_use", name="terminer_entretien", id="tu_2", input=good)],
+               stop_reason="tool_use", usage=usage()),
+        ]
+    )
+    interview = ai.Interview(client=client)
+    first = interview.send("41997527702, oui pour WhatsApp")
+    assert first.brief is None and "indicatif" in first.reply
+    error = interview.messages[2]["content"][0]
+    assert error["is_error"] is True and "béninois" in error["content"]
+
+    second = interview.send("+229 01 00 00 00 00")
+    assert second.brief.coordonnees.telephone == "+229 01 00 00 00 00"
+
+
+def test_check_brief_requires_a_contact(brief):
+    data = brief.model_dump()
+    data["coordonnees"] = {"telephone": "", "whatsapp": "", "email": "", "adresse": ""}
+    result, problems = ai.check_brief(data)
+    assert result is None and any("moyen de contact" in p for p in problems)
+
+
+def test_check_brief_rejects_bad_email(brief):
+    data = brief.model_dump()
+    data["coordonnees"]["email"] = "contact@exemple"
+    _, problems = ai.check_brief(data)
+    assert any("e-mail" in p for p in problems)
 
 
 def test_refusal_becomes_friendly_error(brief):

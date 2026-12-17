@@ -7,13 +7,16 @@ sur WordPress. Il n'a pas encore d'interface web : tout se teste en ligne de com
 
 ## Comment ça marche
 
-1. **Entretien** (`ai.Interview`, Claude Haiku 5.5) : une question à la fois, puis
-   l'outil `terminer_entretien` renvoie un `Brief` structuré.
+1. **Entretien** (`ai.Interview`, Claude Haiku 5.5) : une question à la fois sur
+   11 sujets, puis l'outil `terminer_entretien` renvoie un `Brief` structuré. Le code
+   vérifie le brief (contact présent, e-mail, numéros au format international, règle
+   béninoise des 10 chiffres en 01) et renvoie les erreurs au modèle, qui repose la
+   question au client.
 2. **Plan du site** (`ai.generate_plan`, Claude Sonnet 5.5) : l'IA choisit des
-   sections dans un catalogue fermé de 12 types et remplit leurs champs. La sortie
-   structurée garantit le respect du schéma `SitePlan` ; les règles métier (slugs,
-   couleurs, page d'accueil en premier) sont vérifiées ensuite, avec une relance
-   automatique en cas d'erreur.
+   sections dans un catalogue fermé de 12 types et remplit leurs champs. Le schéma
+   `SitePlan` est donné dans les consignes (il est trop gros pour la sortie
+   structurée stricte de l'API) ; Pydantic valide la réponse et les règles métier
+   (slugs, couleurs, page d'accueil en premier), avec jusqu'à 2 relances en cas d'erreur.
 3. **Rendu** (`render.py`) : chaque section devient des blocs Gutenberg natifs,
    avec le balisage exact de l'éditeur. L'IA n'écrit jamais de HTML.
 4. **Publication** (`wordpress.py`) : pages créées ou mises à jour par slug, page

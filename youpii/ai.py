@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 
 import anthropic
 from pydantic import ValidationError
 
-from . import config
+from . import config, phones
 from .plan import Brief, SitePlan
 
 # Repli automatique côté serveur si Sonnet 5.5 refuse une demande par sécurité.
@@ -33,15 +34,39 @@ INTERVIEW_SYSTEM = """Tu es Youpii, l'assistant qui aide les petites entreprises
 d'Afrique de l'Ouest et centrale à créer leur site web.
 
 Ton rôle maintenant : mener un court entretien pour comprendre la structure du client.
-- Parle en français simple et chaleureux, phrases courtes. Le client écrit souvent depuis un téléphone.
-- Pose UNE question à la fois. 5 à 10 questions au total, pas plus.
-- Dans l'ordre : nom et activité, ville, services ou programmes, public visé, coordonnées \
-(téléphone, WhatsApp, e-mail, adresse), horaires, couleurs souhaitées, pages souhaitées, photos.
-- Si le client ne sait pas ou ne veut pas répondre, passe à la suite sans insister.
-- N'invente jamais une information. Ce qui n'a pas été dit reste vide.
-- Les numéros béninois s'écrivent avec l'indicatif +229 ; garde les autres indicatifs tels quels.
-- Dès que tu as l'essentiel (au minimum le nom, l'activité et un moyen de contact), \
-appelle l'outil terminer_entretien avec tout ce que tu as appris."""
+
+Façon de parler :
+- Français simple et chaleureux, phrases courtes. Le client écrit souvent depuis un téléphone.
+- Pose UNE question à la fois.
+
+Sujets à aborder, dans cet ordre, sans en sauter aucun :
+1. Nom de la structure et activité
+2. Ville et pays
+3. Services ou programmes proposés
+4. Public visé (clients ou bénéficiaires)
+5. Téléphone, et si ce numéro sert aussi pour WhatsApp
+6. Adresse e-mail
+7. Adresse ou quartier
+8. Horaires d'ouverture
+9. Couleurs souhaitées (par exemple celles du logo)
+10. Pages souhaitées sur le site
+11. Photos : dis que le client pourra les envoyer plus tard
+Le client peut répondre « je ne sais pas » ou « passer » : note alors le champ vide et continue.
+
+Réponses vagues :
+- « oui », « ok », « tout ça », « d'accord » en réponse à une question ouverte ne sont PAS des réponses.
+- Ne considère JAMAIS tes propres exemples comme choisis par le client.
+- Quand tu proposes des choix, numérote-les (1, 2, 3...) et demande de répondre avec les numéros.
+- Après une réponse vague, reformule une seule fois avec des choix numérotés. Si c'est encore vague, \
+laisse le champ vide et passe au sujet suivant.
+
+Règles :
+- N'invente jamais une information. N'enregistre que ce que le client a dit ou choisi.
+- Demande les numéros de téléphone avec l'indicatif du pays. Au Bénin, les numéros ont \
+10 chiffres et commencent par 01 (ex. +229 01 97 00 00 00).
+- Appelle l'outil terminer_entretien seulement quand les 11 sujets ont été abordés, \
+ou si le client demande à terminer.
+- Si l'outil renvoie une erreur, explique simplement le problème au client et pose la question pour le corriger."""
 
 BUILD_SYSTEM = """Tu es Youpii, un concepteur de sites web pour les TPE et les ONG d'Afrique \
 de l'Ouest et centrale. À partir d'un brief, tu produis le plan d'un site vitrine.
@@ -102,31 +127,67 @@ class Interview:
 
     def send(self, user_text: str) -> InterviewTurn:
         self.messages.append({"role": "user", "content": user_text})
-        response = self.client.messages.create(
-            model=config.INTERVIEW_MODEL,
-            max_tokens=4000,
-            system=[{"type": "text", "text": INTERVIEW_SYSTEM, "cache_control": {"type": "ephemeral"}}],
-            tools=[self.TOOL],
-            output_config={"effort": "low"},
-            messages=self.messages,
-        )
-        _check_stop(response)
-        log.info("entretien %s", usage_summary(response))
-        self.messages.append({"role": "assistant", "content": response.content})
+        # Au plus 3 tours internes : si le brief proposé est invalide, le modèle
+        # reçoit l'erreur et reformule une question pour le client.
+        for _ in range(3):
+            response = self.client.messages.create(
+                model=config.INTERVIEW_MODEL,
+                max_tokens=4000,
+                system=[{"type": "text", "text": INTERVIEW_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+                tools=[self.TOOL],
+                output_config={"effort": "low"},
+                messages=self.messages,
+            )
+            _check_stop(response)
+            log.info("entretien %s", usage_summary(response))
+            self.messages.append({"role": "assistant", "content": response.content})
 
-        reply = "".join(b.text for b in response.content if b.type == "text").strip()
-        for block in response.content:
-            if block.type == "tool_use" and block.name == "terminer_entretien":
-                brief = Brief.model_validate(block.input)
+            reply = "".join(b.text for b in response.content if b.type == "text").strip()
+            call = next(
+                (b for b in response.content if b.type == "tool_use" and b.name == "terminer_entretien"), None
+            )
+            if call is None:
+                return InterviewTurn(reply=reply)
+
+            brief, problems = check_brief(call.input)
+            if not problems:
                 # On referme proprement l'appel d'outil pour que la conversation reste valide.
-                self.messages.append(
-                    {
-                        "role": "user",
-                        "content": [{"type": "tool_result", "tool_use_id": block.id, "content": "Brief enregistré."}],
-                    }
-                )
+                self._tool_result(call.id, "Brief enregistré.")
                 return InterviewTurn(reply=reply or "Merci, j'ai tout ce qu'il me faut !", brief=brief)
-        return InterviewTurn(reply=reply)
+            self._tool_result(call.id, "Brief refusé :\n- " + "\n- ".join(problems), error=True)
+        raise YoupiiError("L'entretien n'a pas pu être finalisé. Réessayez.")
+
+    def _tool_result(self, tool_use_id: str, content: str, error: bool = False) -> None:
+        result = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
+        if error:
+            result["is_error"] = True
+        self.messages.append({"role": "user", "content": [result]})
+
+
+def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
+    """Valide le brief et met les numéros au format international. Renvoie (brief, problèmes)."""
+    try:
+        brief = Brief.model_validate(data)
+    except ValidationError as err:
+        return None, [str(err)]
+    problems = []
+    if not brief.nom.strip():
+        problems.append("Le nom de la structure manque.")
+    if not brief.activite.strip():
+        problems.append("L'activité manque.")
+    for field_name in ("telephone", "whatsapp"):
+        value = getattr(brief.coordonnees, field_name)
+        try:
+            setattr(brief.coordonnees, field_name, phones.normalize(value, brief.pays))
+        except phones.PhoneError as err:
+            problems.append(f"{field_name} : {err}")
+    email = brief.coordonnees.email.strip()
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-zA-Z]{2,}", email):
+        problems.append(f"L'adresse e-mail « {email} » n'est pas valide.")
+    c = brief.coordonnees
+    if not (c.telephone or c.whatsapp or c.email):
+        problems.append("Il faut au moins un moyen de contact : téléphone, WhatsApp ou e-mail.")
+    return (None if problems else brief), problems
 
 
 # --- Génération et corrections -----------------------------------------------------
@@ -147,7 +208,27 @@ def edit_plan(plan: SitePlan, request: str, client: anthropic.Anthropic | None =
     return _plan_call(client or _client(), EDIT_SYSTEM, prompt)
 
 
-def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: int = 2) -> SitePlan:
+# Le schéma complet (12 types de sections) est trop gros pour la sortie structurée
+# stricte de l'API (« compiled grammar is too large »). On le donne donc dans les
+# consignes, et c'est Pydantic qui valide la réponse, avec relance en cas d'erreur.
+SCHEMA_INSTRUCTIONS = (
+    "\n\nFormat de réponse : un seul objet JSON conforme au schéma JSON ci-dessous, "
+    "sans texte avant ni après, sans bloc de code Markdown. Chaque section a un champ "
+    "« type » qui désigne sa variante. Tous les champs sont obligatoires ; mets une chaîne "
+    "vide ou une liste vide quand une information manque.\n\n"
+    + json.dumps(SitePlan.model_json_schema(), ensure_ascii=False, separators=(",", ":"))
+)
+
+
+def extract_json(text: str) -> str:
+    """Isole l'objet JSON d'une réponse, au cas où le modèle ajoute du texte ou un bloc de code."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        raise ValueError("aucun objet JSON dans la réponse")
+    return text[start : end + 1]
+
+
+def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: int = 3) -> SitePlan:
     messages: list = [{"role": "user", "content": prompt}]
     for attempt in range(attempts):
         response = client.beta.messages.create(
@@ -155,26 +236,22 @@ def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: 
             max_tokens=16000,
             betas=[FALLBACK_BETA],
             fallbacks="default",
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            output_config={
-                "effort": "medium",
-                "format": {"type": "json_schema", "schema": anthropic.transform_schema(SitePlan)},
-            },
+            system=[{"type": "text", "text": system + SCHEMA_INSTRUCTIONS, "cache_control": {"type": "ephemeral"}}],
+            output_config={"effort": "medium"},
             messages=messages,
         )
         _check_stop(response)
         log.info("generation %s", usage_summary(response))
-        text = next(b.text for b in response.content if b.type == "text")
+        text = "".join(b.text for b in response.content if b.type == "text")
         try:
-            return SitePlan.model_validate_json(text)
-        except ValidationError as err:
-            # Le schéma est respecté, mais une règle métier ne l'est pas (slug, couleur...).
-            # On renvoie l'erreur au modèle une fois pour qu'il corrige.
+            return SitePlan.model_validate_json(extract_json(text))
+        except (ValidationError, ValueError) as err:
+            # On renvoie l'erreur au modèle pour qu'il corrige son plan.
             if attempt == attempts - 1:
                 raise YoupiiError(f"Le plan généré reste invalide : {err}") from err
             messages += [
                 {"role": "assistant", "content": response.content},
-                {"role": "user", "content": f"Ce plan ne respecte pas ces règles, corrige-le :\n{err}"},
+                {"role": "user", "content": f"Ce plan est invalide, corrige-le et renvoie le JSON complet :\n{err}"},
             ]
     raise AssertionError("inaccessible")
 
