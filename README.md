@@ -337,10 +337,15 @@ Journal : `journalctl -u youpii -f`.
 À la fin du parcours, Youpii met le site en ligne sur notre VPS et donne son adresse :
 
 ```bash
-youpii creer-site --site studio-lagune          # entretien, génération, mise en ligne
+youpii creer-site --site studio-lagune --compte client@exemple.org   # entretien, génération, mise en ligne
 youpii mettre-en-ligne studio-lagune            # seulement la mise en ligne d'un site déjà généré
-youpii mettre-en-ligne studio-lagune --sous-domaine lagune
+youpii mettre-en-ligne studio-lagune --sous-domaine lagune --compte client@exemple.org
 ```
+
+Rien n'est publié sans adresse e-mail vérifiée. Youpii prend, dans l'ordre, le compte vérifié
+de la session du chat (ou le compte qui contient déjà le site), puis l'e-mail du brief s'il est
+celui d'un compte vérifié. Sinon la mise en ligne est refusée. En ligne de commande, `--compte`
+doit être l'e-mail d'un compte vérifié (`youpii compte` pour en rattacher un).
 
 Étapes, dans l'ordre :
 

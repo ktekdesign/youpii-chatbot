@@ -466,7 +466,7 @@ class OnlineSite:
     # True seulement quand le client ISPConfig est celui du compte vérifié du même client Youpii.
     client_existant: bool = False
     # E-mail vérifié (compte Youpii, ou e-mail du brief s'il est celui d'un compte vérifié) :
-    # contact du client ISPConfig et de l'administrateur WordPress. Jamais un e-mail non vérifié.
+    # contact du client ISPConfig et de l'administrateur WordPress. Obligatoire pour publier.
     email_compte: str = ""
     etapes: list[str] = field(default_factory=list)
 
@@ -601,7 +601,7 @@ class Provisioner:
                 "country": "BJ" if brief.pays.lower().startswith(("bénin", "benin")) else "",
                 "telephone": c.telephone,
                 "mobile": c.whatsapp,
-                "email": site.email_compte or f"contact@{self.cfg.domaine}",
+                "email": site.email_compte,
                 "notes": "Créé par Youpii",
                 "username": site.ispc_username,
                 "password": site.ispc_password,
@@ -832,6 +832,8 @@ class Provisioner:
 
     def run(self, brief, site: OnlineSite, theme_zip: str) -> OnlineSite:
         """Enchaîne toutes les étapes. Les étapes déjà faites (site.etapes) sont reprises sans doublon."""
+        if not site.email_compte:  # règle de Christian : rien n'est publié sans e-mail vérifié
+            raise ProvisionError("adresse e-mail du client non vérifiée : publication refusée")
         try:
             if "dns" not in site.etapes:
                 self.dns(site)
@@ -845,7 +847,7 @@ class Provisioner:
             self.database(site)
             # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
             # remplacé par la version courante pour que les sites existants en profitent.
-            email = site.email_compte or f"contact@{self.cfg.domaine}"
+            email = site.email_compte
             self.wordpress(site, web, brief.nom, email, theme_zip, getattr(brief, "langue", "fr"))
         finally:
             try:

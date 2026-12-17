@@ -176,11 +176,15 @@ class OnlineResult:
     ispc_username: str = ""
 
 
+class UnverifiedEmail(ValueError):
+    """Publication refusée : aucune adresse e-mail vérifiée pour ce site."""
+
+
 def verified_email(site_id: str, brief: Brief, account_email: str = "") -> str:
     """E-mail du client pour ISPConfig et WordPress, par ordre de priorité :
     1. le compte vérifié (session du chat, ou compte qui contient déjà ce site) ;
     2. l'e-mail du brief, SEULEMENT s'il est celui d'un compte vérifié.
-    Sinon "" : on utilisera contact@<domaine>, jamais une adresse non vérifiée."""
+    Sinon "" : la publication est refusée."""
     from . import comptes
 
     first = comptes.clean_email(account_email or "") or comptes.account_of(site_id)
@@ -220,6 +224,9 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
             site.ispc_username, site.client_existant = client_ispc, True
     site.email_compte = verified_email(site_id, brief, account_email) or site.email_compte
+    if not site.email_compte:
+        raise UnverifiedEmail("Aucune adresse e-mail vérifiée pour ce site : la publication est refusée. "
+                              "Le client doit vérifier son e-mail (code) dans le chat.")
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:

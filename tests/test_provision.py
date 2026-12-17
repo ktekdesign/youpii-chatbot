@@ -31,6 +31,12 @@ ENV = {
     "YOUPII_VPS_IP": "203.0.113.10",
 }
 
+def _site(name: str, domain: str) -> OnlineSite:
+    """Site de test dont l'e-mail du client a été vérifié."""
+    site = new_site(name, domain)
+    site.email_compte = "client@exemple.org"
+    return site
+
 
 def brief() -> Brief:
     return Brief.model_validate_json((EXEMPLES / "brief_agence.json").read_text(encoding="utf-8"))
@@ -168,14 +174,14 @@ def test_config_missing_values_are_listed():
 def test_slug_and_site_names():
     assert slugify("KTEKDESIGN SARL") == "ktekdesign"
     assert slugify("École Les Écureuils") == "ecole-les-ecureuils"
-    site = new_site("studio-lagune", "youpii.africa")
+    site = _site("studio-lagune", "youpii.africa")
     assert site.url == "https://studio-lagune.youpii.africa"
     assert site.ispc_username == "studiolagune"
 
 
 def test_full_provisioning(tmp_path):
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
-    site = new_site("studio-lagune", "youpii.africa")
+    site = _site("studio-lagune", "youpii.africa")
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
@@ -215,7 +221,7 @@ def test_full_provisioning(tmp_path):
 
 def test_rerun_skips_done_steps(tmp_path):
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
-    site = new_site("studio-lagune", "youpii.africa")
+    site = _site("studio-lagune", "youpii.africa")
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     p = provisioner(ispc, cf, shell)
@@ -237,7 +243,7 @@ def test_rerun_skips_done_steps(tmp_path):
 def test_existing_client_and_wordpress_are_reused(tmp_path):
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell(installed=True)
     ispc.clients["studiolagune"] = 9
-    site = new_site("studio-lagune", "youpii.africa")
+    site = _site("studio-lagune", "youpii.africa")
     site.wp_admin_user = "admin-abc"
     site.client_existant = True  # client du compte vérifié
     zip_path = tmp_path / "theme.zip"
@@ -313,7 +319,15 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(wordpress, "WordPressClient", FakeWP)
     monkeypatch.setattr(parcours, "wait_online", lambda url: None)
 
-    cli.main(["mettre-en-ligne", "studio"])
+    monkeypatch.setenv("YOUPII_COMPTES", str(tmp_path / "comptes.json"))
+    with pytest.raises(SystemExit, match="vérifi"):  # aucun compte vérifié : refusé
+        cli.main(["mettre-en-ligne", "studio"])
+    with pytest.raises(SystemExit, match="pas un compte vérifié"):
+        cli.main(["mettre-en-ligne", "studio", "--compte", "inconnu@exemple.org"])
+    from youpii import comptes
+
+    comptes.add_site("client@exemple.org", "autre-site")
+    cli.main(["mettre-en-ligne", "studio", "--compte", "client@exemple.org"])
     out = capsys.readouterr().out
     assert "https://studio.youpii.africa" in out
     assert published["auth"] == ("https://studio.youpii.africa", "admin-x", "app pw")
@@ -353,7 +367,7 @@ def test_install_does_not_wait_on_non_database_errors(tmp_path):
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     with pytest.raises(ProvisionError, match="mysqli"):
-        provisioner(FakeISPConfig(), FakeCloudflare(), shell).run(brief(), new_site("a", "youpii.africa"), str(zip_path))
+        provisioner(FakeISPConfig(), FakeCloudflare(), shell).run(brief(), _site("a", "youpii.africa"), str(zip_path))
     assert sum("core install" in c for c in shell.commands) == 1
 
 
@@ -382,7 +396,7 @@ def test_wordpress_is_downloaded_in_the_site_language(tmp_path):
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     b = brief().model_copy(update={"langue": "pt-BR"})
-    provisioner(ispc, cf, shell).run(b, new_site("studio-lagune", "youpii.africa"), str(zip_path))
+    provisioner(ispc, cf, shell).run(b, _site("studio-lagune", "youpii.africa"), str(zip_path))
     joined = "\n".join(shell.commands)
     assert "https://br.wordpress.org/latest-pt_BR.tar.gz" in joined and "--locale=pt_BR" in joined
     assert "fr_FR" not in joined
@@ -391,7 +405,7 @@ def test_wordpress_is_downloaded_in_the_site_language(tmp_path):
 def test_never_reuses_another_clients_ispconfig_account(tmp_path):
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
     ispc.clients["studiolagune"] = 9  # autre client, même nom
-    site = new_site("studio-lagune", "youpii.africa")
+    site = _site("studio-lagune", "youpii.africa")
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
@@ -405,28 +419,30 @@ def test_never_takes_over_existing_site_or_dns(tmp_path):
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
     cf.records["studio-lagune.youpii.africa"] = {"id": "x", "name": "studio-lagune.youpii.africa", "content": "1.2.3.4"}
     with pytest.raises(ProvisionError, match="déjà utilisée"):
-        provisioner(ispc, cf, shell).run(brief(), new_site("studio-lagune", "youpii.africa"), str(zip_path))
+        provisioner(ispc, cf, shell).run(brief(), _site("studio-lagune", "youpii.africa"), str(zip_path))
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
     ispc.domains["studio-lagune.youpii.africa"] = 55
     with pytest.raises(ProvisionError, match="existe déjà"):
-        provisioner(ispc, cf, shell).run(brief(), new_site("studio-lagune", "youpii.africa"), str(zip_path))
+        provisioner(ispc, cf, shell).run(brief(), _site("studio-lagune", "youpii.africa"), str(zip_path))
 
 
-def test_client_email_falls_back_to_verified_account(tmp_path):
+def test_client_email_is_the_verified_account(tmp_path):
     # Brief sans e-mail (ex. hôpital) : ISPConfig refuse un client sans e-mail valide.
     ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
     b = brief()
     b.coordonnees.email = "brief@exemple.org"  # jamais utilisé directement : pas vérifié
-    site = new_site("saint-luc", "youpii.africa")
+    site = _site("saint-luc", "youpii.africa")
     site.email_compte = "compte@exemple.org"
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     provisioner(ispc, cf, shell).run(b, site, str(zip_path))
     assert dict(ispc.calls)["client_add"]["params"]["email"] == "compte@exemple.org"
 
+    # Sans e-mail vérifié : rien n'est créé.
     ispc2, site2 = FakeISPConfig(), new_site("saint-luc", "youpii.africa")
-    provisioner(ispc2, FakeCloudflare(), FakeShell()).run(b, site2, str(zip_path))
-    assert dict(ispc2.calls)["client_add"]["params"]["email"] == "contact@youpii.africa"
+    with pytest.raises(ProvisionError, match="non vérifiée"):
+        provisioner(ispc2, FakeCloudflare(), FakeShell()).run(b, site2, str(zip_path))
+    assert "client_add" not in ispc2.names()
 
 
 def test_verified_email_priority(tmp_path, monkeypatch):

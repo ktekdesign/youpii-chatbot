@@ -178,9 +178,18 @@ def cmd_publier(args) -> None:
 def cmd_mettre_en_ligne(args) -> None:
     from .parcours import go_online
 
+    from . import comptes
+    from .parcours import UnverifiedEmail
+
+    email = comptes.clean_email(getattr(args, "compte", None) or "") or ""
+    if getattr(args, "compte", None) and not (email and comptes.find(email)):
+        sys.exit(f"« {args.compte} » n'est pas un compte vérifié : le client doit d'abord vérifier son e-mail dans le chat.")
     print(f"Mise en ligne de « {args.site} »")
-    result = go_online(args.site, progress=lambda m: print("  - " + m), sous_domaine=args.sous_domaine,
-                       brief_path=Path(args.brief) if args.brief else None)
+    try:
+        result = go_online(args.site, progress=lambda m: print("  - " + m), sous_domaine=args.sous_domaine,
+                           brief_path=Path(args.brief) if args.brief else None, account_email=email)
+    except UnverifiedEmail as exc:
+        sys.exit(str(exc) + " En ligne de commande : --compte <e-mail d'un compte vérifié>.")
     print(f"\nVotre site est en ligne (version {result.version}) : {result.url}")
     print(f"Administration : {result.url}/wp-admin/ (identifiant {result.admin_user}, "
           f"mot de passe dans {result.state_file})")
@@ -202,7 +211,8 @@ def cmd_creer_site(args) -> None:
         sys.exit("Entretien interrompu : rien n'a été créé.")
     print("\nYoupii prépare votre site, cela prend quelques minutes...")
     cmd_generer(argparse.Namespace(brief=brief_path, site=args.site))
-    cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine))
+    cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine,
+                                           compte=args.compte))
 
 
 def cmd_compte(args) -> None:
@@ -371,11 +381,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("site")
     p.add_argument("--brief", help="Brief à utiliser (par défaut celui enregistré par « generer »)")
     p.add_argument("--sous-domaine", help="Sous-domaine voulu (par défaut l'identifiant du site)")
+    p.add_argument("--compte", help="E-mail d'un compte vérifié (obligatoire si le site n'est rattaché à aucun compte)")
     p.set_defaults(func=cmd_mettre_en_ligne)
 
     p = sub.add_parser("creer-site", help="Parcours complet : entretien, génération, mise en ligne")
     p.add_argument("--site", required=True, help="Identifiant du site, ex. boutique-ama")
     p.add_argument("--sous-domaine")
+    p.add_argument("--compte", required=True, help="E-mail d'un compte vérifié")
     p.set_defaults(func=cmd_creer_site)
 
     p = sub.add_parser("compte", help="Ranger un site existant dans le compte d'un client (e-mail)")
