@@ -147,6 +147,17 @@ conversation ; le plus souvent la vérification est invisible. Le serveur contr�
 le jeton auprès de Cloudflare. En plus, chaque adresse IP ouvre au plus
 `YOUPII_CONVERSATIONS_PAR_HEURE` conversations par heure (20 par défaut).
 
+Protection côté Cloudflare et serveur (conseillé en production) :
+
+- n'accepter que Cloudflare devant le chat : bloc `<Location />` de
+  `deploy/apache-directives.conf`, ou version à jour avec `sh deploy/cloudflare-seul.sh` ;
+- une règle de limitation de débit Cloudflare (Sécurité > WAF > Règles de limitation
+  de débit), expression
+  `(http.host eq "chat.<domaine>" and http.request.method eq "POST" and starts_with(http.request.uri.path, "/api/sessions"))`,
+  par IP, 10 requêtes par 10 secondes, action Bloquer pendant 10 secondes ;
+- pas de mode « Under Attack » permanent : il ralentit chaque visiteur et peut
+  bloquer les appels du chat. À réserver aux attaques, limité au domaine du chat.
+
 ### Comptes clients
 
 Quand l'envoi d'e-mails est réglé (`YOUPII_SMTP_HOST`, `YOUPII_SMTP_FROM`, voir
