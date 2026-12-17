@@ -202,7 +202,8 @@ def test_full_provisioning(tmp_path):
     assert "/usr/bin/php8.2 /usr/local/bin/wp" in joined
     assert "web/.htaccess" in joined and "RewriteRule . /index.php" in joined
     assert "sudo -u web12" in joined and "--path=/var/www/clients/client7/web12/web" in joined
-    assert "latest-fr_FR.tar.gz | tar -xz -C /var/www/clients/client7/web12/web" in joined
+    assert "curl -fsSL https://fr.wordpress.org/latest-fr_FR.tar.gz || curl -fsSL https://wordpress.org/latest.tar.gz) | tar -xz -C /var/www/clients/client7/web12/web" in joined
+    assert "--locale=fr_FR" in joined
     assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined
     assert "core install --url=https://studio-lagune.youpii.africa" in joined
     assert "theme install" in joined and "--activate" in joined and shell.uploads
@@ -373,3 +374,14 @@ def test_flexible_ssl_keeps_other_rules():
     client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
     client.ensure_flexible_ssl("a.ktekhosting.com")
     assert [r["description"] for r in cf.ruleset["rules"]] == ["Autre règle", Cloudflare.RULE_NAME]
+
+
+def test_wordpress_is_downloaded_in_the_site_language(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    b = brief().model_copy(update={"langue": "pt-BR"})
+    provisioner(ispc, cf, shell).run(b, new_site("studio-lagune", "youpii.africa"), str(zip_path))
+    joined = "\n".join(shell.commands)
+    assert "https://br.wordpress.org/latest-pt_BR.tar.gz" in joined and "--locale=pt_BR" in joined
+    assert "fr_FR" not in joined

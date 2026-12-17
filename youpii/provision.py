@@ -381,7 +381,14 @@ RewriteRule . /index.php [L]
 </IfModule>
 # END WordPress
 """
-WP_TARBALL = "https://fr.wordpress.org/latest-fr_FR.tar.gz"
+# Archives officielles de WordPress déjà traduites, par langue de WordPress.
+WP_TARBALLS = {
+    "fr_FR": "https://fr.wordpress.org/latest-fr_FR.tar.gz",
+    "en_US": "https://wordpress.org/latest.tar.gz",
+    "pt_PT": "https://pt.wordpress.org/latest-pt_PT.tar.gz",
+    "pt_BR": "https://br.wordpress.org/latest-pt_BR.tar.gz",
+}
+WP_TARBALL = WP_TARBALLS["fr_FR"]
 
 # Derrière le proxy Cloudflare, WordPress doit savoir que le visiteur est en HTTPS.
 WP_CONFIG_EXTRA = (
@@ -665,6 +672,7 @@ class Provisioner:
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
             shell.run(f"mkdir -p {q(home)} && chown {q(owner)} {q(home)}")
             shell.run(f"test -x /usr/local/bin/wp || (curl -fsSL -o /usr/local/bin/wp {WP_CLI_URL} && chmod +x /usr/local/bin/wp)")
+            locale = LOCALES_WP.get(lang, "fr_FR")
             installed = "wordpress" in site.etapes
             if not installed:
                 try:
@@ -675,16 +683,19 @@ class Provisioner:
             if not installed:
                 # Page par défaut d'ISPConfig à retirer avant de télécharger WordPress.
                 shell.run(f"rm -f {q(docroot)}/index.html {q(docroot)}/standard_index.html")
-                # Archive .tar.gz officielle extraite avec tar : pas besoin de l'extension PHP zip.
+                # Archive .tar.gz officielle, déjà dans la langue du site, extraite avec tar :
+                # pas besoin de l'extension PHP zip. Archive anglaise si la traduite est indisponible.
                 user = q(web["system_user"])
+                tarball = WP_TARBALLS.get(locale, WP_TARBALL)
+                fetch = f"(curl -fsSL {tarball} || curl -fsSL {WP_TARBALLS['en_US']})"
                 shell.run(
-                    f"sudo -u {user} -- sh -c {q(f'curl -fsSL {WP_TARBALL} | tar -xz -C {q(docroot)} --strip-components=1')}",
+                    f"sudo -u {user} -- sh -c {q(f'{fetch} | tar -xz -C {q(docroot)} --strip-components=1')}",
                     timeout=600,
                 )
                 shell.run(
                     f"printf '%s\\n' {q(WP_CONFIG_EXTRA)} | {wp} config create --dbname={q(site.db_name)} "
                     f"--dbuser={q(site.db_user)} --dbpass={q(site.db_password)} --dbhost=localhost "
-                    "--locale=fr_FR --force --skip-check --extra-php"
+                    f"--locale={locale} --force --skip-check --extra-php"
                 )
                 site.wp_admin_user = site.wp_admin_user or "admin-" + secrets.token_hex(3)
                 site.wp_admin_password = site.wp_admin_password or password()
@@ -700,9 +711,9 @@ class Provisioner:
                 # Extensions d'exemple livrées avec WordPress, inutiles ici.
                 shell.run(f"{wp} plugin delete akismet hello || true")
                 shell.run(f"{wp} option update blog_public 1")
-            # Langue de WordPress (administration, dates) : celle du site.
-            locale = LOCALES_WP.get(lang, "fr_FR")
-            if locale != "fr_FR" or "wordpress" in site.etapes:
+            # Langue de WordPress (administration, dates) : déjà bonne avec l'archive traduite ;
+            # utile si le client a changé de langue ou si l'archive anglaise a servi de secours.
+            if "wordpress" in site.etapes or locale != "en_US":
                 shell.run(f"({wp} language core install {locale} || true) && {wp} site switch-language {locale}",
                           timeout=300)
             # WP-CLI n'écrit pas le .htaccess : sans lui, Apache renvoie 404 sur les pages et l'API.
