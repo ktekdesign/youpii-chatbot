@@ -194,7 +194,13 @@ class ISPConfig:
 
     # Raccourcis utilisés par la mise en ligne
     def client_by_username(self, username: str) -> dict | None:
-        result = self.call("client_get_by_username", username=username)
+        try:
+            result = self.call("client_get_by_username", username=username)
+        except ProvisionError as err:
+            # ISPConfig répond par une erreur (et non une réponse vide) quand le client n'existe pas.
+            if "no user account" in str(err).lower():
+                return None
+            raise
         return result or None
 
     def web_domain_by_name(self, domain: str) -> dict | None:

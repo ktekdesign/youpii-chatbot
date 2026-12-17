@@ -56,7 +56,9 @@ class FakeISPConfig:
         assert body["session_id"] == "sess-1"
         if method == "client_get_by_username":
             cid = self.clients.get(body["username"])
-            return ok({"client_id": cid} if cid else False)
+            if not cid:  # comportement réel d'ISPConfig 3.2
+                return httpx.Response(200, json={"code": "remote_fault", "message": "There is no user account for this user name."})
+            return ok({"client_id": cid})
         if method == "client_add":
             self.clients[body["params"]["username"]] = 7
             return ok(7)
