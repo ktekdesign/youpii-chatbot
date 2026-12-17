@@ -1,0 +1,12 @@
+.git
+**/__pycache__
+*.egg-info
+.venv
+versions
+apercu
+tests
+exemples
+deploy
+*.zip
+*.json
+!pyproject.toml

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Installe ou met à jour Youpii avec Docker sur le VPS. À lancer en root depuis le dépôt cloné :
+#   git clone https://github.com/ktekdesign/youpii-chatbot.git /opt/youpii/src
+#   bash /opt/youpii/src/deploy/docker-installer.sh
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+DATA=/opt/youpii/donnees
+UID_YOUPII=10001  # utilisateur du conteneur (voir Dockerfile)
+
+command -v docker >/dev/null || { echo "Installez d'abord Docker : https://docs.docker.com/engine/install/"; exit 1; }
+docker compose version >/dev/null || { echo "Il manque le plugin docker compose."; exit 1; }
+
+# 1. Dossier des données (sites générés, photos, mots de passe clients, clé SSH)
+mkdir -p "$DATA/versions" "$DATA/ssh"
+
+# 2. Clé SSH réservée à Youpii, acceptée par root seulement depuis ce serveur
+KEY="$DATA/ssh/id_ed25519"
+if [ ! -f "$KEY" ]; then
+  ssh-keygen -q -t ed25519 -N "" -C "youpii-docker@$(hostname)" -f "$KEY"
+  mkdir -p /root/.ssh && chmod 700 /root/.ssh
+  echo "from=\"127.0.0.1\" $(cat "$KEY.pub")" >> /root/.ssh/authorized_keys
+  chmod 600 /root/.ssh/authorized_keys
+fi
+chown -R "$UID_YOUPII" "$DATA"
+chmod 700 "$DATA" "$DATA/ssh"
+
+# 3. Réglages (à remplir une fois)
+if [ ! -f /etc/youpii.env ]; then
+  install -m 600 "$SRC/deploy/youpii.env.exemple" /etc/youpii.env
+  echo ">> Remplissez /etc/youpii.env puis relancez ce script."
+  exit 0
+fi
+
+# 4. Construction et démarrage
+cd "$SRC"
+docker compose up -d --build
+sleep 5
+docker compose ps
+curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpii répond sur 127.0.0.1:8000"

@@ -1,0 +1,29 @@
+# Youpii sur le VPS ISPConfig :
+#   docker compose up -d --build
+#
+# network_mode: host : le conteneur écoute sur 127.0.0.1:8000 du VPS (le proxy Apache/Nginx
+# d'ISPConfig le rend public) et joint ISPConfig (127.0.0.1:8080) et SSH (127.0.0.1:22)
+# comme s'il était sur le serveur.
+services:
+  youpii:
+    build: .
+    image: youpii:latest
+    container_name: youpii
+    restart: unless-stopped
+    network_mode: host
+    env_file: /etc/youpii.env
+    environment:
+      YOUPII_VERSIONS_DIR: /donnees/versions
+      YOUPII_SSH_KEY: /donnees/ssh/id_ed25519
+    volumes:
+      - /opt/youpii/donnees:/donnees
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

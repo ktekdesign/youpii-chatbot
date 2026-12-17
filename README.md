@@ -113,7 +113,36 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
 
 Le chat tourne sur le même VPS qu'ISPConfig : un service `youpii` écoute sur
 `127.0.0.1:8000`, et un site ISPConfig (ex. `chat.<domaine>`) le rend public via un proxy.
-Fichiers dans `deploy/`. Python 3.10 ou plus est nécessaire (Debian 12, Ubuntu 22.04).
+Fichiers dans `deploy/`.
+
+### Avec Docker (conseillé)
+
+Même principe, mais Youpii tourne dans un conteneur : la version de Python du VPS ne compte
+plus, et les mises à jour se font en une commande. Il faut Docker et le plugin `docker compose`.
+
+1. **DNS** : enregistrement A `chat` vers l'IP du VPS dans Cloudflare, proxy activé.
+2. **Code et réglages** (en root) :
+   ```bash
+   git clone https://github.com/ktekdesign/youpii-chatbot.git /opt/youpii/src
+   bash /opt/youpii/src/deploy/docker-installer.sh   # crée /etc/youpii.env
+   nano /etc/youpii.env                               # clés API, code d'accès, ISPConfig, Cloudflare
+   bash /opt/youpii/src/deploy/docker-installer.sh   # construit et démarre le conteneur
+   ```
+3. **ISPConfig** : utilisateur distant autorisé depuis `127.0.0.1`, puis site
+   `chat.<domaine>` avec `deploy/apache-directives.conf` (ou `nginx-directives.conf`).
+
+Le conteneur utilise le réseau de l'hôte (`network_mode: host`) : il écoute sur
+`127.0.0.1:8000` et joint ISPConfig et SSH sur `127.0.0.1`, comme une installation directe.
+Il tourne sans droits root, avec un système de fichiers en lecture seule ; seules les données
+(`/opt/youpii/donnees`) sont modifiables.
+
+- Mise à jour : `git -C /opt/youpii/src pull && docker compose -f /opt/youpii/src/docker-compose.yml up -d --build`
+- Journal : `docker logs -f youpii`
+- Redémarrage : `docker restart youpii` (ferme les conversations en cours)
+
+### Sans Docker
+
+Python 3.10 ou plus est nécessaire (Debian 12, Ubuntu 22.04).
 
 1. **DNS** : dans Cloudflare, enregistrement A `chat` vers l'IP du VPS, proxy activé.
 2. **Code** (en root) :
