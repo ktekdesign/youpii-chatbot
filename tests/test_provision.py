@@ -90,6 +90,8 @@ class FakeCloudflare:
     def handler(self, request: httpx.Request) -> httpx.Response:
         assert request.headers["authorization"] == "Bearer cf-token"
         self.requests.append((request.method, request.url.path))
+        if "/rulesets" in request.url.path:
+            return self.rulesets(request)
         if request.method == "GET":
             name = request.url.params["name"]
             found = [self.records[name]] if name in self.records else []
@@ -98,6 +100,25 @@ class FakeCloudflare:
         record = {**body, "id": "rec1"}
         self.records[body["name"]] = record
         return httpx.Response(200, json={"success": True, "result": record})
+
+
+    ruleset = None
+
+    def rulesets(self, request):
+        path = request.url.path
+        if request.method == "GET":
+            if self.ruleset is None:
+                return httpx.Response(404, json={"success": False, "errors": [{"message": "Could not find entrypoint ruleset"}]})
+            return httpx.Response(200, json={"success": True, "result": self.ruleset})
+        body = json.loads(request.content)
+        if request.method == "PUT":
+            self.ruleset = {"id": "rs1", "rules": [{**r, "id": f"r{i}"} for i, r in enumerate(body["rules"])]}
+        elif request.method == "POST":
+            self.ruleset["rules"].append({**body, "id": "rnew"})
+        elif request.method == "PATCH":
+            rid = path.rsplit("/", 1)[1]
+            self.ruleset["rules"] = [{**body, "id": rid} if r["id"] == rid else r for r in self.ruleset["rules"]]
+        return httpx.Response(200, json={"success": True, "result": self.ruleset})
 
 
 class FakeShell:
@@ -320,3 +341,23 @@ def test_install_does_not_wait_on_non_database_errors(tmp_path):
     with pytest.raises(ProvisionError, match="mysqli"):
         provisioner(FakeISPConfig(), FakeCloudflare(), shell).run(brief(), new_site("a", "youpii.africa"), str(zip_path))
     assert sum("core install" in c for c in shell.commands) == 1
+
+
+def test_flexible_ssl_rule_lists_every_site():
+    cf = FakeCloudflare()
+    client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
+    client.ensure_flexible_ssl("a.ktekhosting.com")
+    client.ensure_flexible_ssl("b.ktekhosting.com")
+    client.ensure_flexible_ssl("a.ktekhosting.com")  # déjà présent : rien ne change
+    rules = cf.ruleset["rules"]
+    assert len(rules) == 1
+    assert rules[0]["expression"] == '(http.host in {"a.ktekhosting.com" "b.ktekhosting.com"})'
+    assert rules[0]["action_parameters"] == {"ssl": "flexible"}
+
+
+def test_flexible_ssl_keeps_other_rules():
+    cf = FakeCloudflare()
+    cf.ruleset = {"id": "rs1", "rules": [{"id": "x", "description": "Autre règle", "expression": "true"}]}
+    client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
+    client.ensure_flexible_ssl("a.ktekhosting.com")
+    assert [r["description"] for r in cf.ruleset["rules"]] == ["Autre règle", Cloudflare.RULE_NAME]

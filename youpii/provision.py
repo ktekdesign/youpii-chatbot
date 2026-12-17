@@ -158,6 +158,43 @@ class Cloudflare:
         return self._call("POST", f"/zones/{self.zone}/dns_records", json=body)["result"]["id"]
 
 
+    # Les sites n'ont pas de certificat sur le VPS : Cloudflare doit leur parler en HTTP
+    # (SSL « Flexible »), même si le reste de la zone est en « Full ». Une seule règle de
+    # configuration, « Youpii », liste tous les sous-domaines créés.
+    RULE_NAME = "Youpii : SSL flexible pour les sites clients"
+    PHASE = "http_config_settings"
+
+    def ensure_flexible_ssl(self, name: str) -> None:
+        path = f"/zones/{self.zone}/rulesets/phases/{self.PHASE}/entrypoint"
+        try:
+            ruleset = self._call("GET", path)["result"]
+        except ProvisionError as err:
+            if "could not find" not in str(err).lower() and "not found" not in str(err).lower():
+                raise
+            ruleset = None
+        if not ruleset:
+            self._call("PUT", path, json={"rules": [self._rule([name])]})
+            return
+        rule = next((r for r in ruleset.get("rules", []) if r.get("description") == self.RULE_NAME), None)
+        if rule is None:
+            self._call("POST", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules", json=self._rule([name]))
+            return
+        hosts = re.findall(r'"([^"]+)"', rule.get("expression", ""))
+        if name not in hosts:
+            self._call("PATCH", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules/{rule['id']}",
+                       json=self._rule(hosts + [name]))
+
+    def _rule(self, hosts: list[str]) -> dict:
+        listed = " ".join(f'"{h}"' for h in hosts)
+        return {
+            "action": "set_config",
+            "action_parameters": {"ssl": "flexible"},
+            "expression": f"(http.host in {{{listed}}})",
+            "description": self.RULE_NAME,
+            "enabled": True,
+        }
+
+
 # --- ISPConfig (API distante JSON, ISPConfig 3.1+) ---------------------------------------
 
 
@@ -455,6 +492,14 @@ class Provisioner:
         self.cf.ensure_a_record(site.domain, self.cfg.vps_ip)
         site.etapes.append("dns")
 
+    def ssl_rule(self, site: OnlineSite) -> None:
+        try:
+            self.cf.ensure_flexible_ssl(site.domain)
+        except ProvisionError as err:
+            # Le jeton n'a peut-être pas le droit de modifier les règles : on prévient sans bloquer.
+            self.progress(f"Attention : règle SSL Cloudflare non créée ({err}). "
+                          f"Mettez {site.domain} en SSL « Flexible » dans Cloudflare.")
+
     # 2. ISPConfig
     def client(self, site: OnlineSite, brief) -> None:
         self.progress("Client dans ISPConfig...")
@@ -666,6 +711,7 @@ class Provisioner:
         try:
             if "dns" not in site.etapes:
                 self.dns(site)
+            self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
             if "client" not in site.etapes:
                 self.client(site, brief)
             web = self.web(site) if "web" not in site.etapes else self.ispc.call(
