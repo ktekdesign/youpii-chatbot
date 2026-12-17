@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 
 from .plan import SitePlan, is_remote, iter_images
-from .render import global_styles, render_site
+from .render import global_styles, render_site, site_whatsapp
 
 
 class WordPressError(RuntimeError):
@@ -25,6 +25,7 @@ class WordPressError(RuntimeError):
 class PublishResult:
     pages: dict[str, int]  # slug -> identifiant WordPress
     front_page_id: int
+    extension_active: bool = False
 
 
 class WordPressClient:
@@ -48,12 +49,25 @@ class WordPressClient:
             return page_id
         return self._request("POST", "/wp/v2/pages", json=body).json()["id"]
 
-    def set_site_settings(self, title: str, tagline: str, front_page_id: int) -> None:
+    def set_site_settings(self, title: str, tagline: str, front_page_id: int, extra: dict | None = None) -> None:
+        # Les réglages youpii_* n'existent que si l'extension Youpii Passerelle est active ;
+        # sinon WordPress les ignore.
         self._request(
             "POST",
             "/wp/v2/settings",
-            json={"title": title, "description": tagline, "show_on_front": "page", "page_on_front": front_page_id},
+            json={
+                "title": title,
+                "description": tagline,
+                "show_on_front": "page",
+                "page_on_front": front_page_id,
+                **(extra or {}),
+            },
         )
+
+    def extension_active(self) -> bool:
+        """Vrai si l'extension Youpii Passerelle répond (formulaire, styles, bouton WhatsApp)."""
+        r = self.http.get(self.api + "/youpii/v1", auth=self.auth)
+        return r.status_code == 200
 
     def set_global_styles(self, styles: dict) -> None:
         themes = self._request("GET", "/wp/v2/themes", params={"status": "active"}).json()
@@ -93,6 +107,10 @@ class WordPressClient:
             page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order)
             for order, page in enumerate(plan.pages)
         }
-        self.set_site_settings(plan.nom, plan.slogan, ids["accueil"])
+        extra = {"youpii_whatsapp": site_whatsapp(plan), "youpii_ambiance": plan.style.ambiance}
+        emails = [s.email for p in plan.pages for s in p.sections if s.type == "contact" and s.email]
+        if emails:
+            extra["youpii_email_contact"] = emails[0]  # les messages du formulaire y arrivent
+        self.set_site_settings(plan.nom, plan.slogan, ids["accueil"], extra)
         self.set_global_styles(global_styles(plan))
-        return PublishResult(pages=ids, front_page_id=ids["accueil"])
+        return PublishResult(pages=ids, front_page_id=ids["accueil"], extension_active=self.extension_active())

@@ -1,0 +1,21 @@
+{
+  "nom": "Studio Lagune",
+  "type_structure": "tpe",
+  "activite": "Agence digitale : sites web, identité visuelle et réseaux sociaux",
+  "ville": "Cotonou",
+  "pays": "Bénin",
+  "services_ou_programmes": ["Création de sites web", "Identité visuelle et logo", "Gestion des réseaux sociaux", "Hébergement et maintenance"],
+  "public_cible": "PME, commerçants et ONG du Bénin",
+  "coordonnees": {
+    "telephone": "+229 01 00 00 00 00",
+    "whatsapp": "+229 01 00 00 00 00",
+    "email": "contact@exemple.bj",
+    "adresse": "Haie Vive, Cotonou"
+  },
+  "horaires": ["Lun-Ven : 8h-18h", "Sam : 9h-13h"],
+  "couleurs_souhaitees": "Vert et jaune",
+  "langue": "fr",
+  "pages_souhaitees": ["Accueil", "Nos services", "À propos", "Contact"],
+  "photos": [],
+  "autres_informations": ""
+}

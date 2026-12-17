@@ -49,7 +49,8 @@ Sujets à aborder, dans cet ordre, sans en sauter aucun :
 7. Adresse ou quartier
 8. Horaires d'ouverture
 9. Couleurs souhaitées (par exemple celles du logo)
-10. Pages souhaitées sur le site
+10. Pages souhaitées sur le site. Propose des pages adaptées à l'activité ; ne propose une page \
+« Faire un don » qu'à une ONG.
 11. Photos : dis que le client pourra les envoyer plus tard
 Le client peut répondre « je ne sais pas » ou « passer » : note alors le champ vide et continue.
 
@@ -80,16 +81,28 @@ chiffres ou de vrais témoignages.
 - Français clair, phrases de moins de 20 mots, ton professionnel et chaleureux. \
 Tu peux reformuler et mettre en valeur ce que le client a dit, sans ajouter de faits.
 
+Objectif : le site doit donner envie au visiteur de contacter le client ou de commander. \
+Chaque page mène vers une action claire (WhatsApp, appel, formulaire).
+
 Règles de structure :
 - Crée TOUTES les pages listées dans pages_souhaitees, sans en retirer ni en fusionner. \
 Si la liste est vide, propose 3 à 5 pages adaptées à l'activité. 12 pages au maximum.
-- La première page a le slug « accueil » et commence par une section « accroche ».
+- La première page a le slug « accueil ». Ordre conseillé : « accroche », « services » \
+(avec un bouton), « a_propos », « etapes », « temoignages » s'il y en a de vrais, puis « appel_action ».
+- Accroche : surtitre = activité et ville (ex. « Agence digitale à Cotonou ») ; titre = la promesse \
+au client en moins de 10 mots, tirée de ce qu'il fait ; bouton = WhatsApp ou appel ; \
+bouton_secondaire = la page des services ; atouts = 2 ou 3 faits courts du brief \
+(ex. « Basé à Cotonou », « Ouvert du lundi au vendredi »), jamais de promesse inventée.
+- Étapes : 3 ou 4 étapes génériques pour travailler avec le client (prise de contact, échange \
+sur le besoin, proposition, réalisation), sans délai ni prix inventés.
+- Toutes les pages sauf contact se terminent par un « appel_action ».
 - Page Blog ou Actualités : une courte introduction puis une section « actualites ».
 - Page Boutique : présente les produits ou offres connus avec une section « services », \
 puis un « appel_action » pour commander par WhatsApp ou téléphone. Le paiement en ligne \
 n'existe pas encore : ajoute « Liste des produits et prix » dans a_completer si elle manque.
-- Une page « contact » avec une section « contact ».
-- Pour une ONG : une page ou une section « don » seulement si un numéro Mobile Money est connu.
+- Une page « contact » avec une section « contact » (formulaire = true).
+- Section ou page « don » : UNIQUEMENT pour une ONG (type_structure « ong ») dont le numéro \
+Mobile Money est connu. Jamais pour une entreprise.
 - Boutons : préfère WhatsApp quand le numéro est connu, sinon le téléphone, sinon la page contact.
 - Images : utilise d'abord les photos du client (url). Sinon laisse url vide et donne des \
 mots-clés en anglais dans recherche, qui montrent l'Afrique de l'Ouest quand c'est pertinent \
@@ -201,7 +214,39 @@ def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
 
 def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None) -> SitePlan:
     prompt = "Voici le brief du client, au format JSON :\n\n" + brief.model_dump_json(indent=2)
-    return _plan_call(client or _client(), BUILD_SYSTEM, prompt)
+    return remove_off_topic(_plan_call(client or _client(), BUILD_SYSTEM, prompt), brief)
+
+
+DON_WORDS = re.compile(r"\b(dons?|donner|donation|soutenir|soutenez)\b", re.IGNORECASE)
+
+
+def remove_off_topic(plan: SitePlan, brief: Brief) -> SitePlan:
+    """Retire ce qui n'a rien à faire sur le site : les dons pour une structure qui n'est pas une ONG.
+
+    Garde-fou dans le code, en plus de la consigne, car le modèle s'inspire parfois
+    des exemples d'ONG du catalogue.
+    """
+    if brief.type_structure == "ong":
+        return plan
+    pages = []
+    for page in plan.pages:
+        sections = [s for s in page.sections if s.type != "don"]
+        if not sections or (page.slug != "accueil" and DON_WORDS.search(page.titre)):
+            continue
+        page.sections = sections
+        pages.append(page)
+    removed = {p.slug for p in plan.pages} - {p.slug for p in pages}
+    plan.pages = pages
+    # Les boutons qui menaient vers une page retirée vont vers le contact.
+    fallback = "contact" if any(p.slug == "contact" for p in pages) else "accueil"
+    for page in pages:
+        for section in page.sections:
+            for value in section.__dict__.values():
+                if getattr(value, "cible", None) == "page" and value.valeur.strip("/") in removed:
+                    value.valeur = fallback
+    if removed:
+        log.info("pages retirées (dons hors ONG) : %s", ", ".join(sorted(removed)))
+    return plan
 
 
 def edit_plan(plan: SitePlan, request: str, client: anthropic.Anthropic | None = None) -> SitePlan:

@@ -1,0 +1,48 @@
+{
+  "nom": "Studio Lagune",
+  "slogan": "Votre présence en ligne, simplement",
+  "langue": "fr",
+  "style": {"couleur_principale": "#0E7A4B", "couleur_secondaire": "#F5C518", "ambiance": "moderne"},
+  "pages": [
+    {"titre": "Accueil", "slug": "accueil", "sections": [
+      {"type": "accroche", "surtitre": "Agence digitale à Cotonou",
+       "titre": "Un site qui fait venir vos clients",
+       "sous_titre": "Sites web, identité visuelle et réseaux sociaux pour les PME, commerçants et ONG du Bénin.",
+       "bouton": {"libelle": "Discuter sur WhatsApp", "cible": "whatsapp", "valeur": "+229 01 00 00 00 00"},
+       "bouton_secondaire": {"libelle": "Voir nos services", "cible": "page", "valeur": "nos-services"},
+       "atouts": ["Basé à Haie Vive, Cotonou", "Ouvert du lundi au samedi", "Hébergement inclus"],
+       "image": {"url": "", "recherche": "african web designer laptop office", "alt": "Équipe au travail sur un site web"}},
+      {"type": "services", "titre": "Ce que nous faisons pour vous", "introduction": "Tout ce qu'il faut pour être visible et trouvé en ligne.",
+       "elements": [
+         {"titre": "Création de sites web", "description": "Un site clair, rapide et facile à modifier."},
+         {"titre": "Identité visuelle", "description": "Logo, couleurs et supports qui vous ressemblent."},
+         {"titre": "Réseaux sociaux", "description": "Des publications régulières pour garder le lien."},
+         {"titre": "Hébergement et maintenance", "description": "Votre site reste en ligne, à jour et sécurisé."}],
+       "bouton": {"libelle": "Demander un devis", "cible": "page", "valeur": "contact"}},
+      {"type": "a_propos", "titre": "Une équipe proche de vous", "paragraphes": ["Studio Lagune accompagne les PME, commerçants et ONG du Bénin.", "Nous parlons simplement et nous restons joignables sur WhatsApp."],
+       "image": {"url": "", "recherche": "african business team meeting", "alt": "Réunion avec un client"}, "image_a_droite": true},
+      {"type": "etapes", "titre": "Comment ça se passe", "elements": [
+         {"titre": "Vous nous écrivez", "description": "Par WhatsApp, téléphone ou formulaire."},
+         {"titre": "On échange", "description": "Nous comprenons votre activité et vos objectifs."},
+         {"titre": "Proposition", "description": "Vous recevez une proposition claire."},
+         {"titre": "Mise en ligne", "description": "Votre site est publié et vous êtes accompagné."}]},
+      {"type": "appel_action", "titre": "Prêt à lancer votre site ?", "texte": "Écrivez-nous sur WhatsApp, nous vous répondons pendant nos horaires d'ouverture.",
+       "bouton": {"libelle": "Écrire sur WhatsApp", "cible": "whatsapp", "valeur": "+229 01 00 00 00 00"}}]},
+    {"titre": "Nos services", "slug": "nos-services", "sections": [
+      {"type": "services", "titre": "Nos services", "introduction": "Quatre métiers, un seul interlocuteur.",
+       "elements": [
+         {"titre": "Création de sites web", "description": "Un site clair, rapide et facile à modifier."},
+         {"titre": "Identité visuelle", "description": "Logo, couleurs et supports qui vous ressemblent."},
+         {"titre": "Réseaux sociaux", "description": "Des publications régulières pour garder le lien."}]},
+      {"type": "faq", "titre": "Questions fréquentes", "elements": [
+         {"question": "Combien coûte un site ?", "reponse": "Cela dépend de vos besoins. Tarifs : [à compléter]."}]},
+      {"type": "appel_action", "titre": "Un projet en tête ?", "texte": "Parlons-en sur WhatsApp.",
+       "bouton": {"libelle": "Écrire sur WhatsApp", "cible": "whatsapp", "valeur": "+229 01 00 00 00 00"}}]},
+    {"titre": "Faire un don", "slug": "faire-un-don", "sections": [
+      {"type": "don", "titre": "Soutenez-nous", "texte": "Par Mobile Money.", "numero_mobile_money": "+229 01 00 00 00 00", "operateur": "MTN MoMo"}]},
+    {"titre": "Contact", "slug": "contact", "sections": [
+      {"type": "contact", "titre": "Parlons de votre projet", "adresse": "Haie Vive, Cotonou", "telephone": "+229 01 00 00 00 00",
+       "whatsapp": "+229 01 00 00 00 00", "email": "contact@exemple.bj", "horaires": ["Lun-Ven : 8h-18h", "Sam : 9h-13h"], "formulaire": true}]}
+  ],
+  "a_completer": ["Tarifs indicatifs"]
+}

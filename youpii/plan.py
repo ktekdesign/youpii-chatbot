@@ -71,12 +71,18 @@ class Element(BaseModel):
 
 
 class Accroche(BaseModel):
-    """Grande bannière en haut de page, avec titre, phrase et bouton."""
+    """Grande bannière en haut de page : promesse, bouton principal, photo."""
 
     type: Literal["accroche"]
-    titre: str
+    surtitre: str = Field(default="", description="Petite étiquette au-dessus du titre, ex. « Agence digitale à Cotonou ».")
+    titre: str = Field(description="Promesse claire, 4 à 10 mots, centrée sur le bénéfice pour le client.")
     sous_titre: str
-    bouton: Bouton
+    bouton: Bouton = Field(description="Action principale : contacter (WhatsApp de préférence).")
+    bouton_secondaire: Bouton | None = Field(default=None, description="Action secondaire, ex. voir les services.")
+    atouts: list[str] = Field(
+        default_factory=list,
+        description="2 ou 3 faits courts tirés du brief (ville, horaires, services). Jamais de promesse inventée.",
+    )
     image: Image
 
 
@@ -97,6 +103,15 @@ class Services(BaseModel):
     titre: str
     introduction: str
     elements: list[Element]
+    bouton: Bouton | None = Field(default=None, description="Bouton sous les cartes, ex. demander un devis.")
+
+
+class Etapes(BaseModel):
+    """Comment travailler avec le client, en 3 ou 4 étapes simples (contact, échange, devis...)."""
+
+    type: Literal["etapes"]
+    titre: str
+    elements: list[Element] = Field(description="Étapes génériques, sans délai ni prix inventés.")
 
 
 class Chiffres(BaseModel):
@@ -168,6 +183,7 @@ class Contact(BaseModel):
     whatsapp: str
     email: str
     horaires: list[str] = Field(description="Une ligne par jour ou plage, ex. « Lun-Ven : 8h-18h ».")
+    formulaire: bool = Field(default=True, description="Afficher le formulaire de contact (oui en général).")
 
 
 class Don(BaseModel):
@@ -193,6 +209,7 @@ Section = Annotated[
         Accroche,
         APropos,
         Services,
+        Etapes,
         Chiffres,
         Equipe,
         Temoignages,
@@ -210,6 +227,7 @@ SECTION_TYPES = [
     "accroche",
     "a_propos",
     "services",
+    "etapes",
     "chiffres",
     "equipe",
     "temoignages",

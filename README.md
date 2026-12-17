@@ -55,6 +55,7 @@ youpii apercu mon-site                        # aperçu HTML dans apercu/mon-sit
 youpii modifier mon-site "Mets plutôt du vert"
 youpii retour mon-site                        # annule la dernière modification
 
+youpii extension                              # écrit youpii-passerelle.zip (à installer une fois)
 export WP_APP_PASSWORD="xxxx xxxx xxxx xxxx"  # mot de passe d'application WordPress
 youpii publier mon-site --url https://mon-wordpress.test --utilisateur admin
 ```
@@ -62,12 +63,29 @@ youpii publier mon-site --url https://mon-wordpress.test --utilisateur admin
 Sans clé API, on peut tester le rendu avec l'exemple fourni :
 
 ```bash
-mkdir -p versions/demo && cp exemples/plan_ong.json versions/demo/v1.json
+mkdir -p versions/demo && cp exemples/plan_agence.json versions/demo/v1.json
 youpii apercu demo
 ```
 
 Le WordPress de test doit utiliser un thème de blocs (Twenty Twenty-Five convient)
 et avoir les mots de passe d'application activés (HTTPS requis).
+
+## Extension WordPress « Youpii Passerelle »
+
+`youpii extension` produit `youpii-passerelle.zip`, à installer dans WordPress
+(Extensions > Ajouter > Téléverser), puis à activer. Elle apporte :
+
+- la feuille de style Youpii (`youpii.css`, la même que l'aperçu) et les polices ;
+- le formulaire de contact : sans JavaScript, il envoie un e-mail à l'adresse de
+  contact du site et garde une copie dans « Messages reçus » (anti-robots et
+  limite de 5 messages par heure et par adresse) ;
+- le bouton WhatsApp flottant sur toutes les pages.
+
+`youpii publier` règle l'extension (numéro WhatsApp, ambiance, e-mail de contact)
+et prévient si elle n'est pas active.
+
+Une page « don » n'est jamais créée pour une entreprise : le code la retire
+si le brief n'est pas celui d'une ONG.
 
 ## Tests
 

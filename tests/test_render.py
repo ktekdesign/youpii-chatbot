@@ -62,26 +62,62 @@ def test_global_styles_use_client_colors(plan):
     assert palette[PRINCIPAL] == "#1D4E89"
 
 
-def test_button_on_secondary_background_uses_main_color(plan):
+def test_cta_band_is_rounded_box_with_accent_button(plan):
     home = render_site(plan)["accueil"]
-    assert '<!-- wp:button {"backgroundColor":"youpii-principal","textColor":"youpii-clair"} -->' in home
+    assert '<div class="wp-block-group yp-cta has-youpii-clair-color has-youpii-principal-background-color' in home
 
 
-def test_hero_with_photo_is_full_screen_cover(plan):
+def test_hero_with_photo_is_split_with_image(plan):
     plan.pages[0].sections[0].image.url = "https://images.test/hero.jpg"
     home = render_site(plan)["accueil"]
-    assert home.startswith("<!-- wp:cover ")
-    assert 'class="wp-block-cover__image-background" alt="Enfants en classe" src="https://images.test/hero.jpg"' in home
+    assert home.startswith('<!-- wp:group {"align":"full","className":"yp-hero"')
+    assert '<figure class="wp-block-image size-large yp-hero-img"><img src="https://images.test/hero.jpg" alt="Enfants en classe"/>' in home
 
 
-def test_hero_without_photo_stays_colored_band(plan):
-    assert render_site(plan)["accueil"].startswith("<!-- wp:group ")
+def test_hero_without_photo_is_gradient_band(plan):
+    assert '"className":"yp-hero yp-hero--plein"' in render_site(plan)["accueil"].split("\n", 1)[0]
 
 
-def test_service_cards_are_rounded_and_not_full_width(plan):
+def test_hero_secondary_button_and_highlights(plan):
+    hero = plan.pages[0].sections[0]
+    hero.bouton_secondaire = Bouton(libelle="Nos programmes", cible="page", valeur="nos-programmes")
+    hero.atouts = ["Basé à Cotonou"]
     home = render_site(plan)["accueil"]
-    card = re.search(r'<div class="wp-block-group has-youpii-doux-background-color has-background" style="([^"]+)"', home)
-    assert card and card.group(1).startswith("border-radius:16px;padding-top:var(--wp--preset--spacing--40)")
+    assert '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" href="/nos-programmes/">' in home
+    assert '<ul class="wp-block-list yp-atouts"><!-- wp:list-item -->\n<li>Basé à Cotonou</li>' in home
+
+
+def test_service_cards_are_cards_not_full_width(plan):
+    home = render_site(plan)["accueil"]
+    card = re.search(r'<div class="wp-block-group yp-card" style="([^"]+)"', home)
+    assert card and card.group(1).startswith("padding-top:var(--wp--preset--spacing--40)")
+
+
+def test_contact_page_has_form_posting_to_extension(plan):
+    page = render_site(plan)["contact"]
+    assert '<form class="yp-form" method="post" action="/?rest_route=/youpii/v1/contact">' in page
+    assert '<input type="hidden" name="retour" value="/contact/">' in page
+    assert_balanced(page)
+
+
+def test_contact_form_can_be_turned_off(plan):
+    plan.pages[-1].sections[0].formulaire = False
+    assert "yp-form" not in render_site(plan)["contact"]
+
+
+def test_site_whatsapp_number(plan):
+    from youpii.render import site_whatsapp
+
+    assert site_whatsapp(plan) == "2290100000000"
+
+
+def test_steps_section_renders(plan):
+    from youpii.plan import Element, Etapes
+
+    plan.pages[0].sections.append(Etapes(type="etapes", titre="Comment ça marche", elements=[Element(titre="Contact", description="On en parle.")]))
+    home = render_site(plan)["accueil"]
+    assert '"className":"yp-steps"' in home and '"className":"yp-step"' in home
+    assert_balanced(home)
 
 
 def test_neutral_sections_alternate_backgrounds(plan):

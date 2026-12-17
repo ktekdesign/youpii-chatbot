@@ -133,3 +133,26 @@ def test_edit_sends_current_plan_and_request(plan):
     assert result.style.couleur_principale == "#1F7A4D"
     prompt = client.beta.messages.calls[0]["messages"][0]["content"]
     assert "Mets du vert" in prompt and plan.nom in prompt
+
+
+def test_donations_removed_for_a_company():
+    from youpii.ai import remove_off_topic
+    from youpii.plan import Brief, SitePlan
+
+    from pathlib import Path
+
+    EXAMPLES = Path(__file__).resolve().parent.parent / "exemples"
+    plan = SitePlan.model_validate_json((EXAMPLES / "plan_agence.json").read_text(encoding="utf-8"))
+    brief = Brief.model_validate_json((EXAMPLES / "brief_agence.json").read_text(encoding="utf-8"))
+    plan.pages[0].sections[-1].bouton.cible = "page"
+    plan.pages[0].sections[-1].bouton.valeur = "faire-un-don"
+    out = remove_off_topic(plan, brief)
+    assert [p.slug for p in out.pages] == ["accueil", "nos-services", "contact"]
+    assert all(s.type != "don" for p in out.pages for s in p.sections)
+    assert out.pages[0].sections[-1].bouton.valeur == "contact"
+
+
+def test_donations_kept_for_an_ngo(brief, plan):
+    from youpii.ai import remove_off_topic
+
+    assert "faire-un-don" in [p.slug for p in remove_off_topic(plan, brief).pages]

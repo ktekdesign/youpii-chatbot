@@ -1,0 +1,149 @@
+<?php
+/**
+ * Plugin Name: Youpii Passerelle
+ * Description: Styles, polices, formulaire de contact et bouton WhatsApp des sites créés avec Youpii.
+ * Version: 0.2.0
+ * Requires at least: 6.5
+ * Requires PHP: 7.4
+ * Text Domain: youpii
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+define('YOUPII_VERSION', '0.2.0');
+
+// Polices Google par ambiance (mêmes valeurs que youpii/render.py).
+const YOUPII_FONTS = [
+    'moderne'    => 'family=Poppins:wght@400;600;700;800',
+    'classique'  => 'family=Playfair+Display:wght@600;700;800&family=Source+Sans+3:wght@400;600;700',
+    'chaleureux' => 'family=Nunito:wght@400;600;700;800',
+];
+
+// Réglages écrits par Youpii au moment de la publication (API REST /wp/v2/settings).
+add_action('init', function () {
+    register_setting('general', 'youpii_whatsapp', [
+        'type' => 'string',
+        'default' => '',
+        'show_in_rest' => true,
+        'sanitize_callback' => function ($value) {
+            return preg_replace('/\D/', '', (string) $value);
+        },
+    ]);
+    register_setting('general', 'youpii_ambiance', [
+        'type' => 'string',
+        'default' => 'moderne',
+        'show_in_rest' => true,
+        'sanitize_callback' => function ($value) {
+            return array_key_exists($value, YOUPII_FONTS) ? $value : 'moderne';
+        },
+    ]);
+    register_setting('general', 'youpii_email_contact', [
+        'type' => 'string',
+        'default' => '',
+        'show_in_rest' => true,
+        'sanitize_callback' => 'sanitize_email',
+    ]);
+
+    // Les messages du formulaire sont gardés dans l'administration,
+    // pour ne rien perdre si l'e-mail ne part pas.
+    register_post_type('youpii_message', [
+        'labels' => [
+            'name' => __('Messages reçus', 'youpii'),
+            'singular_name' => __('Message reçu', 'youpii'),
+        ],
+        'public' => false,
+        'show_ui' => true,
+        'menu_icon' => 'dashicons-email-alt',
+        'capability_type' => 'post',
+        'capabilities' => ['create_posts' => 'do_not_allow'],
+        'map_meta_cap' => true,
+        'supports' => ['title', 'editor'],
+    ]);
+});
+
+// Feuille de style Youpii et polices, sur le site et dans l'éditeur.
+add_action('enqueue_block_assets', function () {
+    $ambiance = get_option('youpii_ambiance', 'moderne');
+    $family = YOUPII_FONTS[$ambiance] ?? YOUPII_FONTS['moderne'];
+    wp_enqueue_style('youpii-fonts', 'https://fonts.googleapis.com/css2?' . $family . '&display=swap', [], null);
+    wp_enqueue_style('youpii', plugins_url('youpii.css', __FILE__), [], YOUPII_VERSION);
+});
+
+// Bouton WhatsApp flottant, sur toutes les pages.
+add_action('wp_footer', function () {
+    $number = get_option('youpii_whatsapp', '');
+    if (!$number) {
+        return;
+    }
+    printf(
+        '<a class="yp-wa" href="%s" target="_blank" rel="noopener" aria-label="%s">%s</a>',
+        esc_url('https://wa.me/' . $number),
+        esc_attr__('Écrire sur WhatsApp', 'youpii'),
+        youpii_chat_icon()
+    );
+});
+
+function youpii_chat_icon() {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.1-1.2l-.5-.3z"/></svg>';
+}
+
+// Formulaire de contact : reçoit le formulaire (sans JavaScript), envoie un e-mail,
+// garde une copie, puis renvoie le visiteur sur la page avec un message.
+add_action('rest_api_init', function () {
+    register_rest_route('youpii/v1', '/contact', [
+        'methods' => 'POST',
+        'permission_callback' => '__return_true',
+        'callback' => 'youpii_contact',
+    ]);
+});
+
+function youpii_redirect($url) {
+    $response = new WP_REST_Response(null, 303);
+    $response->header('Location', $url);
+    return $response;
+}
+
+function youpii_contact(WP_REST_Request $request) {
+    $path = wp_parse_url((string) $request->get_param('retour'), PHP_URL_PATH);
+    $back = home_url(is_string($path) && $path !== '' ? $path : '/');
+
+    // Piège à robots : ce champ est caché aux humains.
+    if ((string) $request->get_param('site_web') !== '') {
+        return youpii_redirect($back . '#yp-envoye');
+    }
+
+    $nom = sanitize_text_field((string) $request->get_param('nom'));
+    $tel = sanitize_text_field((string) $request->get_param('telephone'));
+    $email = sanitize_email((string) $request->get_param('email'));
+    $message = sanitize_textarea_field((string) $request->get_param('message'));
+    if ($nom === '' || $message === '' || ($tel === '' && $email === '')) {
+        return youpii_redirect($back . '#yp-erreur');
+    }
+
+    // Au plus 5 messages par heure depuis une même adresse.
+    $key = 'youpii_rl_' . md5($_SERVER['REMOTE_ADDR'] ?? '');
+    $count = (int) get_transient($key);
+    if ($count >= 5) {
+        return youpii_redirect($back . '#yp-erreur');
+    }
+    set_transient($key, $count + 1, HOUR_IN_SECONDS);
+
+    $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
+    $subject = sprintf('[%s] Nouveau message de %s', $site, $nom);
+    $body = "Nom : $nom\nTéléphone : $tel\nE-mail : $email\n\n$message\n";
+
+    wp_insert_post([
+        'post_type' => 'youpii_message',
+        'post_status' => 'private',
+        'post_title' => $subject,
+        'post_content' => $body,
+    ]);
+
+    $to = get_option('youpii_email_contact') ?: get_option('admin_email');
+    $headers = $email ? ['Reply-To: ' . $email] : [];
+    wp_mail($to, $subject, $body, $headers);
+
+    return youpii_redirect($back . '#yp-envoye');
+}

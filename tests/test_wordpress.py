@@ -37,6 +37,32 @@ def test_publish_creates_pages_settings_and_styles(plan):
     assert ("POST", "/wp-json/wp/v2/pages/42") in calls
     assert ("POST", "/wp-json/wp/v2/settings") in calls
     assert ("POST", "/wp-json/wp/v2/global-styles/7") in calls
+    assert result.extension_active
+
+
+def test_publish_sends_whatsapp_and_ambiance_to_extension(plan):
+    settings = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/wp/v2/settings"):
+            settings.update(json.loads(request.content))
+        if request.method == "GET" and path.endswith("/wp/v2/pages"):
+            return httpx.Response(200, json=[])
+        if request.method == "POST" and path.endswith("/wp/v2/pages"):
+            return httpx.Response(201, json={"id": 1 + len(settings)})
+        if path.endswith("/wp/v2/themes"):
+            href = "https://site.test/wp-json/wp/v2/global-styles/7"
+            return httpx.Response(200, json=[{"_links": {"wp:user-global-styles": [{"href": href}]}}])
+        if path.endswith("/youpii/v1"):
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={})
+
+    client = WordPressClient("https://site.test", "admin", "x", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    result = client.publish(plan)
+    assert settings["youpii_whatsapp"] == "2290100000000"
+    assert settings["youpii_ambiance"] == "chaleureux"
+    assert not result.extension_active
 
 
 def test_local_photos_are_uploaded_to_media_library(tmp_path, plan):
