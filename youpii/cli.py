@@ -205,6 +205,18 @@ def cmd_creer_site(args) -> None:
     cmd_mettre_en_ligne(argparse.Namespace(site=args.site, brief=brief_path, sous_domaine=args.sous_domaine))
 
 
+def cmd_compte(args) -> None:
+    from . import comptes
+
+    email = comptes.clean_email(args.email)
+    if not email:
+        sys.exit(f"Adresse e-mail invalide : {args.email}")
+    if not _store(args.site).latest():
+        sys.exit(f"Aucune version pour « {args.site} ».")
+    comptes.add_site(email, args.site)
+    print(f"Le site « {args.site} » est rangé dans le compte {email}.")
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
     parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
@@ -259,6 +271,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--site", required=True, help="Identifiant du site, ex. boutique-ama")
     p.add_argument("--sous-domaine")
     p.set_defaults(func=cmd_creer_site)
+
+    p = sub.add_parser("compte", help="Ranger un site existant dans le compte d'un client (e-mail)")
+    p.add_argument("email")
+    p.add_argument("--site", required=True)
+    p.set_defaults(func=cmd_compte)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
     p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")
