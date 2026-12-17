@@ -145,6 +145,17 @@ donne l'adresse, la date de fin de gratuité (`offre.json` du site), un bouton �
 sur WhatsApp », un bouton « Mon propre domaine » (message WhatsApp pré-rempli au support)
 et la façon de revenir modifier le site.
 
+Un site **gratuit** déjà en ligne ne se modifie plus avec le chat : le client qui le
+rouvre est renvoyé vers l'administration WordPress et Youpii lui propose l'**offre Pro**
+(`YOUPII_PRIX_AN`/an : modifications avec Youpii, domaine propre, e-mails pros). Quand le
+paiement est reçu, passez le site en Pro :
+
+```bash
+docker compose exec youpii youpii offre <site> payant          # 1 an à partir d'aujourd'hui
+docker compose exec youpii youpii offre <site> payant --fin 2027-12-31
+docker compose exec youpii youpii offre <site>                 # voir la formule
+```
+
 Pendant l'aperçu, chaque message est d'abord classé par un petit appel Haiku : question
 sur le prix, le paiement, l'aide ou demande de publication reçoivent une réponse directe ;
 seules les vraies demandes de changement lancent une correction. Une correction sans effet

@@ -578,3 +578,46 @@ def test_edit_without_change_keeps_version(tmp_path, monkeypatch, plan):
     monkeypatch.setattr(ai, "edit_plan", lambda current, request, *a, **k: current.model_copy(deep=True))
     version, _ = parcours.edit("s", "rien", progress=lambda m: None)
     assert version == 1 and len(list(parcours.store("s").dir.glob("v*.json"))) <= 1
+
+
+def test_free_online_site_is_edited_in_wordpress_unless_pro(web_comptes, mails, plan, brief):
+    import json
+
+    from youpii import comptes, langues, offre
+    from youpii.web import app as webapp
+
+    parcours.store("studio").save(plan)
+    (parcours.store("studio").dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    (parcours.store("studio").dir / "en_ligne.json").write_text(json.dumps(
+        {"url": "https://studio.ktekhosting.com", "etapes": ["dns", "client", "wordpress"]}))
+    offre.record_free("studio")
+    comptes.add_site("ama@exemple.bj", "studio")
+    assert not offre.chat_editable("studio")
+
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    say(web_comptes, sid, "ama@exemple.bj")
+    data = say(web_comptes, sid, mails[-1][1])
+    data = say(web_comptes, sid, data["messages"][-1]["choix"]["options"][0])
+    last = data["messages"][-1]
+    assert data["etat"] == "compte" and "studio.ktekhosting.com/wp-admin/" in last["texte"]
+    pro = langues.CHAT["fr"]["btn_offre_pro"]
+    assert last["choix"]["options"][0] == pro
+    data = say(web_comptes, sid, pro)
+    assert "Offre Pro" in data["messages"][-1]["texte"] and data["etat"] == "compte"
+
+    # Paiement reçu : le site redevient modifiable avec le chat
+    offre.set_formule("studio", "payant")
+    assert offre.chat_editable("studio") and offre.read("studio")["formule"] == "payant"
+    data = say(web_comptes, sid, f"Modifier {brief.nom} (studio.ktekhosting.com)")
+    assert data["etat"] == "apercu" and data["site"] == "studio"
+
+
+def test_offre_cli(tmp_path, monkeypatch, plan, capsys):
+    from youpii import cli, offre
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    parcours.store("s").save(plan)
+    cli.main(["offre", "s", "payant", "--fin", "2027-12-31"])
+    assert offre.read("s")["fin"] == "2027-12-31" and "payant" in capsys.readouterr().out

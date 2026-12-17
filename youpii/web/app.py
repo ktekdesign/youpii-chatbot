@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import comptes, config, langues, parcours
+from .. import comptes, config, langues, offre, parcours
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -236,26 +236,16 @@ def address_suggestions(slug: str, site_id: str) -> list[str]:
 
 
 def record_free_period(site_id: str) -> str:
-    """Note le début et la fin de la période gratuite (une seule fois). Renvoie la date de fin."""
-    import datetime
-    import json
+    return offre.record_free(site_id)
 
-    path = parcours.store(site_id).dir / "offre.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))["fin"]
-    except (OSError, ValueError, KeyError):
-        pass
-    start = datetime.date.today()
-    months = start.month - 1 + config.MOIS_GRATUITS
-    end = start.replace(year=start.year + months // 12, month=months % 12 + 1, day=min(start.day, 28))
-    path.write_text(json.dumps({"formule": "gratuit", "debut": start.isoformat(), "fin": end.isoformat()}),
-                    encoding="utf-8")
-    return end.isoformat()
+
+def contact_text(lang: str) -> str:
+    return (langues.chat_text(lang, "contact_wa", numero=config.WHATSAPP_SUPPORT)
+            if config.WHATSAPP_SUPPORT else langues.chat_text(lang, "contact_email"))
 
 
 def offer_text(lang: str) -> str:
-    contact = (langues.chat_text(lang, "contact_wa", numero=config.WHATSAPP_SUPPORT)
-               if config.WHATSAPP_SUPPORT else langues.chat_text(lang, "contact_email"))
+    contact = contact_text(lang)
     return langues.chat_text(lang, "offre", mois=config.MOIS_GRATUITS, domaine=base_domain(), prix=config.PRIX_AN,
                              paiement=config.PAIEMENT_INFO or langues.chat_text(lang, "paiement_defaut"),
                              contact=contact)
@@ -430,6 +420,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def radio(s: ChatSession, *keys: str) -> dict:
         return {"options": [t(s, k) for k in keys], "multiple": False, "autre": False}
 
+    def say_pro_offer(s: ChatSession, **extra) -> None:
+        """Offre Pro : seule façon de modifier avec le chat un site déjà en ligne."""
+        s.say("youpii", t(s, "offre_pro", prix=config.PRIX_AN, contact=contact_text(s.langue),
+                          paiement=config.PAIEMENT_INFO or t(s, "paiement_defaut")),
+              aide=bool(support_whatsapp), **extra)
+
     def begin_interview(s: ChatSession) -> None:
         s.etat, s.compte_etape = "entretien", ""
         hello = t(s, "hello_interview")
@@ -496,7 +492,18 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 s.say("youpii", t(s, "compte_ok_choix"),
                       choix={"options": [*s.sites_proposes, t(s, "nouveau_site")], "multiple": False, "autre": False})
         elif s.compte_etape == "site":
-            if texte in s.sites_proposes:
+            if langues.answer_key(texte, "btn_offre_pro"):
+                say_pro_offer(s, choix={"options": [*s.sites_proposes, t(s, "nouveau_site")],
+                                        "multiple": False, "autre": False})
+            elif texte in s.sites_proposes and not offre.chat_editable(s.sites_proposes[texte]):
+                # Site gratuit déjà en ligne : il se modifie dans WordPress, plus avec le chat.
+                site_id = s.sites_proposes[texte]
+                url = online_url(site_id)
+                s.say("youpii", t(s, "site_gratuit_bloque", site=site_label(site_id), admin=url + "/wp-admin/",
+                                  prix=config.PRIX_AN),
+                      choix={"options": [t(s, "btn_offre_pro"), *s.sites_proposes, t(s, "nouveau_site")],
+                             "multiple": False, "autre": False})
+            elif texte in s.sites_proposes:
                 open_site(s, s.sites_proposes[texte])
             else:
                 begin_interview(s)
@@ -511,6 +518,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             extra["sous_domaine"] = s.adresse
         result = parcours.go_online(s.site_id, progress=step(s), **extra)
         fin = record_free_period(s.site_id)
+        paid = offre.read(s.site_id).get("formule") == offre.PAYANT
         # Sans envoi d'e-mails configuré, pas de vérification possible : e-mail de l'entretien.
         email = s.compte or (None if accounts_on else brief_email(s.site_id))
         if email:  # le client retrouvera ce site avec son e-mail
@@ -518,13 +526,22 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         s.etat = "en_ligne"
         s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                       "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
+        if paid:
+            s.say("youpii", t(s, "bravo"), en_ligne=True)
+            return
         s.en_ligne["gratuit_jusqu"] = fin
-        s.say("youpii", t(s, "bravo") + "\n\n" + t(s, "gratuit_jusqu", fin=fin, prix=config.PRIX_AN), en_ligne=True)
+        s.say("youpii", t(s, "bravo") + "\n\n" + t(s, "gratuit_jusqu", fin=fin, prix=config.PRIX_AN)
+              + "\n\n" + t(s, "gratuit_admin", prix=config.PRIX_AN), en_ligne=True)
 
     def start_publication(s: ChatSession) -> None:
         """Récapitulatif avant publication : adresse gratuite, durée, offre payante."""
         s.etat = "publication"
         online = online_url(s.site_id)
+        if online and not offre.chat_editable(s.site_id):
+            s.etat = "apercu"
+            s.say("youpii", t(s, "site_gratuit_bloque", site=site_label(s.site_id), admin=online + "/wp-admin/",
+                              prix=config.PRIX_AN), choix=radio(s, "btn_offre_pro"))
+            return
         if online:
             s.publication_etape = "recap"
             s.say("youpii", t(s, "pub_maj", url=online), choix=radio(s, "btn_maj"))
@@ -536,7 +553,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 iter(address_suggestions(wanted, s.site_id)), wanted)
         s.publication_etape = "recap"
         s.say("youpii", t(s, "pub_recap", mois=config.MOIS_GRATUITS, url=f"https://{s.adresse}.{domain}",
-                          prix=config.PRIX_AN),
+                          prix=config.PRIX_AN)
+              + "\n\n" + t(s, "gratuit_admin", prix=config.PRIX_AN),
               choix=radio(s, "btn_publier", "btn_autre_adresse"))
 
     def publication_step(s: ChatSession, texte: str) -> None:
@@ -698,6 +716,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             else:
                 # Hors des boutons du récapitulatif : retour à l'aperçu (question, correction...).
                 s.etat, s.publication_etape = "apercu", ""
+                if langues.answer_key(texte, "btn_offre_pro"):
+                    say_pro_offer(s)
+                    return
                 intent = classify(texte, offer_text(s.langue))
                 if intent.intention == "publication":
                     if not parcours.online_ready():

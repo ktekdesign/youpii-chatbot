@@ -238,6 +238,22 @@ def cmd_comptes(args) -> None:
         print("Aucun compte.")
 
 
+def cmd_offre(args) -> None:
+    from . import offre
+
+    if not _store(args.site).latest():
+        sys.exit(f"Aucune version pour « {args.site} ».")
+    if args.formule:
+        try:
+            offre.set_formule(args.site, args.formule, args.fin or "")
+        except ValueError as err:
+            sys.exit(str(err))
+    data = offre.read(args.site)
+    print(f"{args.site} : formule {data.get('formule', 'aucune (pas encore en ligne)')}"
+          + (f", jusqu'au {data['fin']}" if data.get("fin") else ""))
+    print("Modifiable avec le chat : " + ("oui" if offre.chat_editable(args.site) else "non (administration WordPress)"))
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
     parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
@@ -304,6 +320,12 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("comptes", help="Lister les comptes clients et leurs sites")
     p.set_defaults(func=cmd_comptes)
+
+    p = sub.add_parser("offre", help="Voir ou changer la formule d'un site (payant après paiement reçu)")
+    p.add_argument("site")
+    p.add_argument("formule", nargs="?", choices=["gratuit", "payant"])
+    p.add_argument("--fin", help="Date de fin AAAA-MM-JJ (payant : dans 1 an par défaut)")
+    p.set_defaults(func=cmd_offre)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
     p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")
