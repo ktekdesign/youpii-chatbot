@@ -44,3 +44,19 @@ def test_schema_for_structured_output_lists_every_section():
     text = str(schema)
     for section_type in SECTION_TYPES:
         assert f"'{section_type}'" in text
+
+
+def _extra_page(i):
+    return {"titre": f"Page {i}", "slug": f"page-{i}", "sections": [
+        {"type": "actualites", "titre": "Actualités", "nombre": 3}]}
+
+
+def test_seven_pages_accepted(plan_dict):
+    plan_dict["pages"] += [_extra_page(i) for i in range(3)]
+    assert len(SitePlan.model_validate(plan_dict).pages) == 7
+
+
+def test_more_than_twelve_pages_rejected(plan_dict):
+    plan_dict["pages"] += [_extra_page(i) for i in range(9)]
+    with pytest.raises(ValidationError, match="12 pages"):
+        SitePlan.model_validate(plan_dict)

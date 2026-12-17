@@ -90,5 +90,6 @@ modèle dans le même appel. Il suffit de retirer `fallbacks` et `betas` dans
 - Une correction renvoie le plan complet. Pour réduire le coût, passer à des
   corrections ciblées sur une section.
 - Le menu du site s'appuie sur la navigation par défaut du thème.
+- La page Boutique présente les offres avec commande par WhatsApp ; le paiement en ligne (WooCommerce) viendra plus tard.
 - À venir : interface de chat web, création automatique d'un WordPress par client
   (WP-CLI), quotas, paiement Mobile Money.

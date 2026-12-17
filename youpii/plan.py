@@ -12,6 +12,10 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field, field_validator
 
+# Limite de sécurité (coût et taille de réponse), pas un choix éditorial :
+# toutes les pages demandées pendant l'entretien doivent être créées.
+MAX_PAGES = 12
+
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -247,8 +251,8 @@ class SitePlan(BaseModel):
         slugs = [p.slug for p in pages]
         if len(slugs) != len(set(slugs)):
             raise ValueError("deux pages ont le même slug")
-        if len(pages) > 6:
-            raise ValueError("6 pages au maximum dans cette version")
+        if len(pages) > MAX_PAGES:
+            raise ValueError(f"{MAX_PAGES} pages au maximum")
         return pages
 
 

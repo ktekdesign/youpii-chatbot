@@ -81,7 +81,13 @@ chiffres ou de vrais témoignages.
 Tu peux reformuler et mettre en valeur ce que le client a dit, sans ajouter de faits.
 
 Règles de structure :
-- 3 à 5 pages. La première a le slug « accueil » et commence par une section « accroche ».
+- Crée TOUTES les pages listées dans pages_souhaitees, sans en retirer ni en fusionner. \
+Si la liste est vide, propose 3 à 5 pages adaptées à l'activité. 12 pages au maximum.
+- La première page a le slug « accueil » et commence par une section « accroche ».
+- Page Blog ou Actualités : une courte introduction puis une section « actualites ».
+- Page Boutique : présente les produits ou offres connus avec une section « services », \
+puis un « appel_action » pour commander par WhatsApp ou téléphone. Le paiement en ligne \
+n'existe pas encore : ajoute « Liste des produits et prix » dans a_completer si elle manque.
 - Une page « contact » avec une section « contact ».
 - Pour une ONG : une page ou une section « don » seulement si un numéro Mobile Money est connu.
 - Boutons : préfère WhatsApp quand le numéro est connu, sinon le téléphone, sinon la page contact.
@@ -233,7 +239,7 @@ def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: 
     for attempt in range(attempts):
         response = client.beta.messages.create(
             model=config.BUILD_MODEL,
-            max_tokens=16000,
+            max_tokens=20000,
             betas=[FALLBACK_BETA],
             fallbacks="default",
             system=[{"type": "text", "text": system + SCHEMA_INSTRUCTIONS, "cache_control": {"type": "ephemeral"}}],
