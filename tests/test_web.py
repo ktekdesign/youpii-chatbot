@@ -60,7 +60,7 @@ def test_home_page(web):
 
 
 def test_full_conversation(web, brief):
-    sid = web.post("/api/sessions", json={}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     data = wait(web, sid)
     assert data["messages"][0]["texte"].startswith("Bonjour")
     assert data["etat"] == "entretien"
@@ -100,7 +100,7 @@ def test_go_online(web, brief, monkeypatch):
         return parcours.OnlineResult("https://studio.youpii.africa", 1, "admin-x", "pw", parcours.store(site_id).dir)
 
     monkeypatch.setattr(parcours, "go_online", fake_online)
-    sid = web.post("/api/sessions", json={}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web, sid)
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "go"})
     wait(web, sid)
@@ -116,7 +116,7 @@ def test_errors_are_shown_to_the_client(web, monkeypatch):
         raise ValueError("service indisponible")
 
     monkeypatch.setattr(parcours, "generate", broken)
-    sid = web.post("/api/sessions", json={}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web, sid)
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "go"})
     data = wait(web, sid)
@@ -128,13 +128,13 @@ def test_access_code(tmp_path, monkeypatch, brief):
     monkeypatch.setenv("YOUPII_WEB_CODE", "lagune")
     web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief)))
     assert web.get("/api/config").json()["code_requis"] is True
-    assert web.post("/api/sessions", json={"code": "faux"}).status_code == 403
-    assert web.post("/api/sessions", json={"code": "lagune"}).status_code == 200
+    assert web.post("/api/sessions", json={"confidentialite": True, "code": "faux"}).status_code == 403
+    assert web.post("/api/sessions", json={"confidentialite": True, "code": "lagune"}).status_code == 200
 
 
 def test_unknown_session_and_media_paths(web):
     assert web.get("/api/sessions/nope").status_code == 404
-    sid = web.post("/api/sessions", json={}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web, sid)
     assert web.get(f"/apercu/{sid}/medias/..%2Fbrief.json").status_code == 404
 
@@ -146,7 +146,7 @@ def test_site_ids_do_not_collide(tmp_path, monkeypatch):
 
 
 def test_choice_question_is_sent_to_the_page(web):
-    sid = web.post("/api/sessions", json={}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web, sid)
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "choix"})
     msg = wait(web, sid)["messages"][-1]
@@ -176,7 +176,7 @@ def test_new_client_skips_account_and_gets_one_when_online(web_comptes, brief, m
     from youpii import comptes
     from youpii.web import app as webapp
 
-    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     data = wait(web_comptes, sid)
     assert data["etat"] == "compte" and data["messages"][0]["choix"]["options"] == [webapp.OUI, webapp.NON]
     data = say(web_comptes, sid, webapp.NON)
@@ -201,7 +201,7 @@ def test_returning_client_verifies_code_then_edits_site(web_comptes, mails, plan
     (parcours.store("studio").dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
     comptes.add_site("ama@exemple.bj", "studio")
 
-    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
     say(web_comptes, sid, webapp.OUI)
     data = say(web_comptes, sid, "pas-une-adresse")
@@ -228,7 +228,7 @@ def test_returning_client_verifies_code_then_edits_site(web_comptes, mails, plan
 def test_unknown_email_gets_same_answer_and_no_mail(web_comptes, mails):
     from youpii.web import app as webapp
 
-    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
     say(web_comptes, sid, webapp.OUI)
     data = say(web_comptes, sid, "inconnu@exemple.bj")
@@ -244,7 +244,7 @@ def test_code_attempts_and_sending_are_limited(web_comptes, mails):
     from youpii.web import app as webapp
 
     comptes.add_site("ama@exemple.bj", "studio")
-    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
     say(web_comptes, sid, webapp.OUI)
     say(web_comptes, sid, "ama@exemple.bj")
@@ -316,7 +316,7 @@ def test_verified_account_new_site_goes_to_same_ispconfig_client(web_comptes, ma
 
     monkeypatch.setattr(parcours, "online_ready", lambda: True)
     monkeypatch.setattr(parcours, "go_online", fake_online)
-    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
     say(web_comptes, sid, webapp.OUI)
     say(web_comptes, sid, "ama@exemple.bj")
@@ -343,10 +343,10 @@ def test_robots_are_blocked_at_start(tmp_path, monkeypatch, brief):
 
     web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief), check_robot=check))
     assert web.get("/api/config").json()["anti_robot"] == "0xSITE"
-    r = web.post("/api/sessions", json={})
+    r = web.post("/api/sessions", json={"confidentialite": True})
     assert r.status_code == 403 and "anti-robot" in r.json()["detail"]
-    assert web.post("/api/sessions", json={"robot": "robot"}).status_code == 403
-    assert web.post("/api/sessions", json={"robot": "humain"}).status_code == 200
+    assert web.post("/api/sessions", json={"confidentialite": True, "robot": "robot"}).status_code == 403
+    assert web.post("/api/sessions", json={"confidentialite": True, "robot": "humain"}).status_code == 200
     assert checks[-1] == ("0xSECRET", "humain", "testclient")
 
 
@@ -356,7 +356,7 @@ def test_conversations_per_ip_are_limited(tmp_path, monkeypatch, brief):
     monkeypatch.delenv("YOUPII_TURNSTILE_SECRET", raising=False)
     monkeypatch.setenv("YOUPII_CONVERSATIONS_PAR_HEURE", "2")
     web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief)))
-    assert [web.post("/api/sessions", json={}).status_code for _ in range(3)] == [200, 200, 429]
+    assert [web.post("/api/sessions", json={"confidentialite": True}).status_code for _ in range(3)] == [200, 200, 429]
 
 
 def test_turnstile_check_calls_cloudflare(monkeypatch):
@@ -382,7 +382,7 @@ def test_turnstile_check_calls_cloudflare(monkeypatch):
 def test_chat_speaks_the_browser_language(web_comptes, brief):
     from youpii import langues
 
-    sid = web_comptes.post("/api/sessions", json={"langue": "pt-PT"}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True, "langue": "pt-PT"}).json()["id"]
     data = wait(web_comptes, sid)
     assert data["langue"] == "pt" and data["messages"][0]["texte"] == langues.CHAT["pt"]["compte_question"]
     assert data["messages"][0]["choix"]["options"][0] == langues.CHAT["pt"]["oui"]
@@ -396,16 +396,43 @@ def test_chat_speaks_the_browser_language(web_comptes, brief):
 
 
 def test_unknown_language_falls_back_to_french(web):
-    sid = web.post("/api/sessions", json={"langue": "xx"}).json()["id"]
+    sid = web.post("/api/sessions", json={"confidentialite": True, "langue": "xx"}).json()["id"]
     assert wait(web, sid)["langue"] == "fr"
 
 
 def test_conversation_follows_the_site_language_after_interview(web, brief, monkeypatch):
     english = brief.model_copy(update={"langue": "en"})
     web2 = TestClient(create_app(interview_factory=lambda: FakeInterview(english)))
-    sid = web2.post("/api/sessions", json={"langue": "fr"}).json()["id"]
+    sid = web2.post("/api/sessions", json={"confidentialite": True, "langue": "fr"}).json()["id"]
     wait(web2, sid)
     data = say(web2, sid, "go")
     assert data["langue"] == "en" and data["messages"][-1]["texte"].startswith("Here is your website")
     assert data["messages"][-2] == {**data["messages"][-2], "role": "etape",
                                     "texte": "I'm writing the texts and laying out your pages..."}
+
+
+# --- Politique de confidentialité ----------------------------------------------------------
+
+def test_privacy_policy_must_be_accepted(web):
+    r = web.post("/api/sessions", json={"langue": "en"})
+    assert r.status_code == 400 and "privacy policy" in r.json()["detail"]
+
+
+def test_privacy_policy_page_in_each_language(web):
+    titles = {"fr": "Politique de confidentialité", "en": "Privacy policy", "pt": "Política de privacidade",
+              "pt-BR": "Política de privacidade", "de": "Politique de confidentialité"}
+    for lang, title in titles.items():
+        page = web.get(f"/confidentialite?langue={lang}")
+        assert page.status_code == 200 and f"<h1>{title}</h1>" in page.text
+        assert "Anthropic" in page.text and 'href="mailto:contact@ktekdesign.com"' in page.text
+    assert "você" in web.get("/confidentialite?langue=pt-BR").text
+
+
+def test_consent_is_recorded_with_the_site(web):
+    import json
+
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    data = say(web, sid, "go")
+    consent = json.loads((parcours.store(data["site"]).dir / "consentement.json").read_text())
+    assert consent["version"] and consent["date"]

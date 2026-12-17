@@ -152,6 +152,7 @@ CHAT = {
         "rien_annuler": "Rien à annuler pour l'instant.",
         "pas_pret": "Votre site n'est pas encore prêt.",
         "pas_configure": "La mise en ligne n'est pas encore configurée sur ce serveur.",
+        "confidentialite": "Veuillez accepter la politique de confidentialité pour commencer.",
     },
     "en": {
         "hello_interview": "Hello, I want to create my website. Please talk to me in English.",
@@ -194,6 +195,7 @@ CHAT = {
         "rien_annuler": "Nothing to undo yet.",
         "pas_pret": "Your website is not ready yet.",
         "pas_configure": "Putting websites online is not configured on this server yet.",
+        "confidentialite": "Please accept the privacy policy to start.",
     },
     "pt": {
         "hello_interview": "Olá, quero criar o meu site. Fale comigo em português, por favor.",
@@ -236,6 +238,7 @@ CHAT = {
         "rien_annuler": "Nada para anular por agora.",
         "pas_pret": "O seu site ainda não está pronto.",
         "pas_configure": "A publicação online ainda não está configurada neste servidor.",
+        "confidentialite": "Aceite a política de privacidade para começar.",
     },
     "pt-BR": {
         "hello_interview": "Olá, quero criar meu site. Fale comigo em português do Brasil, por favor.",
@@ -278,6 +281,7 @@ CHAT = {
         "rien_annuler": "Nada para desfazer por enquanto.",
         "pas_pret": "Seu site ainda não está pronto.",
         "pas_configure": "A publicação ainda não está configurada neste servidor.",
+        "confidentialite": "Aceite a política de privacidade para começar.",
     },
 }
 

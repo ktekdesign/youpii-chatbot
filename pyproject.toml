@@ -28,4 +28,4 @@ packages = ["youpii", "youpii.web"]
 
 [tool.setuptools.package-data]
 youpii = ["wordpress_theme/youpii/*", "wordpress_theme/youpii/*/*"]
-"youpii.web" = ["static/*"]
+"youpii.web" = ["static/*", "confidentialite/*"]

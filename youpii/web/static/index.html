@@ -37,6 +37,9 @@ a{color:var(--a)}
 
 /* Accueil */
 .welcome #robot{margin:0 0 1rem}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted,#5b6475);cursor:pointer}
+.consent input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:#7c3aed}
+.consent a{color:#7c3aed;text-decoration:underline}
 .welcome{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 28px;gap:18px}
 .welcome h1{font-size:32px;line-height:1.15;margin:0;letter-spacing:-.02em;font-weight:800}
 .welcome h1 span[data-t=h1b]{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -155,6 +158,7 @@ a{color:var(--a)}
         <li><b>3</b><span data-t="s3">Mettez-le en ligne en un clic</span></li>
       </ul>
       <input class="field hidden" id="code" placeholder="Code d'accès" data-tp="code" autocomplete="off">
+      <label class="consent"><input type="checkbox" id="consent"><span><span data-t="consent">J'ai lu et j'accepte la</span> <a id="policy" target="_blank" data-t="policy">politique de confidentialité</a></span></label>
       <div id="robot" class="hidden"></div>
       <button class="btn" id="go" data-t="go">Commencer</button>
       <div class="note" id="note"></div>
@@ -194,7 +198,7 @@ const $ = id => document.getElementById(id);
 
 // --- Langue de l'interface : celle du navigateur, ou choisie en haut à droite ---------------
 const I18N = {
-  fr: {tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
+  fr: {consent:"J'ai lu et j'accepte la", policy:"politique de confidentialité", tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
     h1a:'Votre site web,', h1b:'créé en discutant.',
     intro:"Répondez à quelques questions sur votre activité. Youpii écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.",
     s1:'Parlez-nous de votre activité (10 minutes)', s2:'Découvrez votre site et demandez des changements', s3:'Mettez-le en ligne en un clic',
@@ -208,7 +212,7 @@ const I18N = {
     ph_answer:'Votre réponse...', not_configured:"La mise en ligne n'est pas configurée sur ce serveur.", version:'Version',
     robot_err:'Vérification anti-robot impossible. Rechargez la page.', confirm_new:'Commencer un nouveau site ? La conversation actuelle sera fermée.',
     confirm_publish:'Mettre votre site en ligne maintenant ? Cela prend quelques minutes.', send:'Envoyer', error:'Erreur'},
-  en: {tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
+  en: {consent:'I have read and accept the', policy:'privacy policy', tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
     h1a:'Your website,', h1b:'built by chatting.',
     intro:'Answer a few questions about your business. Youpii writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
     s1:'Tell us about your business (10 minutes)', s2:'See your website and ask for changes', s3:'Put it online in one click',
@@ -222,7 +226,7 @@ const I18N = {
     ph_answer:'Your answer...', not_configured:'Putting websites online is not configured on this server.', version:'Version',
     robot_err:'Anti-robot check unavailable. Please reload the page.', confirm_new:'Start a new website? The current conversation will be closed.',
     confirm_publish:'Put your website online now? It takes a few minutes.', send:'Send', error:'Error'},
-  pt: {tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
+  pt: {consent:'Li e aceito a', policy:'política de privacidade', tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
     h1a:'O seu site,', h1b:'criado a conversar.',
     intro:'Responda a algumas perguntas sobre a sua atividade. O Youpii escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
     s1:'Fale-nos da sua atividade (10 minutos)', s2:'Veja o seu site e peça alterações', s3:'Ponha-o online com um clique',
@@ -236,7 +240,7 @@ const I18N = {
     ph_answer:'A sua resposta...', not_configured:'A publicação online não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     confirm_publish:'Pôr o seu site online agora? Demora alguns minutos.', send:'Enviar', error:'Erro'},
-  'pt-BR': {tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
+  'pt-BR': {consent:'Li e aceito a', policy:'política de privacidade', tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
     h1a:'Seu site,', h1b:'criado conversando.',
     intro:'Responda algumas perguntas sobre o seu negócio. O Youpii escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
     s1:'Conte sobre o seu negócio (10 minutos)', s2:'Veja seu site e peça mudanças', s3:'Coloque no ar com um clique',
@@ -266,6 +270,7 @@ function setLang(code) {
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T(e.dataset.t));
   document.querySelectorAll('[data-tp]').forEach(e => e.placeholder = T(e.dataset.tp));
   document.querySelectorAll('[data-ta]').forEach(e => e.setAttribute('aria-label', T(e.dataset.ta)));
+  $('policy').href = '/confidentialite?langue=' + encodeURIComponent(lang);
 }
 const AVATAR = '<span class="av"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg></span>';
 let sid = localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
@@ -422,27 +427,32 @@ function reset() {
 }
 
 async function start() {
-  $('note').textContent = ''; $('go').disabled = true;
+  $('note').textContent = ''; starting = true; updateGo();
   try {
-    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang})).id;
+    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang, confidentialite: $('consent').checked})).id;
     localStorage.setItem('youpii_sid', sid);
     showChat(); render(); poll();
   } catch (e) { $('note').textContent = e.message; }
   // Un jeton anti-robot ne sert qu'une fois : on en redemande un.
-  if (robotWidget !== null) { robotToken = ''; window.turnstile.reset(robotWidget); }
-  $('go').disabled = robotWidget !== null && !robotToken;
+  if (robotWidget !== null && robotWidget !== -1) { robotToken = ''; window.turnstile.reset(robotWidget); }
+  starting = false; updateGo();
 }
+let starting = false;
+function updateGo() {
+  $('go').disabled = starting || !$('consent').checked || (robotWidget !== null && !robotToken);
+}
+$('consent').onchange = updateGo;
 
 // Vérification anti-robot Cloudflare Turnstile (le plus souvent invisible pour le client).
 let robotToken = '', robotWidget = null;
 function setupRobot(siteKey) {
   $('robot').classList.remove('hidden');
-  $('go').disabled = true;
+  robotWidget = -1; updateGo();  // en attente du widget
   window.onTurnstileLoad = () => {
     robotWidget = window.turnstile.render('#robot', {
       sitekey: siteKey, language: lang.toLowerCase(), action: 'chat',
-      callback: t => { robotToken = t; $('go').disabled = false; },
-      'expired-callback': () => { robotToken = ''; $('go').disabled = true; },
+      callback: t => { robotToken = t; updateGo(); },
+      'expired-callback': () => { robotToken = ''; updateGo(); },
       'error-callback': () => { $('note').textContent = T('robot_err'); },
     });
   };
@@ -494,6 +504,7 @@ $('seg').onclick = e => {
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) tab(b.dataset.tab); };
 
 setLang(lang);
+updateGo();
 $('lang').onchange = e => {
   setLang(e.target.value);
   if (sid) { api('/api/sessions/' + sid + '/langue', {langue: lang}).catch(() => {}); st.langue = lang; render(); }

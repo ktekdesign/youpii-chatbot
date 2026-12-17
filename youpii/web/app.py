@@ -28,6 +28,8 @@ from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
+POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
+POLICY_VERSION = "2026-12-17"  # à changer quand le texte de la politique change
 
 MAX_TEXT = 2000  # caractères par message
 MAX_TURNS = 80  # messages du client par session (le coût de l'API reste borné)
@@ -84,6 +86,7 @@ class ChatSession:
     compte_etape: str = ""  # question, email, code, site
     code: object = None
     sites_proposes: dict = field(default_factory=dict)
+    consentement: dict = field(default_factory=dict)  # version et date de la politique acceptée
     vu: float = field(default_factory=time.time)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -106,6 +109,7 @@ class ChatSession:
 
 class Start(BaseModel):
     code: str = ""
+    confidentialite: bool = False  # politique de confidentialité acceptée
     langue: str = Field(default="fr", max_length=10)
     robot: str = Field(default="", max_length=2048)  # jeton Cloudflare Turnstile
 
@@ -170,6 +174,41 @@ def t(s: "ChatSession", key: str, **values) -> str:
     return langues.chat_text(s.langue, key, **values)
 
 
+def policy_html(lang: str) -> str:
+    """Page de la politique de confidentialité, à partir du Markdown simple de confidentialite/."""
+    from html import escape
+
+    path = POLICY_DIR / f"{lang}.md"
+    if not path.exists():
+        path = POLICY_DIR / "fr.md"
+    out, in_list = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.rstrip()
+        if line.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{escape(line[2:])}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if line.startswith("## "):
+            out.append(f"<h2>{escape(line[3:])}</h2>")
+        elif line.startswith("# "):
+            out.append(f"<h1>{escape(line[2:])}</h1>")
+        elif line:
+            out.append(f"<p>{escape(line)}</p>")
+    if in_list:
+        out.append("</ul>")
+    body = "\n".join(out).replace("contact@ktekdesign.com", '<a href="mailto:contact@ktekdesign.com">contact@ktekdesign.com</a>')
+    return (f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'><title>Youpii</title>"
+            "<style>body{font:16px/1.6 system-ui,sans-serif;color:#1d2433;max-width:760px;margin:0 auto;padding:32px 20px}"
+            "h1{font-size:28px;line-height:1.2}h2{font-size:19px;margin-top:2em}a{color:#7c3aed}</style></head>"
+            f"<body>{body}</body></html>")
+
+
 def site_label(site_id: str) -> str:
     """« Nom du site (adresse) » pour la liste des sites d'un compte."""
     import json
@@ -206,6 +245,19 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
     app = FastAPI(title="Youpii", docs_url=None, redoc_url=None)
 
+    def purge() -> None:
+        """Efface les conversations inactives depuis plus de 24 h (promis dans la politique)."""
+        now = time.time()
+        for sid in [k for k, v in list(sessions.items()) if now - v.vu > SESSION_TTL and not v.occupe]:
+            sessions.pop(sid, None)
+
+    def purge_loop() -> None:
+        while True:
+            time.sleep(600)
+            purge()
+
+    threading.Thread(target=purge_loop, daemon=True).start()
+
     def get(sid: str) -> ChatSession:
         s = sessions.get(sid)
         if not s:
@@ -236,6 +288,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def build(s: ChatSession, brief) -> None:
         s.langue = langues.langue(brief.langue)  # la langue choisie pendant l'entretien
         s.site_id = parcours.reserve_site_id(brief.nom)
+        import json
+
+        consent_file = parcours.store(s.site_id).dir / "consentement.json"
+        consent_file.write_text(json.dumps(s.consentement), encoding="utf-8")
         s.version, plan = parcours.generate(brief, s.site_id, progress=step(s))
         s.etat = "apercu"
         message = t(s, "site_pret")
@@ -323,6 +379,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def index():
         return (STATIC / "index.html").read_text(encoding="utf-8")
 
+    @app.get("/confidentialite", response_class=HTMLResponse)
+    def privacy(langue: str = "fr"):
+        return policy_html(langues.langue(langue))
+
     @app.get("/api/config")
     def web_config():
         return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready(),
@@ -337,14 +397,15 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         ip = (request.headers.get("cf-connecting-ip") or (request.client.host if request.client else ""))[:64]
         if access_code and not secrets.compare_digest(body.code.strip(), access_code):
             raise HTTPException(403, langues.chat_text(lang, "code_acces"))
+        if not body.confidentialite:
+            raise HTTPException(400, langues.chat_text(lang, "confidentialite"))
         if robot_secret and not is_human(robot_secret, body.robot, ip):
             raise HTTPException(403, langues.chat_text(lang, "robot"))
         if not per_ip.allow(ip):
             raise HTTPException(429, langues.chat_text(lang, "trop_conversations"))
-        now = time.time()
-        for sid in [k for k, v in sessions.items() if now - v.vu > SESSION_TTL and not v.occupe]:
-            sessions.pop(sid, None)
-        s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview(), langue=lang)
+        purge()
+        s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview(), langue=lang,
+                        consentement={"version": POLICY_VERSION, "date": time.strftime("%Y-%m-%d %H:%M:%S")})
         sessions[s.id] = s
         if accounts_on:
             # Avant l'entretien : le client a-t-il déjà un compte ?

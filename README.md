@@ -139,6 +139,15 @@ la langue du navigateur au départ, un sélecteur FR/EN/PT/BR en haut à droite,
 conversation, sauf demande contraire (`langue` du brief : fr, en, pt ou pt-BR) ; les textes
 fixes du site (menu, formulaire, pied de page) et la langue de WordPress suivent.
 
+### Politique de confidentialité
+
+Avant de commencer, le client coche « J'ai lu et j'accepte la politique de
+confidentialité » (le serveur refuse sinon). Le texte est servi sur `/confidentialite`
+en fr, en, pt et pt-BR, depuis `youpii/web/confidentialite/<langue>.md` (titres `#`/`##`,
+listes `- `, paragraphes). La version acceptée et la date sont gardées avec chaque site
+(`consentement.json`). Après une modification du texte, changer `POLICY_VERSION` dans
+`youpii/web/app.py`. Les conversations inactives sont effacées de la mémoire après 24 h.
+
 ### Anti-robots
 
 Avec `YOUPII_TURNSTILE_SITE` et `YOUPII_TURNSTILE_SECRET` (Cloudflare Turnstile,
