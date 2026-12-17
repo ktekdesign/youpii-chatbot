@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.6');
+define('YOUPII_THEME_VERSION', '0.4.7');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -182,7 +182,7 @@ function youpii_theme_contact(WP_REST_Request $request) {
     }
 
     // Au plus 5 messages par heure depuis une même adresse.
-    $key = 'youpii_rl_' . md5($_SERVER['REMOTE_ADDR'] ?? '');
+    $key = 'youpii_rl_' . md5(youpii_theme_client_ip());
     $count = (int) get_transient($key);
     if ($count >= 5) {
         return youpii_theme_redirect($back . '#yp-erreur');
@@ -420,3 +420,51 @@ add_filter('wp_robots', function ($robots) {
     }
     return $robots;
 });
+
+/* ---------------------------------------------------------------------------------------
+ * Adresse IP du visiteur. Derrière Cloudflare, REMOTE_ADDR est celle de Cloudflare (la même
+ * pour beaucoup de visiteurs) : on lit alors CF-Connecting-IP, mais seulement si la requête
+ * vient vraiment de Cloudflare (sinon n'importe qui pourrait inventer cet en-tête).
+ * ------------------------------------------------------------------------------------- */
+const YOUPII_CLOUDFLARE_IPS = [
+    '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+    '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+    '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+    '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+    '2a06:98c0::/29', '2c0f:f248::/32',
+];
+
+function youpii_theme_ip_in_range($ip, $cidr)
+{
+    list($subnet, $bits) = explode('/', $cidr);
+    $ip_bin = @inet_pton($ip);
+    $net_bin = @inet_pton($subnet);
+    if ($ip_bin === false || $net_bin === false || strlen($ip_bin) !== strlen($net_bin)) {
+        return false;
+    }
+    $bits = (int) $bits;
+    $bytes = intdiv($bits, 8);
+    if (substr($ip_bin, 0, $bytes) !== substr($net_bin, 0, $bytes)) {
+        return false;
+    }
+    $rest = $bits % 8;
+    if ($rest === 0) {
+        return true;
+    }
+    $mask = chr((0xFF << (8 - $rest)) & 0xFF);
+    return (($ip_bin[$bytes] & $mask) === ($net_bin[$bytes] & $mask));
+}
+
+function youpii_theme_client_ip()
+{
+    $remote = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+    $forwarded = isset($_SERVER['HTTP_CF_CONNECTING_IP']) ? trim((string) $_SERVER['HTTP_CF_CONNECTING_IP']) : '';
+    if ($forwarded !== '' && filter_var($forwarded, FILTER_VALIDATE_IP)) {
+        foreach (YOUPII_CLOUDFLARE_IPS as $range) {
+            if (youpii_theme_ip_in_range($remote, $range)) {
+                return $forwarded;
+            }
+        }
+    }
+    return $remote;
+}

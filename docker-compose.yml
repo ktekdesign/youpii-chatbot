@@ -17,6 +17,13 @@ services:
       YOUPII_SSH_KEY: /donnees/ssh/id_ed25519
     volumes:
       - /opt/youpii/donnees:/donnees
+    # Le chat (Chromium pour lire les sites exemples) ne doit jamais ralentir les sites des
+    # clients sur le même serveur : CPU et mémoire plafonnés (réglables à l'installation,
+    # ex. YOUPII_CPUS=3 YOUPII_RAM=3g docker compose up -d).
+    cpus: ${YOUPII_CPUS:-2}
+    mem_limit: ${YOUPII_RAM:-2g}
+    pids_limit: 512
+    shm_size: 512m
     read_only: true
     tmpfs:
       - /tmp

@@ -34,6 +34,15 @@ PRO_EMAIL_GO = float(os.environ.get("YOUPII_PRO_EMAIL_GO", "5"))  # taille maxim
 # Serveur de messagerie des clients (IMAP/SMTP, enregistrement MX) et adresse du webmail.
 MAIL_HOTE = os.environ.get("YOUPII_MAIL_HOTE", "")
 WEBMAIL_URL = os.environ.get("YOUPII_WEBMAIL_URL", "")
+# Liaison Cloudflare -> serveur : « strict » (chiffrée, certificat d'origine Cloudflare posé sur
+# chaque site ; le jeton Cloudflare doit avoir « SSL and Certificates : Edit ») ou « flexible »
+# (en clair entre Cloudflare et le serveur, ancien fonctionnement).
+SSL_MODE = "strict" if os.environ.get("YOUPII_SSL", "flexible").strip().lower() == "strict" else "flexible"
+# Délivrabilité des e-mails des domaines Pro : SPF (ajout possible, ex. « include:spf.brevo.com »
+# si le serveur relaie son courrier), politique DMARC, sélecteur DKIM.
+SPF_EXTRA = os.environ.get("YOUPII_SPF_EXTRA", "").strip()
+DMARC = os.environ.get("YOUPII_DMARC", "v=DMARC1; p=quarantine; adkim=r; aspf=r").strip()
+DKIM_SELECTOR = os.environ.get("YOUPII_DKIM_SELECTOR", "default").strip() or "default"
 
 # Expiration : rappels par e-mail N jours avant la fin, suppression des sites gratuits expirés.
 RAPPELS_JOURS = [int(x) for x in os.environ.get("YOUPII_RAPPELS_JOURS", "30,7,1").split(",") if x.strip()]

@@ -15,7 +15,9 @@ def test_contact_endpoint_with_wordpress_stubs():
     assert lines[1] == "303 https://site.test/x/#yp-erreur"  # nom manquant, pas de redirection externe
     assert lines[2] == "303 https://site.test/contact/#yp-envoye"  # robot : faux succès, rien envoyé
     assert "2 mails" in out
-    assert lines[-1] == "303 https://site.test/contact/#yp-erreur"  # limite atteinte
+    assert lines[-4] == "303 https://site.test/contact/#yp-erreur"  # limite atteinte
+    # IP réelle du visiteur seulement si la requête vient de Cloudflare
+    assert lines[-3:] == ["41.85.160.10", "41.85.160.10", "5.6.7.8"]
 
 
 def test_theme_zip(tmp_path, monkeypatch):

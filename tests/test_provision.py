@@ -85,7 +85,7 @@ class FakeISPConfig:
             return ok(12)
         if method == "sites_database_user_add":
             return ok(3)
-        if method in ("sites_database_add", "logout"):
+        if method in ("sites_database_add", "logout", "sites_web_domain_update"):
             return ok(True)
         raise AssertionError(method)
 
@@ -103,6 +103,11 @@ class FakeCloudflare:
         self.requests.append((request.method, request.url.path))
         if "/rulesets" in request.url.path:
             return self.rulesets(request)
+        if request.url.path.endswith("/certificates"):
+            body = json.loads(request.content)
+            assert body["request_type"] == "origin-rsa" and "BEGIN CERTIFICATE REQUEST" in body["csr"]
+            self.certificates = getattr(self, "certificates", []) + [body["hostnames"]]
+            return httpx.Response(200, json={"success": True, "result": {"certificate": "-----BEGIN CERTIFICATE-----\nX\n"}})
         if request.url.path.endswith("/purge_cache"):
             self.purged = json.loads(request.content)["hosts"]
             return httpx.Response(200, json={"success": True, "result": {"id": "p"}})
@@ -552,3 +557,29 @@ def test_provisioning_sets_cache_rules_and_purge_key(tmp_path):
     assert site.purge_secret
     cmd = next(c for c in shell.commands if "youpii_purge_key" in c)
     assert "/api/purge/studio-lagune" in cmd and site.purge_secret in cmd
+
+
+def test_strict_ssl_installs_origin_certificate_before_rule(tmp_path, monkeypatch):
+    from youpii import config
+
+    monkeypatch.setattr(config, "SSL_MODE", "strict")
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path / "versions"))
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    site = _site("lagune", "youpii.africa")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    update = dict(ispc.calls)["sites_web_domain_update"]["params"]
+    assert update["ssl"] == "y" and update["ssl_letsencrypt"] == "n" and "BEGIN CERTIFICATE" in update["ssl_cert"]
+    assert "BEGIN RSA PRIVATE KEY" in update["ssl_key"] and "sys_userid" not in update
+    assert cf.certificates == [["youpii.africa", "*.youpii.africa"]]
+    rules = cf.ruleset["rules"]
+    assert [r["description"] for r in rules] == [Cloudflare.RULE_NAMES["strict"]]
+    assert rules[0]["action_parameters"] == {"ssl": "strict"} and "lagune.youpii.africa" in rules[0]["expression"]
+    key = tmp_path / "ssl" / "youpii.africa.key"
+    assert key.exists() and (key.stat().st_mode & 0o777) == 0o600
+    assert "ssl_origine" in site.etapes
+    # Un deuxième site réutilise le même certificat (aucune nouvelle demande)
+    ispc2 = FakeISPConfig()
+    provisioner(ispc2, cf, FakeShell()).run(brief(), _site("autre", "youpii.africa"), str(zip_path))
+    assert len(cf.certificates) == 1

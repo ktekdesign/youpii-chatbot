@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import comptes, config, offre, parcours
-from .provision import OnlineSite, ProvisionConfig, ProvisionError, Provisioner, clean_domain, password
+from .provision import (WEB_READONLY, OnlineSite, ProvisionConfig, ProvisionError, Provisioner, clean_domain,
+                        origin_cert, password, ssl_params)
 
 log = logging.getLogger("youpii.pro")
 
@@ -48,11 +49,46 @@ def extension_allowed(domain: str) -> bool:
     return any(domain.endswith("." + ext) for ext in config.PRO_EXTENSIONS)
 
 
-def dns_records(domain: str, cfg: ProvisionConfig) -> list[str]:
+def spf_value() -> str:
+    extra = f" {config.SPF_EXTRA}" if config.SPF_EXTRA else ""
+    return f"v=spf1 mx a:{config.MAIL_HOTE}{extra} ~all"
+
+
+def dkim_keys() -> tuple[str, str, str]:
+    """Clé DKIM (RSA 2048) : (privée PEM pour ISPConfig, publique PEM, valeur DNS « v=DKIM1; ... »)."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                serialization.NoEncryption()).decode()
+    public_der = key.public_key().public_bytes(serialization.Encoding.DER,
+                                               serialization.PublicFormat.SubjectPublicKeyInfo)
+    public = key.public_key().public_bytes(serialization.Encoding.PEM,
+                                           serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    return private, public, f"v=DKIM1; t=s; k=rsa; p={base64.b64encode(public_der).decode()}"
+
+
+def mail_dns(domain: str, dkim: str = "") -> list[tuple[str, str, str]]:
+    """Enregistrements de messagerie : MX, SPF, DKIM (si connu), DMARC."""
+    if not config.MAIL_HOTE:
+        return []
+    records = [("MX", domain, config.MAIL_HOTE), ("TXT", domain, spf_value())]
+    if dkim:
+        records.append(("TXT", f"{config.DKIM_SELECTOR}._domainkey.{domain}", dkim))
+    if config.DMARC:
+        records.append(("TXT", f"_dmarc.{domain}", config.DMARC))
+    return records
+
+
+def dns_records(domain: str, cfg: ProvisionConfig, dkim: str = "") -> list[str]:
     records = [f"A     {domain}      -> {cfg.vps_ip}", f"A     www.{domain}  -> {cfg.vps_ip}"]
-    if config.MAIL_HOTE:
-        records += [f"MX    {domain}      -> {config.MAIL_HOTE} (priorité 10)",
-                    f'TXT   {domain}      -> "v=spf1 mx a:{config.MAIL_HOTE} ~all"']
+    for kind, name, value in mail_dns(domain, dkim):
+        suffix = " (priorité 10)" if kind == "MX" else ""
+        shown = value if kind == "MX" else f'"{value}"'
+        records.append(f"{kind:<5} {name} -> {shown}{suffix}")
     return records
 
 
@@ -89,11 +125,10 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             progress(f"DNS de {domain} sur Cloudflare...")
             for name in (domain, "www." + domain):
                 zone.ensure_a_record(name, cfg.vps_ip)
-                zone.ensure_flexible_ssl(name)
+                zone.ensure_ssl(name, config.SSL_MODE)
                 zone.ensure_cache_rules(name)
-            if config.MAIL_HOTE:
-                zone.ensure_record("MX", domain, config.MAIL_HOTE, priority=10)
-                zone.ensure_record("TXT", domain, f"v=spf1 mx a:{config.MAIL_HOTE} ~all")
+            for kind, name, value in mail_dns(domain):  # DKIM : ajouté avec la messagerie (étape 4)
+                zone.ensure_record(kind, name, value, priority=10 if kind == "MX" else None)
         elif not result.bascule and not force_dns and not points_to(domain, cfg.vps_ip):
             result.dns_a_faire = dns_records(domain, cfg)
             offre.update(site_id, domaine_en_attente=domain)
@@ -108,11 +143,13 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
         if not result.bascule:
             progress(f"Site web {domain} dans ISPConfig...")
             web = prov.ispc.call("sites_web_domain_get", primary_id=site.ispc_domain_id)
-            params = {k: v for k, v in web.items() if k not in ("domain_id", "sys_userid", "sys_groupid",
-                                                                   "sys_perm_user", "sys_perm_group", "sys_perm_other")}
+            params = {k: v for k, v in web.items() if k not in WEB_READONLY}
             params.update({"domain": domain, "subdomain": "www"})
             if not zone:  # pas de Cloudflare devant : certificat Let's Encrypt sur le VPS
                 params.update({"ssl": "y", "ssl_letsencrypt": "y", "rewrite_to_https": "y"})
+            elif config.SSL_MODE == "strict":  # Cloudflare en strict : certificat d'origine du domaine
+                cert, key = origin_cert(zone, domain)
+                params.update(ssl_params(domain, cert, key))
             prov.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
                            primary_id=site.ispc_domain_id, params=params)
             prov.raise_limits(site.ispc_client_id, {"limit_web_aliasdomain": 1})
@@ -151,12 +188,21 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
                 "limit_maildomain": 1, "limit_mailbox": config.PRO_EMAILS,
                 "limit_mailquota": int(config.PRO_EMAILS * config.PRO_EMAIL_GO * 1024),
             })
+            # Signature DKIM des e-mails envoyés (ISPConfig signe avec la clé privée) : sans
+            # elle, Gmail et Outlook classent souvent les messages en spam.
+            dkim_private, dkim_public, dkim_dns = dkim_keys()
             mail_id = prov.ispc.call("mail_domain_add", client_id=site.ispc_client_id, params={
                 "server_id": cfg.ispc_server_id, "domain": domain, "active": "y",
-                "dkim": "n", "dkim_selector": "default", "dkim_private": "", "dkim_public": "",
-                "relay_host": "", "relay_user": "", "relay_pass": "",
+                "dkim": "y", "dkim_selector": config.DKIM_SELECTOR, "dkim_private": dkim_private,
+                "dkim_public": dkim_public, "relay_host": "", "relay_user": "", "relay_pass": "",
             })
-            offre.update(site_id, mail_domain_id=int(mail_id))
+            offre.update(site_id, mail_domain_id=int(mail_id), dkim_dns=dkim_dns)
+            mail_zone = None if not config.MAIL_HOTE else prov.cf.zone_for(domain)
+            if mail_zone:
+                mail_zone.ensure_record("TXT", f"{config.DKIM_SELECTOR}._domainkey.{domain}", dkim_dns)
+            elif config.MAIL_HOTE:
+                # DNS chez le registraire du client : il recevra tous les enregistrements à créer.
+                result.dns_a_faire = dns_records(domain, cfg, dkim_dns)
     finally:
         try:
             prov.ispc.logout()

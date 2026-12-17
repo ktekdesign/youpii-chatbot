@@ -371,7 +371,8 @@ ne le partagez pas et ne le mettez pas dans Git.**
   Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpii.
 - Accès SSH en **root** par clé (Youpii lance WP-CLI au nom de l'utilisateur du site).
 - Cloudflare : un jeton API avec les droits *Zone > DNS > Edit*, *Zone > Config Rules > Edit*,
-  *Zone > Cache Rules > Edit* et *Zone > Cache Purge > Purge* sur la zone du domaine de base
+  *Zone > Cache Rules > Edit*, *Zone > Cache Purge > Purge* et *Zone > SSL and Certificates > Edit*
+  (certificats d'origine, mode strict) sur la zone du domaine de base
   (et sur les zones des domaines propres des clients Pro).
 
 Cache agressif : à chaque mise en ligne, Youpii pose deux règles de cache Cloudflare qui listent
@@ -403,6 +404,26 @@ Youpii, et quand le client modifie son site dans l'admin WordPress : le thème a
 
 Si ISPConfig refuse la création du site web (champ manquant), copiez les valeurs d'un site
 créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
+
+### Lancement : sécurité, sauvegardes, e-mails
+
+- **SSL strict** (`YOUPII_SSL=strict`, conseillé sur un serveur neuf) : la liaison Cloudflare -> serveur
+  est chiffrée. Youpii demande une fois un certificat d'origine Cloudflare (15 ans) pour
+  `<domaine>` et `*.<domaine>`, le garde dans `donnees/ssl/` (lisible par Youpii seulement), le
+  pose sur chaque site dans ISPConfig, puis passe le site en « Full (strict) » chez Cloudflare.
+  Les domaines Pro gérés dans Cloudflare reçoivent leur propre certificat d'origine.
+- **Sauvegardes** : `sh deploy/sauvegarde.sh installer` (restic, chiffré, vers un stockage objet
+  S3), puis une sauvegarde chaque nuit à 3 h ; `sh deploy/sauvegarde.sh test` pour une
+  restauration d'essai. Garder le mot de passe restic hors du serveur.
+- **E-mails** : les domaines Pro reçoivent MX, SPF, DKIM (clé créée par Youpii, signée par
+  ISPConfig) et DMARC (`YOUPII_DMARC`, `YOUPII_SPF_EXTRA`, `YOUPII_DKIM_SELECTOR`).
+  `sh deploy/verifier-email.sh [domaine]` vérifie le reverse DNS, les listes noires, le port 25
+  et les enregistrements du domaine. Les e-mails de Youpii (codes) passent par `YOUPII_SMTP_*` :
+  un service d'envoi (Brevo, Mailgun, SES) dont le domaine expéditeur est authentifié.
+- **Ressources** : le conteneur est plafonné (`YOUPII_CPUS`, défaut 2 ; `YOUPII_RAM`, défaut 2g)
+  pour ne jamais ralentir les sites clients du même serveur.
+- **Formulaires** : la limite anti-spam du formulaire de contact utilise la vraie IP du visiteur
+  (en-tête `CF-Connecting-IP`, accepté seulement depuis les adresses de Cloudflare).
 
 ## Tests
 

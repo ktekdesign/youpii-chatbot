@@ -29,3 +29,10 @@ show($cb(new WP_REST_Request(['nom'=>'Kofi','email'=>'k@x.bj','message'=>"Salut\
 echo count($GLOBALS['mails'])." mails\n";
 for($i=0;$i<5;$i++) $last=$cb(new WP_REST_Request(['nom'=>'A','telephone'=>'1','message'=>'m','retour'=>'/contact/']));
 show($last);
+// IP du visiteur derrière Cloudflare
+$_SERVER['REMOTE_ADDR'] = '172.70.1.2'; $_SERVER['HTTP_CF_CONNECTING_IP'] = '41.85.160.10';
+echo youpii_theme_client_ip()."\n";
+$_SERVER['REMOTE_ADDR'] = '2a06:98c1::5';
+echo youpii_theme_client_ip()."\n";
+$_SERVER['REMOTE_ADDR'] = '5.6.7.8';  // pas Cloudflare : en-tête ignoré
+echo youpii_theme_client_ip()."\n";

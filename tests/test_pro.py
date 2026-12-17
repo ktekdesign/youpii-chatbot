@@ -60,6 +60,13 @@ class FakeZone:
     def ensure_flexible_ssl(self, name):
         self.records.append(("SSL", name))
 
+    def ensure_ssl(self, name, mode="flexible"):
+        self.records.append(("SSL", name, mode))
+
+    def origin_certificate(self, hostnames):
+        self.records.append(("CERT", tuple(hostnames)))
+        return "CERT-PEM", "KEY-PEM"
+
     def ensure_cache_rules(self, name):
         self.records.append(("CACHE", name))
 
@@ -136,6 +143,11 @@ def test_activate_with_cloudflare_zone(site):
     alias = dict(prov.ispc.calls)["sites_web_aliasdomain_add"]["params"]
     assert alias["domain"] == "s.youpii.africa" and alias["redirect_path"] == "https://atelier.com/"
     assert "mail_domain_add" in names
+    mail = dict(prov.ispc.calls)["mail_domain_add"]["params"]
+    assert mail["dkim"] == "y" and "BEGIN RSA PRIVATE KEY" in mail["dkim_private"]
+    dkim = [r for r in zone.records if r[1] == "default._domainkey.atelier.com"]
+    assert dkim and dkim[0][2].startswith("v=DKIM1; t=s; k=rsa; p=MII")
+    assert ("TXT", "_dmarc.atelier.com", "v=DMARC1; p=quarantine; adkim=r; aspf=r") in zone.records
     assert any("search-replace https://s.youpii.africa https://atelier.com" in c for c in shell.commands)
     data = offre.read(site)
     assert data["domaine"] == "atelier.com" and data["mail_domain_id"] and data["ancien_domaine"] == "s.youpii.africa"
@@ -158,6 +170,9 @@ def test_activate_waits_for_dns_then_uses_letsencrypt(site):
     result = pro.activate(site, "atelier.bj", prov=prov, points_to=lambda d, ip: True)
     assert result.bascule
     assert dict(prov.ispc.calls)["sites_web_domain_update"]["params"]["ssl_letsencrypt"] == "y"
+    # Pas de Cloudflare : le client reçoit aussi les enregistrements DKIM et DMARC à créer
+    assert any("default._domainkey.atelier.bj" in r and "v=DKIM1" in r for r in result.dns_a_faire)
+    assert any("_dmarc.atelier.bj" in r for r in result.dns_a_faire)
 
 
 def test_confirmation_goes_to_account(site):
@@ -251,3 +266,15 @@ def test_domain_of_another_client_is_refused(site, plan):
     with pytest.raises(ProvisionError, match="autre client"):
         pro.activate(site, "boutique.com", prov=prov)
     assert "sites_web_domain_update" not in prov.ispc.names() and not shell.commands
+
+
+def test_activate_strict_ssl_uses_origin_certificate(site, monkeypatch):
+    monkeypatch.setattr(config, "SSL_MODE", "strict")
+    offre.set_formule(site, "payant")
+    zone = FakeZone()
+    prov, shell = provisioner(zone)
+    pro.activate(site, "atelier.com", prov=prov)
+    update = dict(prov.ispc.calls)["sites_web_domain_update"]["params"]
+    assert update["ssl_cert"] == "CERT-PEM" and update["ssl_letsencrypt"] == "n"
+    assert ("CERT", ("atelier.com", "*.atelier.com")) in zone.records
+    assert ("SSL", "atelier.com", "strict") in zone.records

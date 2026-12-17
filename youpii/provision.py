@@ -218,23 +218,53 @@ class Cloudflare:
             self._call("PATCH", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules/{rule['id']}",
                        json=build(hosts))
 
-    # Les sites n'ont pas de certificat sur le VPS : Cloudflare doit leur parler en HTTP
-    # (SSL « Flexible »), même si le reste de la zone est en « Full ». Une seule règle de
-    # configuration, « Youpii », liste tous les sous-domaines créés.
+    # Mode SSL entre Cloudflare et le serveur, par site : « flexible » (le serveur parle en HTTP)
+    # ou « strict » (HTTPS avec un certificat d'origine Cloudflare posé sur le site). Une règle
+    # de configuration par mode liste les sites concernés.
     RULE_NAME = "Youpii : SSL flexible pour les sites clients"
+    RULE_NAMES = {"flexible": RULE_NAME, "strict": "Youpii : SSL strict pour les sites clients"}
     PHASE = "http_config_settings"
 
-    def ensure_flexible_ssl(self, name: str) -> None:
-        self._ensure_host_rule(self.PHASE, self.RULE_NAME, self._rule, name)
+    def ensure_ssl(self, name: str, mode: str = "flexible") -> None:
+        self._ensure_host_rule(self.PHASE, self.RULE_NAMES[mode], lambda hosts: self._rule(hosts, mode), name)
 
-    def _rule(self, hosts: list[str]) -> dict:
+    def ensure_flexible_ssl(self, name: str) -> None:
+        self.ensure_ssl(name, "flexible")
+
+    def _rule(self, hosts: list[str], mode: str = "flexible") -> dict:
         return {
             "action": "set_config",
-            "action_parameters": {"ssl": "flexible"},
+            "action_parameters": {"ssl": mode},
             "expression": _host_in(hosts),
-            "description": self.RULE_NAME,
+            "description": self.RULE_NAMES[mode],
             "enabled": True,
         }
+
+    def origin_certificate(self, hostnames: list[str]) -> tuple[str, str]:
+        """Certificat d'origine Cloudflare (15 ans) pour ces noms : (certificat PEM, clé PEM).
+        La clé privée est créée ici et ne quitte jamais le serveur (seule la demande CSR part)."""
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        csr = (
+            x509.CertificateSigningRequestBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostnames[0])]))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(h) for h in hostnames]), critical=False)
+            .sign(key, hashes.SHA256())
+        )
+        body = {
+            "csr": csr.public_bytes(serialization.Encoding.PEM).decode(),
+            "hostnames": hostnames,
+            "request_type": "origin-rsa",
+            "requested_validity": 5475,
+        }
+        cert = self._call("POST", "/certificates", json=body)["result"]["certificate"]
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                serialization.NoEncryption()).decode()
+        return cert, pem
 
     # Cache agressif (règles de cache Cloudflare, disponibles sur l'offre gratuite) :
     # - pages HTML gardées 7 jours en périphérie, 5 minutes dans le navigateur, sauf
@@ -366,6 +396,10 @@ class ISPConfig:
     def web_domain_by_name(self, domain: str) -> dict | None:
         result = self.call("sites_web_domain_get", primary_id={"domain": domain})
         return result[0] if result else None
+
+
+# Champs de sites_web_domain_get à ne pas renvoyer dans sites_web_domain_update.
+WEB_READONLY = ("domain_id", "sys_userid", "sys_groupid", "sys_perm_user", "sys_perm_group", "sys_perm_other")
 
 
 def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
@@ -654,13 +688,27 @@ class Provisioner:
             # Jeton sans le droit « Cache Rules » : le site marche, mais sans cache agressif.
             self.progress(f"Attention : règles de cache Cloudflare non créées ({err}).")
 
-    def ssl_rule(self, site: OnlineSite) -> None:
+    def ssl_rule(self, site: OnlineSite, mode: str = "flexible") -> None:
         try:
-            self.cf.ensure_flexible_ssl(site.domain)
+            self.cf.ensure_ssl(site.domain, mode)
         except ProvisionError as err:
             # Le jeton n'a peut-être pas le droit de modifier les règles : on prévient sans bloquer.
+            label = "Full (strict)" if mode == "strict" else "Flexible"
             self.progress(f"Attention : règle SSL Cloudflare non créée ({err}). "
-                          f"Mettez {site.domain} en SSL « Flexible » dans Cloudflare.")
+                          f"Mettez {site.domain} en SSL « {label} » dans Cloudflare.")
+
+    def origin_ssl(self, site: OnlineSite, web: dict) -> dict:
+        """Pose le certificat d'origine Cloudflare sur le site (mode strict), une fois."""
+        if "ssl_origine" in site.etapes:
+            return web
+        self.progress("Certificat HTTPS du site (Cloudflare -> serveur)...")
+        cert, key = origin_cert(self.cf, self.cfg.domaine)
+        params = {k: v for k, v in web.items() if k not in WEB_READONLY}
+        params.update(ssl_params(site.domain, cert, key))
+        self.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
+                       primary_id=site.ispc_domain_id, params=params)
+        site.etapes.append("ssl_origine")
+        return self.ispc.call("sites_web_domain_get", primary_id=site.ispc_domain_id)
 
     # 2. ISPConfig
     def client(self, site: OnlineSite, brief) -> None:
@@ -936,14 +984,21 @@ class Provisioner:
         try:
             if "dns" not in site.etapes:
                 self.dns(site)
-            if site.domain.endswith("." + self.cfg.domaine):
-                self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
+            on_base = site.domain.endswith("." + self.cfg.domaine)
+            strict = config.SSL_MODE == "strict" and on_base
+            if on_base:
+                if not strict:
+                    self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
                 self.cache_rules(site)
             if "client" not in site.etapes:
                 self.client(site, brief)
             web = self.web(site) if "web" not in site.etapes else self.ispc.call(
                 "sites_web_domain_get", primary_id=site.ispc_domain_id
             )
+            if strict:
+                # Certificat posé AVANT de passer le site en « strict » chez Cloudflare.
+                web = self.origin_ssl(site, web)
+                self.ssl_rule(site, "strict")
             self.database(site)
             # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
             # remplacé par la version courante pour que les sites existants en profitent.
@@ -955,6 +1010,30 @@ class Provisioner:
             except ProvisionError:
                 pass
         return site
+
+
+def origin_cert(cf: Cloudflare, domain: str) -> tuple[str, str]:
+    """Certificat d'origine pour « domain » et « *.domain », gardé sur le disque de Youpii
+    (dossier ssl/, lisible par Youpii seulement) : un seul certificat sert tous les
+    sous-domaines du domaine de base."""
+    folder = Path(config.VERSIONS_DIR).resolve().parent / "ssl"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    crt, key = folder / f"{domain}.crt", folder / f"{domain}.key"
+    if crt.exists() and key.exists():
+        return crt.read_text(encoding="utf-8"), key.read_text(encoding="utf-8")
+    cert, pem = cf.origin_certificate([domain, f"*.{domain}"])
+    for path, text in ((key, pem), (crt, cert)):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
+    return cert, pem
+
+
+def ssl_params(domain: str, cert: str, key: str) -> dict:
+    """Champs ISPConfig d'un site en HTTPS avec un certificat fourni (pas Let's Encrypt)."""
+    return {"ssl": "y", "ssl_letsencrypt": "n", "ssl_domain": domain, "ssl_cert": cert, "ssl_key": key,
+            "ssl_bundle": "", "ssl_action": "save"}
 
 
 def site_id_of(site: OnlineSite) -> str:
