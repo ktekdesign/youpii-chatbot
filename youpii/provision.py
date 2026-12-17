@@ -465,6 +465,8 @@ class OnlineSite:
     wp_app_password: str = ""
     # True seulement quand le client ISPConfig est celui du compte vérifié du même client Youpii.
     client_existant: bool = False
+    # E-mail du compte Youpii vérifié : contact du client ISPConfig si le brief n'en a pas.
+    email_compte: str = ""
     etapes: list[str] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
@@ -598,7 +600,7 @@ class Provisioner:
                 "country": "BJ" if brief.pays.lower().startswith(("bénin", "benin")) else "",
                 "telephone": c.telephone,
                 "mobile": c.whatsapp,
-                "email": c.email,
+                "email": c.email or site.email_compte or f"contact@{self.cfg.domaine}",
                 "notes": "Créé par Youpii",
                 "username": site.ispc_username,
                 "password": site.ispc_password,
@@ -842,7 +844,7 @@ class Provisioner:
             self.database(site)
             # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
             # remplacé par la version courante pour que les sites existants en profitent.
-            email = brief.coordonnees.email or f"contact@{self.cfg.domaine}"
+            email = brief.coordonnees.email or site.email_compte or f"contact@{self.cfg.domaine}"
             self.wordpress(site, web, brief.nom, email, theme_zip, getattr(brief, "langue", "fr"))
         finally:
             try:

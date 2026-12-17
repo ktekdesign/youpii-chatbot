@@ -177,7 +177,8 @@ class OnlineResult:
 
 
 def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None = None,
-              brief_path: Path | None = None, client_ispc: str = "") -> OnlineResult:
+              brief_path: Path | None = None, client_ispc: str = "",
+              account_email: str = "") -> OnlineResult:
     """Crée tout sur le VPS (Cloudflare, ISPConfig, WordPress) puis publie la dernière version.
 
     `client_ispc` : identifiant ISPConfig du client qui a déjà un site (même compte) ; le
@@ -204,6 +205,10 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
         if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
             site.ispc_username, site.client_existant = client_ispc, True
+    if not site.email_compte:
+        from .comptes import account_of
+
+        site.email_compte = account_email or account_of(site_id) or ""
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:

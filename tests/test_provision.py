@@ -410,3 +410,20 @@ def test_never_takes_over_existing_site_or_dns(tmp_path):
     ispc.domains["studio-lagune.youpii.africa"] = 55
     with pytest.raises(ProvisionError, match="existe déjà"):
         provisioner(ispc, cf, shell).run(brief(), new_site("studio-lagune", "youpii.africa"), str(zip_path))
+
+
+def test_client_email_falls_back_to_verified_account(tmp_path):
+    # Brief sans e-mail (ex. hôpital) : ISPConfig refuse un client sans e-mail valide.
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    b = brief()
+    b.coordonnees.email = ""
+    site = new_site("saint-luc", "youpii.africa")
+    site.email_compte = "compte@exemple.org"
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(b, site, str(zip_path))
+    assert dict(ispc.calls)["client_add"]["params"]["email"] == "compte@exemple.org"
+
+    ispc2, site2 = FakeISPConfig(), new_site("saint-luc", "youpii.africa")
+    provisioner(ispc2, FakeCloudflare(), FakeShell()).run(b, site2, str(zip_path))
+    assert dict(ispc2.calls)["client_add"]["params"]["email"] == "contact@youpii.africa"

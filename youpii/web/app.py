@@ -648,6 +648,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
         ispc = client_ispc(s.compte) if s.compte else ""
         extra = {"client_ispc": ispc} if ispc else {}
+        if s.compte:
+            extra["account_email"] = s.compte
         if s.adresse:
             extra["sous_domaine"] = s.adresse
         from ..provision import AddressTaken
