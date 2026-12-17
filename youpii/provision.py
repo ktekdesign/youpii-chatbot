@@ -310,7 +310,10 @@ class SSHShell:
         status = stdout.channel.recv_exit_status()
         if status != 0:
             err = stderr.read().decode(errors="replace").strip()
-            raise ProvisionError(f"Commande échouée sur le serveur ({status}) : {redact(command)[:300]}\n{err[-800:]}")
+            err = err or out.strip()
+            # Le début de l'erreur dit ce qui s'est passé ; la fin, où. On garde les deux.
+            detail = err if len(err) <= 1200 else err[:800] + "\n[...]\n" + err[-300:]
+            raise ProvisionError(f"Commande échouée sur le serveur ({status}) : {redact(command)[:300]}\n{detail}")
         return out
 
     def upload(self, local: str, remote: str) -> None:
@@ -555,10 +558,15 @@ class Provisioner:
         docroot = web["document_root"].rstrip("/") + "/web"
         owner = f"{web['system_user']}:{web['system_group']}"
         q = shlex.quote
-        wp = f"sudo -u {q(web['system_user'])} -- env HOME=/tmp /usr/local/bin/wp --path={q(docroot)}"
+        # HOME et cache de WP-CLI dans le dossier tmp du site (créé par ISPConfig, propre à
+        # l'utilisateur du site) plutôt que /tmp partagé entre tous les sites.
+        home = web["document_root"].rstrip("/") + "/tmp"
+        wp = (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
+              f"/usr/local/bin/wp --path={q(docroot)}")
         try:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
+            shell.run(f"mkdir -p {q(home)} && chown {q(owner)} {q(home)}")
             shell.run(f"test -x /usr/local/bin/wp || (curl -fsSL -o /usr/local/bin/wp {WP_CLI_URL} && chmod +x /usr/local/bin/wp)")
             installed = True
             try:
