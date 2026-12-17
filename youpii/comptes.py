@@ -51,13 +51,17 @@ def find(email: str) -> dict | None:
     return _load().get(email)
 
 
-def add_site(email: str, site_id: str) -> None:
-    """Crée le compte au besoin et y range le site (sans doublon)."""
+def add_site(email: str, site_id: str, ispc_username: str = "") -> None:
+    """Crée le compte au besoin et y range le site (sans doublon).
+
+    `ispc_username` : client ISPConfig du compte, retenu au premier site mis en ligne."""
     with _lock:
         data = _load()
         account = data.setdefault(email, {"cree": time.strftime("%Y-%m-%d"), "sites": []})
         if site_id not in account["sites"]:
             account["sites"].append(site_id)
+        if ispc_username and not account.get("ispc"):
+            account["ispc"] = ispc_username
         path = accounts_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")

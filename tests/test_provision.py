@@ -59,6 +59,11 @@ class FakeISPConfig:
             if not cid:  # comportement réel d'ISPConfig 3.2
                 return httpx.Response(200, json={"code": "remote_fault", "message": "There is no user account for this user name."})
             return ok({"client_id": cid})
+        if method == "client_get":
+            return ok({"client_id": body["client_id"], "limit_web_domain": 1, "limit_database": "1",
+                       "limit_mailbox": 0, "parent_client_id": 0, "password": "$1$hash"})
+        if method == "client_update":
+            return ok(1)
         if method == "client_add":
             self.clients[body["params"]["username"]] = 7
             return ok(7)
@@ -237,6 +242,10 @@ def test_existing_client_and_wordpress_are_reused(tmp_path):
     zip_path.write_bytes(b"zip")
     provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
     assert "client_add" not in ispc.names() and site.ispc_client_id == 9
+    # Un site de plus pour ce client : ses limites de sites et de bases augmentent de 1.
+    update = next(b for m, b in ispc.calls if m == "client_update")
+    assert update["client_id"] == 9 and update["params"]["limit_web_domain"] == 2
+    assert update["params"]["limit_database"] == 2 and "password" not in update["params"]
     joined = "\n".join(shell.commands)
     assert "tar -xz" not in joined and "theme install" in joined
 

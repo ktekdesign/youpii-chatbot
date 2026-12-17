@@ -505,7 +505,9 @@ class Provisioner:
         self.progress("Client dans ISPConfig...")
         existing = self.ispc.client_by_username(site.ispc_username)
         if existing:
+            # Client qui a déjà un site (même compte Youpii) : un site et une base de plus.
             site.ispc_client_id = int(existing["client_id"])
+            self._make_room(site.ispc_client_id)
         else:
             site.ispc_password = site.ispc_password or password()
             c = brief.coordonnees
@@ -556,6 +558,21 @@ class Provisioner:
                 params.update(json.loads(Path(self.cfg.client_params_file).read_text(encoding="utf-8")))
             site.ispc_client_id = int(self.ispc.call("client_add", reseller_id=0, params=params))
         site.etapes.append("client")
+
+    def _make_room(self, client_id: int) -> None:
+        """Augmente de 1 les limites de sites et de bases d'un client existant (sauf illimité)."""
+        record = self.ispc.call("client_get", client_id=client_id)
+        changes = {}
+        for key in ("limit_web_domain", "limit_database"):
+            value = int(record.get(key, 0) or 0)
+            if value >= 0:
+                changes[key] = value + 1
+        if not changes:
+            return
+        params = {k: v for k, v in record.items() if k != "password"}  # sinon le mot de passe serait re-haché
+        params.update(changes)
+        self.ispc.call("client_update", client_id=client_id,
+                       reseller_id=int(record.get("parent_client_id") or 0), params=params)
 
     def web(self, site: OnlineSite) -> dict:
         self.progress(f"Site web {site.domain} dans ISPConfig...")

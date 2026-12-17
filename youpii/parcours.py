@@ -131,11 +131,15 @@ class OnlineResult:
     admin_user: str
     admin_password: str
     state_file: Path
+    ispc_username: str = ""
 
 
 def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None = None,
-              brief_path: Path | None = None) -> OnlineResult:
-    """Crée tout sur le VPS (Cloudflare, ISPConfig, WordPress) puis publie la dernière version."""
+              brief_path: Path | None = None, client_ispc: str = "") -> OnlineResult:
+    """Crée tout sur le VPS (Cloudflare, ISPConfig, WordPress) puis publie la dernière version.
+
+    `client_ispc` : identifiant ISPConfig du client qui a déjà un site (même compte) ; le
+    nouveau site est alors rangé chez lui au lieu de créer un client de plus."""
     from . import wordpress
     from .provision import OnlineSite, ProvisionConfig, Provisioner, new_site, slugify
 
@@ -154,7 +158,10 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     site = OnlineSite.load(state_path)
     if site and not site.etapes and not site.domain.endswith("." + cfg.domaine):
         site = None  # essai précédent avec un mauvais domaine, rien n'a été créé : on repart de zéro
-    site = site or new_site(slugify(sous_domaine or site_id), cfg.domaine)
+    if not site:
+        site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
+        if client_ispc:
+            site.ispc_username = client_ispc
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:
@@ -169,4 +176,5 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     result = client.publish(plan)
     for page_id, _ in client.other_published_pages(set(result.pages.values())):  # page d'exemple de WordPress
         client.unpublish_page(page_id)
-    return OnlineResult(site.url, number, site.wp_admin_user, site.wp_admin_password, state_path)
+    return OnlineResult(site.url, number, site.wp_admin_user, site.wp_admin_password, state_path,
+                        site.ispc_username)

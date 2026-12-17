@@ -295,3 +295,36 @@ def test_code_email_goes_through_smtp(monkeypatch):
     comptes.send_code_email("ama@exemple.bj", "123456")
     assert sent[0] == ("connect", "mail.exemple.bj", 587) and sent[1] == ("starttls",)
     assert sent[-1][1] == "ama@exemple.bj" and "123456" in sent[-1][2] and "123456" in sent[-1][3]
+
+
+def test_verified_account_new_site_goes_to_same_ispconfig_client(web_comptes, mails, plan, brief, monkeypatch):
+    import json
+
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    parcours.store("premier").save(plan)
+    (parcours.store("premier").dir / "en_ligne.json").write_text(json.dumps(
+        {"url": "https://premier.ktekhosting.com", "ispc_username": "premier", "etapes": ["dns", "client"]}))
+    comptes.add_site("ama@exemple.bj", "premier")
+    seen = {}
+
+    def fake_online(site_id, progress, client_ispc=""):
+        seen["client_ispc"] = client_ispc
+        return parcours.OnlineResult("https://deux.ktekhosting.com", 1, "a", "p",
+                                     parcours.store(site_id).dir, client_ispc or "nouveau")
+
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    monkeypatch.setattr(parcours, "go_online", fake_online)
+    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    say(web_comptes, sid, "ama@exemple.bj")
+    say(web_comptes, sid, mails[-1][1])
+    say(web_comptes, sid, webapp.NOUVEAU_SITE)
+    data = say(web_comptes, sid, "go")
+    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    wait(web_comptes, sid)
+    assert seen["client_ispc"] == "premier"
+    account = comptes.find("ama@exemple.bj")
+    assert account["sites"] == ["premier", data["site"]] and account["ispc"] == "premier"

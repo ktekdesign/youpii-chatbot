@@ -141,7 +141,9 @@ sites pour le modifier, puis le remet en ligne, ou en crée un nouveau. La répo
 la même que l'adresse ait un compte ou non, et aucun e-mail n'est envoyé sans compte.
 
 Le compte est créé à la première mise en ligne, avec l'e-mail vérifié ou, à défaut,
-celui donné pendant l'entretien. Les comptes sont dans `comptes.json`, à côté du
+celui donné pendant l'entretien. Un client vérifié qui crée un autre site le retrouve
+chez le même client ISPConfig (limites de sites et de bases augmentées de 1, sauf
+illimité) : un seul accès au panneau pour tous ses sites. Les comptes sont dans `comptes.json`, à côté du
 dossier des versions (ou `YOUPII_COMPTES`).
 
 ## Mise en production (VPS ISPConfig)
@@ -293,4 +295,4 @@ modèle dans le même appel. Il suffit de retirer `fallbacks` et `betas` dans
 - Le menu du site s'appuie sur la navigation par défaut du thème.
 - La page Boutique présente les offres avec commande par WhatsApp ; le paiement en ligne (WooCommerce) viendra plus tard.
 - La mise en ligne n'a pas encore été essayée sur un vrai ISPConfig ni un vrai compte Cloudflare.
-- À venir : quotas, paiement Mobile Money, regrouper les sites d'un compte sous un même client ISPConfig.
+- À venir : quotas, paiement Mobile Money.

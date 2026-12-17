@@ -95,6 +95,23 @@ def brief_email(site_id: str) -> str | None:
     return comptes.clean_email(Brief.model_validate_json(path.read_text(encoding="utf-8")).coordonnees.email or "")
 
 
+def client_ispc(email: str) -> str:
+    """Client ISPConfig du compte : celui retenu, sinon celui de son premier site en ligne."""
+    import json
+
+    account = comptes.find(email) or {}
+    if account.get("ispc"):
+        return account["ispc"]
+    for site_id in account.get("sites", []):
+        try:
+            state = json.loads((parcours.store(site_id).dir / "en_ligne.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if state.get("ispc_username") and "client" in state.get("etapes", []):
+            return state["ispc_username"]
+    return ""
+
+
 def friendly(err: Exception) -> str:
     log.exception("étape en échec", exc_info=err)
     return f"Désolé, un problème est survenu : {err}. Vous pouvez réessayer."
@@ -334,10 +351,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         def job():
             s.say("etape", "Je prépare votre hébergement, cela prend quelques minutes...")
-            result = parcours.go_online(s.site_id, progress=step(s))
+            # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
+            ispc = client_ispc(s.compte) if s.compte else ""
+            result = parcours.go_online(s.site_id, progress=step(s), **({"client_ispc": ispc} if ispc else {}))
             email = s.compte or brief_email(s.site_id)
-            if email:
-                comptes.add_site(email, s.site_id)  # le client retrouvera ce site avec son e-mail
+            if email:  # le client retrouvera ce site avec son e-mail
+                comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
             s.etat = "en_ligne"
             s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                           "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
