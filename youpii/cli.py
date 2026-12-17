@@ -296,6 +296,33 @@ def cmd_expiration(args) -> None:
         print("Rien n'a été fait. Relancez avec --appliquer pour envoyer les rappels et supprimer.")
 
 
+def cmd_supprimer(args) -> None:
+    """Supprime l'hébergement d'un site (essai raté, résidu de test) : base, site ISPConfig, DNS."""
+    import json
+
+    from . import expiration, offre
+    from .config import VERSIONS_DIR
+
+    site_id = args.site
+    if "." in site_id:  # adresse donnée : on retrouve le site
+        root = Path(VERSIONS_DIR)
+        matches = [p.parent.name for p in root.glob("*/en_ligne.json")
+                   if json.loads(p.read_text(encoding="utf-8")).get("domain") == site_id.removeprefix("https://")]
+        if not matches:
+            sys.exit(f"Aucun site Youpii à l'adresse {site_id}.")
+        site_id = matches[0]
+    state = _store(site_id).dir / "en_ligne.json"
+    if not state.exists():
+        sys.exit(f"« {site_id} » n'a rien sur le serveur.")
+    domain = json.loads(state.read_text(encoding="utf-8")).get("domain", "")
+    if not args.oui:
+        sys.exit(f"Supprimerait {domain} (site {site_id}) : base, site ISPConfig et DNS. "
+                 "Irréversible : relancez avec --oui pour le faire.")
+    expiration.delete_site(site_id)
+    offre.update(site_id, formule=offre.SUPPRIME)
+    print(f"{domain} supprimé du serveur. Les versions Youpii de « {site_id} » restent.")
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
     parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
@@ -382,6 +409,11 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("expiration", help="Rappels de fin de période et suppression des sites gratuits expirés")
     p.add_argument("--appliquer", action="store_true", help="Sans cette option, liste seulement")
     p.set_defaults(func=cmd_expiration)
+
+    p = sub.add_parser("supprimer", help="Supprimer du serveur un site (essai raté, résidu de test)")
+    p.add_argument("site", help="Identifiant du site ou son adresse (ex. atelier.ktekhosting.com)")
+    p.add_argument("--oui", action="store_true", help="Confirmer la suppression (irréversible)")
+    p.set_defaults(func=cmd_supprimer)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
     p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")

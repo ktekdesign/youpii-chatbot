@@ -128,7 +128,8 @@ def test_errors_are_shown_to_the_client(web, monkeypatch):
     wait(web, sid)
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "go"})
     data = wait(web, sid)
-    assert data["messages"][-1]["role"] == "erreur" and "service indisponible" in data["messages"][-1]["texte"]
+    # Message clair, sans détail technique
+    assert data["messages"][-1]["role"] == "erreur" and "service indisponible" not in data["messages"][-1]["texte"]
 
 
 def test_access_code(tmp_path, monkeypatch, brief):
@@ -688,3 +689,53 @@ def test_free_site_asking_for_emails_gets_pro_offer(web, monkeypatch):
     say(web, sid, "go")
     data = say(web, sid, "je veux une adresse e-mail")
     assert data["etat"] == "apercu" and "Offre Pro" in data["messages"][-1]["texte"]
+
+
+def test_failed_publication_retries_alerts_and_keeps_address(web, monkeypatch):
+    import json
+
+    from youpii import langues
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(config, "REESSAI_SECONDES", 0)
+    monkeypatch.setenv("YOUPII_DOMAINE", "ktekhosting.com")
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    alerts, calls = [], []
+    monkeypatch.setattr(webapp, "alert_owner", lambda subject, body: alerts.append(body))
+
+    def broken(site_id, progress, sous_domaine=None, **k):
+        calls.append(sous_domaine)
+        (parcours.store(site_id).dir / "en_ligne.json").write_text(json.dumps(
+            {"domain": f"{sous_domaine}.ktekhosting.com", "etapes": ["dns", "client"]}))
+        raise FileNotFoundError("/opt/youpii/donnees/ssh/known_hosts")
+
+    monkeypatch.setattr(parcours, "go_online", broken)
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    data = publish(web, sid)
+    texts = " ".join(m["texte"] for m in data["messages"])
+    assert len(calls) == 2 and alerts and "known_hosts" in alerts[0]
+    assert "known_hosts" not in texts and data["etat"] == "apercu"
+    # Nouvel essai : même adresse, pas de choix d'une autre
+    web.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    data = wait(web, sid)
+    recap = data["messages"][-1]
+    assert f"{calls[0]}.ktekhosting.com" in recap["texte"]
+    assert recap["choix"]["options"] == [langues.CHAT["fr"]["btn_publier"]]
+
+
+def test_verification_code_is_masked_in_history(web_comptes, mails, plan, brief):
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    parcours.store("studio").save(plan)
+    comptes.add_site("ama@exemple.bj", "studio")
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    say(web_comptes, sid, "ama@exemple.bj")
+    code = mails[-1][1]
+    data = say(web_comptes, sid, code)
+    assert data["compte"] == "ama@exemple.bj"
+    assert code not in str(web_comptes.get(f"/api/sessions/{sid}").json())

@@ -156,6 +156,20 @@ docker compose exec youpii youpii offre <site> payant --fin 2027-12-31
 docker compose exec youpii youpii offre <site>                 # voir la formule
 ```
 
+### Échecs de mise en ligne
+
+Une mise en ligne en échec est réessayée une fois automatiquement (les étapes déjà faites
+sont reprises). Si elle échoue encore, le client voit un message simple (jamais le détail
+technique), son adresse lui reste réservée pour le prochain essai, et l'équipe reçoit
+l'erreur par e-mail (`YOUPII_ALERTE_EMAIL`). Pour effacer un essai raté ou un site de test :
+`youpii supprimer <site ou adresse>` (aperçu) puis `--oui`.
+
+### Pixel Meta
+
+Avec `YOUPII_META_PIXEL`, le pixel est chargé quand le visiteur coche la politique de
+confidentialité (qui le mentionne) : `PageView`, puis `StartChat`, `SiteGenerated`,
+`SitePublished` (une fois par conversation) et `UpgradeClick`.
+
 ### Offre Pro : domaine propre et e-mails
 
 Quand un client a payé :

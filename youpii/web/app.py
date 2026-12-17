@@ -29,7 +29,7 @@ from ..plan import is_remote
 log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
-POLICY_VERSION = "2026-12-17"  # à changer quand le texte de la politique change
+POLICY_VERSION = "2026-12-17b"  # à changer quand le texte de la politique change
 
 MAX_TEXT = 2000  # caractères par message
 MAX_TURNS = 80  # messages du client par session (le coût de l'API reste borné)
@@ -183,6 +183,20 @@ def online_url(site_id: str) -> str:
     return state.get("url", "") if "wordpress" in state.get("etapes", []) else ""
 
 
+def partial_address(site_id: str, domain: str) -> str:
+    """Adresse d'une mise en ligne commencée mais pas finie pour ce site, sinon ""."""
+    import json
+
+    try:
+        state = json.loads((parcours.store(site_id).dir / "en_ligne.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    host = state.get("domain", "")
+    if not state.get("etapes") or "wordpress" in state.get("etapes", []) or not host.endswith("." + domain):
+        return ""
+    return host.removesuffix("." + domain)
+
+
 def _resolves(host: str) -> bool:
     import socket
 
@@ -277,8 +291,20 @@ def client_ispc(email: str) -> str:
 
 
 def friendly(err: Exception, lang: str = "fr") -> str:
+    """Jamais de détail technique pour le client : il est dans le journal (et l'alerte)."""
     log.exception("étape en échec", exc_info=err)
-    return langues.chat_text(lang, "erreur", err=err)
+    return langues.chat_text(lang, "erreur")
+
+
+def alert_owner(subject: str, body: str) -> None:
+    """Prévient l'équipe (YOUPII_ALERTE_EMAIL) ; ne bloque jamais le client."""
+    log.error("ALERTE %s\n%s", subject, body)
+    if not config.ALERTE_EMAIL or not comptes.mail_ready():
+        return
+    try:
+        comptes.send_mail(config.ALERTE_EMAIL, "[Youpii] " + subject, body)
+    except Exception:  # noqa: BLE001
+        log.exception("alerte non envoyée")
 
 
 # Réponses aux questions sur le compte (boutons radio), en français ; voir langues.CHAT
@@ -624,7 +650,30 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         extra = {"client_ispc": ispc} if ispc else {}
         if s.adresse:
             extra["sous_domaine"] = s.adresse
-        result = parcours.go_online(s.site_id, progress=step(s), **extra)
+        from ..provision import AddressTaken
+
+        result = None
+        for attempt in (1, 2):  # un nouvel essai automatique : les étapes faites sont reprises
+            try:
+                result = parcours.go_online(s.site_id, progress=step(s), **extra)
+                break
+            except AddressTaken:
+                s.etat, s.publication_etape = "publication", "adresse"
+                s.say("youpii", t(s, "pub_adresse_occupee", url=f"{s.adresse}.{base_domain()}"),
+                      choix={"options": [f"{x}.{base_domain()}" for x in address_suggestions(s.adresse, s.site_id)],
+                             "multiple": False, "autre": False})
+                return
+            except Exception as err:  # noqa: BLE001
+                log.exception("mise en ligne de %s en échec (essai %s)", s.site_id, attempt)
+                if attempt == 1:
+                    s.say("etape", t(s, "pub_reessai"))
+                    time.sleep(config.REESSAI_SECONDES)
+                    continue
+                alert_owner(f"mise en ligne en échec : {s.site_id}",
+                            f"Site : {s.site_id}\nAdresse : {s.adresse}.{base_domain()}\nCompte : {s.compte or '-'}\n"
+                            f"Erreur : {type(err).__name__}: {err}\n\nReprise : youpii mettre-en-ligne {s.site_id}")
+                s.say("youpii", t(s, "pub_echec", url=f"https://{s.adresse or parcours_slug(s.site_id)}.{base_domain()}"))
+                return
         fin = record_free_period(s.site_id)
         paid = offre.read(s.site_id).get("formule") == offre.PAYANT
         # Sans envoi d'e-mails configuré, pas de vérification possible : e-mail de l'entretien.
@@ -655,6 +704,15 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             s.say("youpii", t(s, "pub_maj", url=online), choix=radio(s, "btn_maj"))
             return
         domain = base_domain()
+        reserved = partial_address(s.site_id, domain)
+        if reserved:
+            # Essai précédent inachevé : on garde la même adresse (et ce qui est déjà créé).
+            s.adresse = reserved
+            s.publication_etape = "recap"
+            s.say("youpii", t(s, "pub_recap", mois=config.MOIS_GRATUITS, url=f"https://{s.adresse}.{domain}",
+                              prix=config.PRIX_AN) + "\n\n" + t(s, "gratuit_admin", prix=config.PRIX_AN),
+                  choix=radio(s, "btn_publier"))
+            return
         if not s.adresse or not address_free(s.adresse, s.site_id):
             wanted = parcours_slug(s.site_id)
             s.adresse = wanted if address_free(wanted, s.site_id) else next(
@@ -757,6 +815,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def web_config():
         return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready(),
                 "anti_robot": robot_site_key if robot_secret else "",
+                "meta_pixel": config.META_PIXEL,
                 "offre": {"prix": config.PRIX_AN, "mois": config.MOIS_GRATUITS, "domaine": base_domain(),
                           "whatsapp": config.WHATSAPP_SUPPORT, "paiement": config.PAIEMENT_INFO}}
 
@@ -853,7 +912,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         if s.occupe:
             raise HTTPException(409, t(s, "occupe"))
-        s.say("client", texte)
+        # Code de vérification : jamais affiché en clair dans l'historique de la conversation.
+        is_code = s.compte_etape == "code" and s.etat in ("compte", "verification") and re.fullmatch(r"\d{4,8}", texte)
+        s.say("client", "••••••" if is_code else texte)
         background(s, job)
         return {"ok": True}
 

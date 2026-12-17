@@ -36,6 +36,10 @@ class ProvisionError(RuntimeError):
     """Erreur de mise en ligne, présentable en français."""
 
 
+class AddressTaken(ProvisionError):
+    """L'adresse demandée appartient déjà à quelqu'un d'autre : le client doit en choisir une autre."""
+
+
 # --- Réglages -------------------------------------------------------------------------
 
 
@@ -368,17 +372,25 @@ class SSHShell:
         self.client = paramiko.SSHClient()
         self.client.load_system_host_keys()
         known = os.environ.get("YOUPII_SSH_KNOWN_HOSTS", "")
-        if known:
-            # Clé du VPS connue d'avance : toute autre clé est refusée (pas d'interception possible).
+        first_contact = bool(known) and not Path(known).is_file()
+        if known and not first_contact:
+            # Clé du VPS connue : toute autre clé est refusée (pas d'interception possible).
             self.client.load_host_keys(known)
             self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
         else:
-            # Sans fichier de clés : on accepte la clé du serveur (notre propre VPS).
+            # Premier contact (ou pas de fichier réglé) : on accepte la clé de notre VPS ;
+            # avec YOUPII_SSH_KNOWN_HOSTS, elle est enregistrée et exigée ensuite.
             self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
             self.client.connect(host, port=port, username=user, key_filename=key or None, timeout=20)
         except Exception as err:  # noqa: BLE001 - message clair pour l'utilisateur
             raise ProvisionError(f"Connexion SSH à {user}@{host} impossible : {err}") from err
+        if first_contact:
+            try:
+                Path(known).parent.mkdir(parents=True, exist_ok=True)
+                self.client.save_host_keys(known)
+            except OSError as err:
+                log.warning("clé SSH du VPS non enregistrée dans %s : %s", known, err)
 
     def run(self, command: str, timeout: int = 300) -> str:
         _, stdout, stderr = self.client.exec_command(command, timeout=timeout)
@@ -542,7 +554,7 @@ class Provisioner:
         existing = self.cf.find_record(site.domain)
         if existing and existing.get("comment") != "Youpii":
             # Adresse déjà utilisée hors de Youpii : on ne la détourne jamais.
-            raise ProvisionError(f"L'adresse {site.domain} est déjà utilisée. Choisissez-en une autre.")
+            raise AddressTaken(f"L'adresse {site.domain} est déjà utilisée. Choisissez-en une autre.")
         self.cf.ensure_a_record(site.domain, self.cfg.vps_ip)
         site.etapes.append("dns")
 
@@ -632,7 +644,7 @@ class Provisioner:
         existing = self.ispc.web_domain_by_name(site.domain)
         if existing and int(existing["domain_id"]) != site.ispc_domain_id:
             # Site web d'un autre client ou créé hors de Youpii : on n'y touche pas.
-            raise ProvisionError(f"Le site {site.domain} existe déjà dans ISPConfig. Choisissez une autre adresse.")
+            raise AddressTaken(f"Le site {site.domain} existe déjà dans ISPConfig. Choisissez une autre adresse.")
         if existing:
             site.ispc_domain_id = int(existing["domain_id"])
         else:

@@ -15,7 +15,10 @@ PHOTO_MODEL = os.environ.get("YOUPII_PHOTO_MODEL", "claude-haiku-5-5")
 
 # Offre commerciale affichée aux clients (accueil, chat, publication).
 # Prix de l'offre Pro (domaine propre, e-mails, modifications avec Youpii). YOUPII_PRIX_AN reste accepté.
-PRIX_AN = os.environ.get("YOUPII_PRO_PRIX") or os.environ.get("YOUPII_PRIX_AN", "30 000 FCFA")
+DEVISE = os.environ.get("YOUPII_DEVISE", "FCFA")
+_prix = (os.environ.get("YOUPII_PRO_PRIX") or os.environ.get("YOUPII_PRIX_AN") or "30 000").strip()
+# « 30 000 » devient « 30 000 FCFA » : la devise est toujours affichée.
+PRIX_AN = _prix if any(c.isalpha() for c in _prix) else f"{_prix} {DEVISE}"
 MOIS_GRATUITS = int(os.environ.get("YOUPII_MOIS_GRATUITS", "12"))  # durée gratuite sur sous-domaine
 # Numéro WhatsApp de l'équipe (chiffres, indicatif compris), pour l'aide et le paiement.
 WHATSAPP_SUPPORT = "".join(c for c in os.environ.get("YOUPII_WHATSAPP_SUPPORT", "") if c.isdigit())
@@ -36,3 +39,11 @@ WEBMAIL_URL = os.environ.get("YOUPII_WEBMAIL_URL", "")
 RAPPELS_JOURS = [int(x) for x in os.environ.get("YOUPII_RAPPELS_JOURS", "30,7,1").split(",") if x.strip()]
 GRACE_JOURS = int(os.environ.get("YOUPII_GRATUIT_GRACE_JOURS", "0"))  # délai après la fin avant suppression
 EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche quotidienne dans le chat
+
+# Adresse qui reçoit les alertes (mise en ligne en échec...). Vide = journal seulement.
+ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
+# Pause avant le nouvel essai automatique d'une mise en ligne en échec (secondes)
+REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
+
+# Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
+META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())

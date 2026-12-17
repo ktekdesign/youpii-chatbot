@@ -115,6 +115,7 @@ a{color:var(--a)}
 .empty .card em{font-style:normal;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:20px}
 .offer{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .offer div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--muted)}
+.offer-note{grid-column:1/-1;margin:0!important;font-size:13px}
 .offer b{display:block;color:var(--ink);font-size:16px}
 .offer div:first-child b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .help{font-size:13px;color:var(--muted)}
@@ -169,7 +170,7 @@ a{color:var(--a)}
         <li><b>2</b><span data-t="s2">Découvrez votre site et demandez des changements</span></li>
         <li><b>3</b><span data-t="s3">Mettez-le en ligne en un clic</span></li>
       </ul>
-      <div class="offer" id="offer"><div><b id="offer_free"></b><span id="offer_free_s"></span></div><div><b id="offer_paid"></b><span id="offer_paid_s"></span></div></div>
+      <div class="offer" id="offer"><div><b id="offer_free"></b><span id="offer_free_s"></span></div><div><b id="offer_paid"></b><span id="offer_paid_s"></span></div><p class="offer-note" id="offer_note"></p></div>
       <input class="field hidden" id="code" placeholder="Code d'accès" data-tp="code" autocomplete="off">
       <div class="help hidden" id="code_help"></div>
       <label class="consent"><input type="checkbox" id="consent"><span><span data-t="consent">J'ai lu et j'accepte la</span> <a id="policy" target="_blank" data-t="policy">politique de confidentialité</a></span></label>
@@ -229,7 +230,7 @@ const I18N = {
     robot_err:'Vérification anti-robot impossible. Rechargez la page.', confirm_new:'Commencer un nouveau site ? La conversation actuelle sera fermée.',
     send:'Envoyer', error:'Erreur',
     free_t:'{mois} mois offerts', free_s:'Votre site sur nom.{domaine}', paid_t:'Pro : {prix} / an', paid_s:'Domaine propre, e-mails pros, modifications avec Youpii',
-    pay_note:'Paiement par Mobile Money.', code_help:"Pas encore de code ? Demandez-le-nous sur WhatsApp.", code_help_nowa:"Le code d'accès vous est donné par Ktekdesign.",
+    pay_note:"Paiement par Mobile Money, sans carte bancaire. Après les {mois} mois offerts, votre site continue seulement avec l'offre Pro.", code_help:"Pas encore de code ? Demandez-le-nous sur WhatsApp.", code_help_nowa:"Le code d'accès vous est donné par Ktekdesign.",
     help:'Une question ? Écrivez-nous sur WhatsApp', share:'Partager sur WhatsApp', upgrade:'Offre Pro — {prix}/an',
     free_until:"Gratuit jusqu'au {fin}. Ensuite {prix}/an pour le garder.", comeback:"Pour le modifier, connectez-vous à l'administration WordPress ci-dessous. Avec l'offre Pro ({prix}/an), vous pourrez aussi le modifier en discutant avec Youpii.",
     share_text:'Découvrez notre nouveau site : {url}', upgrade_text:"Bonjour, je veux l'offre Pro ({prix}/an) pour mon site {url}. Comment payer ?",
@@ -249,7 +250,7 @@ const I18N = {
     robot_err:'Anti-robot check unavailable. Please reload the page.', confirm_new:'Start a new website? The current conversation will be closed.',
     send:'Send', error:'Error',
     free_t:'{mois} months free', free_s:'Your website at name.{domaine}', paid_t:'Pro: {prix} / year', paid_s:'Own domain, professional e-mails, edits with Youpii',
-    pay_note:'Payment by Mobile Money.', code_help:'No code yet? Ask us on WhatsApp.', code_help_nowa:'Your access code is given by Ktekdesign.',
+    pay_note:'Payment by Mobile Money, no bank card needed. After the {mois} free months, your website only continues with the Pro plan.', code_help:'No code yet? Ask us on WhatsApp.', code_help_nowa:'Your access code is given by Ktekdesign.',
     help:'A question? Message us on WhatsApp', share:'Share on WhatsApp', upgrade:'Pro plan — {prix}/year',
     free_until:'Free until {fin}. Then {prix}/year to keep it.', comeback:'To edit it, log in to the WordPress administration below. With the Pro plan ({prix}/year), you can also edit it by chatting with Youpii.',
     share_text:'Check out our new website: {url}', upgrade_text:'Hello, I want the Pro plan ({prix}/year) for my website {url}. How do I pay?',
@@ -269,7 +270,7 @@ const I18N = {
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     send:'Enviar', error:'Erro',
     free_t:'{mois} meses grátis', free_s:'O seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, alterações com o Youpii',
-    pay_note:'Pagamento por Mobile Money.', code_help:'Ainda não tem código? Peça-nos no WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
+    pay_note:'Pagamento por Mobile Money, sem cartão bancário. Depois dos {mois} meses grátis, o site só continua com a oferta Pro.', code_help:'Ainda não tem código? Peça-nos no WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
     help:'Uma pergunta? Escreva-nos no WhatsApp', share:'Partilhar no WhatsApp', upgrade:'Oferta Pro — {prix}/ano',
     free_until:'Grátis até {fin}. Depois {prix}/ano para o manter.', comeback:'Para o alterar, entre na administração do WordPress abaixo. Com a oferta Pro ({prix}/ano), também o pode alterar a conversar com o Youpii.',
     share_text:'Conheça o nosso novo site: {url}', upgrade_text:'Olá, quero a oferta Pro ({prix}/ano) para o meu site {url}. Como pago?',
@@ -289,7 +290,7 @@ const I18N = {
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     send:'Enviar', error:'Erro',
     free_t:'{mois} meses grátis', free_s:'Seu site em nome.{domaine}', paid_t:'Pro: {prix} / ano', paid_s:'Domínio próprio, e-mails profissionais, edições com o Youpii',
-    pay_note:'Pagamento por Mobile Money.', code_help:'Ainda não tem código? Peça pelo WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
+    pay_note:'Pagamento por Mobile Money, sem cartão de crédito. Depois dos {mois} meses grátis, o site só continua no plano Pro.', code_help:'Ainda não tem código? Peça pelo WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
     help:'Alguma dúvida? Fale com a gente no WhatsApp', share:'Compartilhar no WhatsApp', upgrade:'Plano Pro — {prix}/ano',
     free_until:'Grátis até {fin}. Depois {prix}/ano para manter.', comeback:'Para editar, entre na administração do WordPress abaixo. Com o plano Pro ({prix}/ano), você também pode editar conversando com o Youpii.',
     share_text:'Conheça nosso novo site: {url}', upgrade_text:'Olá, quero o plano Pro ({prix}/ano) para meu site {url}. Como pago?',
@@ -308,6 +309,25 @@ function T(key, vars) {
 }
 let cfg = {};
 const PARAMS = new URLSearchParams(location.search);
+// Pixel Meta : seulement si configuré ET après acceptation de la politique de confidentialité.
+let pixelOn = false;
+function pixelStart() {
+  if (pixelOn || !cfg.meta_pixel || !($('consent').checked || sid)) return;
+  pixelOn = true;
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+  t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', cfg.meta_pixel); fbq('track', 'PageView');
+}
+const tracked = new Set(JSON.parse(localStorage.getItem('youpii_events') || '[]'));
+function track(name, once) {
+  if (!pixelOn || !window.fbq) return;
+  const key = name + ':' + (sid || '');
+  if (once && tracked.has(key)) return;
+  if (once) { tracked.add(key); localStorage.setItem('youpii_events', JSON.stringify([...tracked].slice(-50))); }
+  fbq('trackCustom', name);
+}
+document.addEventListener('click', e => { if (e.target.closest('#upgrade,[data-upgrade]')) track('UpgradeClick'); });
 function waLink(number, text) { return 'https://wa.me/' + (number || '') + '?text=' + encodeURIComponent(text); }
 function offerVars() { const o = cfg.offre || {}; return {mois: o.mois || 12, domaine: o.domaine || '', prix: o.prix || ''}; }
 function renderOffer() {
@@ -316,7 +336,8 @@ function renderOffer() {
   if (o) {
     const v = offerVars();
     $('offer_free').textContent = T('free_t', v); $('offer_free_s').textContent = T('free_s', v);
-    $('offer_paid').textContent = T('paid_t', v); $('offer_paid_s').textContent = T('paid_s', v) + '. ' + T('pay_note');
+    $('offer_paid').textContent = T('paid_t', v); $('offer_paid_s').textContent = T('paid_s', v) + '.';
+    $('offer_note').textContent = T('pay_note', v);
     $('upgrade').textContent = T('upgrade', v);
   }
   const wa = o && o.whatsapp;
@@ -382,7 +403,7 @@ function addMessage(m) {
     extra += '<div class="online"><a class="btn" target="_blank" href="' + esc(o.url) + '">' + T('see_online') + '</a>' +
       '<div>' + esc(o.url) + '</div>' +
       '<div class="row"><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(waLink('', T('share_text', v))) + '">' + esc(T('share')) + '</a>' +
-      (wa ? '<a class="btn small light" target="_blank" rel="noopener" href="' + esc(waLink(wa, T('upgrade_text', v))) + '">' + esc(T('upgrade', v)) + '</a>' : '') + '</div>' +
+      (wa ? '<a class="btn small light" data-upgrade target="_blank" rel="noopener" href="' + esc(waLink(wa, T('upgrade_text', v))) + '">' + esc(T('upgrade', v)) + '</a>' : '') + '</div>' +
       (o.gratuit_jusqu ? '<div class="free">' + esc(T('free_until', v)) + '</div>' : '') +
       (o.gratuit_jusqu ? '<small>' + esc(T('comeback', v)) + '</small>' : '') + '<dl><dt>' + T('admin') + '</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
       '<dt>' + T('user') + '</dt><dd>' + esc(o.utilisateur) + '</dd><dt>' + T('password') + '</dt><dd>' + esc(o.mot_de_passe) + '</dd></dl>' +
@@ -481,6 +502,8 @@ async function poll() {
   st.messages.forEach(addMessage);
   seen += st.messages.length;
   refreshPreview();
+  if (st.version > 0) track('SiteGenerated', true);
+  if (st.etat === 'en_ligne') track('SitePublished', true);
   render();
   if (st.occupe) timer = setTimeout(poll, 1200);
 }
@@ -504,6 +527,7 @@ async function start() {
   try {
     sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang, confidentialite: $('consent').checked})).id;
     localStorage.setItem('youpii_sid', sid);
+    pixelStart(); track('StartChat', true);
     showChat(); render(); poll();
   } catch (e) { $('note').textContent = e.message; }
   // Un jeton anti-robot ne sert qu'une fois : on en redemande un.
@@ -514,7 +538,7 @@ let starting = false;
 function updateGo() {
   $('go').disabled = starting || !$('consent').checked || (robotWidget !== null && !robotToken);
 }
-$('consent').onchange = updateGo;
+$('consent').onchange = () => { updateGo(); pixelStart(); };
 
 // Vérification anti-robot Cloudflare Turnstile (le plus souvent invisible pour le client).
 let robotToken = '', robotWidget = null;
@@ -588,6 +612,7 @@ $('lang').onchange = e => {
 (async () => {
   cfg = await api('/api/config').catch(() => ({}));
   renderOffer();
+  pixelStart();  // conversation déjà commencée (politique acceptée)
   // Lien de campagne : …/?code=XXXX remplit le code et le cache.
   const urlCode = PARAMS.get('code');
   if (urlCode) $('code').value = urlCode;

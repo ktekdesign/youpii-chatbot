@@ -45,6 +45,7 @@ Suas informações podem ser tratadas pelas plataformas que usamos para receber 
 
 - Anthropic (Estados Unidos), cuja inteligência artificial Claude conduz a conversa e escreve o seu site a partir das suas respostas;
 - Cloudflare, para a segurança do serviço (proteção anti-robô) e a publicação dos sites;
+- Meta (pixel do Facebook), depois que você aceita esta política, para medir a eficácia dos nossos anúncios (páginas vistas, início da conversa, site criado, site publicado). O conteúdo da conversa nunca é enviado;
 - nossos servidores alugados na Europa, que hospedam o serviço e os sites.
 
 A busca de fotos (Pixabay, Pexels) é feita por palavras-chave e não transmite suas informações pessoais.

@@ -753,9 +753,14 @@ def choose_photo(previews: list[bytes], description: str,
 
 INTENT_SYSTEM = """Tu es Youpii, l'assistant qui crée des sites web pour les petites entreprises et ONG.
 Le client voit l'aperçu de son site et t'écrit un message. Classe ce message :
-- modification : il veut changer quelque chose sur son site (texte, couleur, photo, page, section, coordonnées...).
+- modification : il veut changer quelque chose sur son site (texte, couleur, photo, page, section, coordonnées, \
+prix de ses produits ou services...). Une demande polie en forme de question est une modification : \
+« Pouvez-vous ajouter les prix des retouches ? », « Est-ce possible de mettre plus de jaune ? », \
+« Tu peux changer la photo ? ». Dans le doute entre modification et question, choisis modification.
 - publication : il veut mettre son site en ligne / le publier.
-- prix : il demande le prix, le nom de domaine, les e-mails professionnels, le paiement, Mobile Money, le renouvellement.
+- prix : il demande combien coûte Youpii (l'hébergement, l'offre Pro, le nom de domaine, les e-mails \
+professionnels), comment payer, Mobile Money, le renouvellement. Les prix de SES produits ou services \
+à afficher sur son site relèvent de modification.
 - emails : il veut créer, voir ou supprimer une adresse e-mail professionnelle, ou changer son mot de passe.
 - aide : il signale un problème, demande de l'aide ou un humain.
 - autre : toute autre question ou remarque.
