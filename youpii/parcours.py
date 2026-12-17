@@ -86,6 +86,8 @@ def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, S
         raise ValueError("aucun site à modifier")
     progress("Je modifie votre site...")
     plan = edit_plan(latest[1], request)
+    if plan == latest[1]:
+        return latest  # rien n'a changé : pas de nouvelle version vide
     if provider_name():
         brief_path = st.dir / "brief.json"
         activity = Brief.model_validate_json(brief_path.read_text(encoding="utf-8")).activite if brief_path.exists() else ""

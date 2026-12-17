@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.2');
+define('YOUPII_THEME_VERSION', '0.4.3');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.

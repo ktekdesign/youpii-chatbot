@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import comptes, langues, parcours
+from .. import comptes, config, langues, parcours
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -73,7 +73,9 @@ class IpLimiter:
 class ChatSession:
     id: str
     interview: object = None
-    etat: str = "entretien"  # compte, entretien, apercu, verification, en_ligne
+    etat: str = "entretien"  # compte, entretien, apercu, publication, verification, en_ligne
+    adresse: str = ""  # début de l'adresse du site (<adresse>.<domaine>) choisie pour la publication
+    publication_etape: str = ""  # recap ou adresse
     langue: str = "fr"  # fr, en ou pt : langue du navigateur ou choisie sur l'accueil
     occupe: bool = False
     messages: list[dict] = field(default_factory=list)
@@ -138,6 +140,125 @@ def brief_email(site_id: str) -> str | None:
     if not path.exists():
         return None
     return comptes.clean_email(Brief.model_validate_json(path.read_text(encoding="utf-8")).coordonnees.email or "")
+
+
+RESERVED_ADDRESSES = {"www", "mail", "webmail", "smtp", "imap", "pop", "ftp", "ns1", "ns2", "chat", "youpii",
+                      "admin", "api", "app", "cpanel", "ispconfig", "panel", "support", "aide", "blog", "shop"}
+
+
+def base_domain() -> str:
+    from ..provision import ProvisionError, clean_domain
+
+    try:
+        return clean_domain(os.environ.get("YOUPII_DOMAINE", ""))
+    except ProvisionError:
+        return "ktekhosting.com"
+
+
+def parcours_slug(site_id: str) -> str:
+    from ..provision import slugify
+
+    return slugify(site_id)
+
+
+def clean_address(text: str, domain: str) -> str:
+    """Ce que le client tape (« Mon Atelier », « mon-atelier.ktekhosting.com ») -> « mon-atelier »."""
+    from ..provision import slugify
+
+    text = text.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0]
+    text = text.removesuffix("." + domain)
+    slug = slugify(text, max_len=40)
+    return slug if 3 <= len(slug) <= 40 and slug != "site" else ""
+
+
+def online_url(site_id: str) -> str:
+    import json
+
+    try:
+        state = json.loads((parcours.store(site_id).dir / "en_ligne.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return state.get("url", "") if "wordpress" in state.get("etapes", []) else ""
+
+
+def _resolves(host: str) -> bool:
+    import socket
+
+    try:
+        socket.getaddrinfo(host, 443)
+        return True
+    except (OSError, UnicodeError):
+        return False
+
+
+def address_free(slug: str, site_id: str) -> bool:
+    """Libre si non réservée, non utilisée par un autre site Youpii, et sans enregistrement DNS."""
+    import json
+
+    if slug in RESERVED_ADDRESSES:
+        return False
+    domain = base_domain()
+    host = f"{slug}.{domain}"
+    root = Path(config.VERSIONS_DIR)
+    if root.is_dir():
+        for state in root.glob("*/en_ligne.json"):
+            if state.parent.name == site_id:
+                continue
+            try:
+                if json.loads(state.read_text(encoding="utf-8")).get("domain") == host:
+                    return False
+            except (OSError, ValueError):
+                continue
+    if os.environ.get("YOUPII_VERIFIER_DNS", "1") == "1" and _resolves(host):
+        # Un domaine avec « joker » DNS répond pour tout nom : on ne s'y fie alors pas.
+        return _resolves(f"youpii-test-{secrets.token_hex(4)}.{domain}")
+    return True
+
+
+def address_suggestions(slug: str, site_id: str) -> list[str]:
+    import json
+
+    city = ""
+    try:
+        city = json.loads((parcours.store(site_id).dir / "brief.json").read_text(encoding="utf-8")).get("ville", "")
+    except (OSError, ValueError):
+        pass
+    from ..provision import slugify
+
+    candidates = [f"{slug}-{slugify(city)}" if city else "", f"mon-{slug}", f"{slug}-officiel"] + [f"{slug}-{i}" for i in range(2, 6)]
+    out = []
+    for c in candidates:
+        if c and len(c) <= 40 and c not in out and address_free(c, site_id):
+            out.append(c)
+        if len(out) == 3:
+            break
+    return out
+
+
+def record_free_period(site_id: str) -> str:
+    """Note le début et la fin de la période gratuite (une seule fois). Renvoie la date de fin."""
+    import datetime
+    import json
+
+    path = parcours.store(site_id).dir / "offre.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))["fin"]
+    except (OSError, ValueError, KeyError):
+        pass
+    start = datetime.date.today()
+    months = start.month - 1 + config.MOIS_GRATUITS
+    end = start.replace(year=start.year + months // 12, month=months % 12 + 1, day=min(start.day, 28))
+    path.write_text(json.dumps({"formule": "gratuit", "debut": start.isoformat(), "fin": end.isoformat()}),
+                    encoding="utf-8")
+    return end.isoformat()
+
+
+def offer_text(lang: str) -> str:
+    contact = (langues.chat_text(lang, "contact_wa", numero=config.WHATSAPP_SUPPORT)
+               if config.WHATSAPP_SUPPORT else langues.chat_text(lang, "contact_email"))
+    return langues.chat_text(lang, "offre", mois=config.MOIS_GRATUITS, domaine=base_domain(), prix=config.PRIX_AN,
+                             paiement=config.PAIEMENT_INFO or langues.chat_text(lang, "paiement_defaut"),
+                             contact=contact)
 
 
 def client_ispc(email: str) -> str:
@@ -228,7 +349,8 @@ def site_label(site_id: str) -> str:
 
 def create_app(interview_factory: Callable[[], object] | None = None,
                send_code: Callable[[str, str], None] | None = None,
-               check_robot: Callable[[str, str, str], bool] | None = None) -> FastAPI:
+               check_robot: Callable[[str, str, str], bool] | None = None,
+               classify: Callable[[str, str], object] | None = None) -> FastAPI:
     """`interview_factory`, `send_code` et `check_robot` permettent aux tests de simuler
     l'entretien, l'e-mail et la vérification anti-robot."""
     from ..ai import Interview
@@ -237,6 +359,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     mail = send_code or comptes.send_code_email
     accounts_on = send_code is not None or comptes.mail_ready()
     limiter = comptes.CodeLimiter()
+    if classify is None:
+        def classify(text: str, offer: str):
+            from .. import ai
+
+            return ai.classify_request(text, offer)
+    support_whatsapp = config.WHATSAPP_SUPPORT
     sessions: dict[str, ChatSession] = {}
     access_code = os.environ.get("YOUPII_WEB_CODE", "")
     robot_site_key = os.environ.get("YOUPII_TURNSTILE_SITE", "")
@@ -378,7 +506,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         s.say("etape", t(s, "prepare"))
         # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
         ispc = client_ispc(s.compte) if s.compte else ""
-        result = parcours.go_online(s.site_id, progress=step(s), **({"client_ispc": ispc} if ispc else {}))
+        extra = {"client_ispc": ispc} if ispc else {}
+        if s.adresse:
+            extra["sous_domaine"] = s.adresse
+        result = parcours.go_online(s.site_id, progress=step(s), **extra)
+        fin = record_free_period(s.site_id)
         # Sans envoi d'e-mails configuré, pas de vérification possible : e-mail de l'entretien.
         email = s.compte or (None if accounts_on else brief_email(s.site_id))
         if email:  # le client retrouvera ce site avec son e-mail
@@ -386,7 +518,55 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         s.etat = "en_ligne"
         s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                       "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
-        s.say("youpii", t(s, "bravo"), en_ligne=True)
+        s.en_ligne["gratuit_jusqu"] = fin
+        s.say("youpii", t(s, "bravo") + "\n\n" + t(s, "gratuit_jusqu", fin=fin, prix=config.PRIX_AN), en_ligne=True)
+
+    def start_publication(s: ChatSession) -> None:
+        """Récapitulatif avant publication : adresse gratuite, durée, offre payante."""
+        s.etat = "publication"
+        online = online_url(s.site_id)
+        if online:
+            s.publication_etape = "recap"
+            s.say("youpii", t(s, "pub_maj", url=online), choix=radio(s, "btn_maj"))
+            return
+        domain = base_domain()
+        if not s.adresse or not address_free(s.adresse, s.site_id):
+            wanted = parcours_slug(s.site_id)
+            s.adresse = wanted if address_free(wanted, s.site_id) else next(
+                iter(address_suggestions(wanted, s.site_id)), wanted)
+        s.publication_etape = "recap"
+        s.say("youpii", t(s, "pub_recap", mois=config.MOIS_GRATUITS, url=f"https://{s.adresse}.{domain}",
+                          prix=config.PRIX_AN),
+              choix=radio(s, "btn_publier", "btn_autre_adresse"))
+
+    def publication_step(s: ChatSession, texte: str) -> None:
+        choice = langues.answer_key(texte, "btn_publier", "btn_maj", "btn_autre_adresse")
+        domain = base_domain()
+        if choice in ("btn_publier", "btn_maj"):
+            s.publication_etape = ""
+            if accounts_on and not s.compte:
+                # Adresse e-mail vérifiée obligatoire avant la mise en ligne : le site est rangé
+                # dans le compte de cette adresse (nouveau ou existant).
+                start_verification(s)
+            else:
+                go_online(s)
+            return
+        if choice == "btn_autre_adresse":
+            s.publication_etape = "adresse"
+            s.say("youpii", t(s, "pub_quelle_adresse", exemple=parcours_slug(s.site_id)))
+            return
+        # Adresse écrite par le client, ou suggestion choisie (« nom.domaine »).
+        wanted = clean_address(texte, domain)
+        if not wanted:
+            s.say("youpii", t(s, "pub_adresse_invalide"))
+            return
+        if not address_free(wanted, s.site_id):
+            s.say("youpii", t(s, "pub_adresse_prise", url=f"{wanted}.{domain}"),
+                  choix={"options": [f"{x}.{domain}" for x in address_suggestions(wanted, s.site_id)],
+                         "multiple": False, "autre": False})
+            return
+        s.adresse = wanted
+        start_publication(s)
 
     def send_verification(s: ChatSession, email: str) -> None:
         """Code envoyé à coup sûr (même sans compte) : il faut prouver que l'adresse est à soi."""
@@ -441,6 +621,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def index():
         return (STATIC / "index.html").read_text(encoding="utf-8")
 
+    @app.get("/privacy", response_class=HTMLResponse)
+    @app.get("/politique-de-confidentialite", response_class=HTMLResponse)
     @app.get("/confidentialite", response_class=HTMLResponse)
     def privacy(langue: str = "fr"):
         return policy_html(langues.langue(langue))
@@ -448,7 +630,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     @app.get("/api/config")
     def web_config():
         return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready(),
-                "anti_robot": robot_site_key if robot_secret else ""}
+                "anti_robot": robot_site_key if robot_secret else "",
+                "offre": {"prix": config.PRIX_AN, "mois": config.MOIS_GRATUITS, "domaine": base_domain(),
+                          "whatsapp": config.WHATSAPP_SUPPORT, "paiement": config.PAIEMENT_INFO}}
 
     # --- Conversation ----------------------------------------------------------------------
 
@@ -506,9 +690,29 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 say_turn(s, turn)
                 if turn.brief:
                     build(s, turn.brief)
+            elif s.etat == "publication" and (
+                    s.publication_etape == "adresse"
+                    or langues.answer_key(texte, "btn_publier", "btn_maj", "btn_autre_adresse")
+                    or (len(texte.split()) == 1 and "." in texte)):
+                publication_step(s, texte)
             else:
-                s.version, _ = parcours.edit(s.site_id, texte, progress=step(s))
-                s.say("youpii", t(s, "modif_faite", version=s.version), apercu=True)
+                # Hors des boutons du récapitulatif : retour à l'aperçu (question, correction...).
+                s.etat, s.publication_etape = "apercu", ""
+                intent = classify(texte, offer_text(s.langue))
+                if intent.intention == "publication":
+                    if not parcours.online_ready():
+                        s.say("youpii", t(s, "pas_configure"))
+                    else:
+                        start_publication(s)
+                elif intent.intention != "modification" and intent.reponse.strip():
+                    s.say("youpii", intent.reponse.strip(), aide=bool(support_whatsapp))
+                else:
+                    before = s.version
+                    s.version, _ = parcours.edit(s.site_id, texte, progress=step(s))
+                    if s.version == before:
+                        s.say("youpii", t(s, "edit_aucun"))
+                    else:
+                        s.say("youpii", t(s, "modif_faite", version=s.version), apercu=True)
 
         if s.occupe:
             raise HTTPException(409, t(s, "occupe"))
@@ -532,17 +736,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     @app.post("/api/sessions/{sid}/mettre-en-ligne")
     def publish(sid: str):
         s = get(sid)
-        if s.etat != "apercu":
+        if s.etat not in ("apercu", "publication"):
             raise HTTPException(400, t(s, "pas_pret"))
         if not parcours.online_ready():
             raise HTTPException(503, t(s, "pas_configure"))
         s.say("client", t(s, "je_publie"))
-        if accounts_on and not s.compte:
-            # Adresse e-mail vérifiée obligatoire avant la mise en ligne : le site est rangé
-            # dans le compte de cette adresse (nouveau ou existant).
-            background(s, lambda: start_verification(s))
-        else:
-            background(s, lambda: go_online(s))
+        background(s, lambda: start_publication(s))
         return {"ok": True}
 
     # --- Aperçu ----------------------------------------------------------------------------

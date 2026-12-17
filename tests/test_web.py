@@ -38,6 +38,11 @@ def web(tmp_path, monkeypatch, brief, plan):
     monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
     monkeypatch.delenv("YOUPII_WEB_CODE", raising=False)
     monkeypatch.delenv("YOUPII_ISPC_URL", raising=False)
+    monkeypatch.setenv("YOUPII_VERIFIER_DNS", "0")
+    from youpii import ai
+
+    monkeypatch.setattr(ai, "classify_request", lambda text, offer, client=None: ai.Intent(
+        intention="modification", reponse=""))
 
     def fake_generate(b, site_id, progress):
         progress("J'écris les textes et je compose vos pages...")
@@ -56,7 +61,11 @@ def web(tmp_path, monkeypatch, brief, plan):
 def test_home_page(web):
     r = web.get("/")
     assert r.status_code == 200 and "Youpii" in r.text
-    assert web.get("/api/config").json() == {"code_requis": False, "mise_en_ligne_possible": False, "anti_robot": ""}
+    cfg = web.get("/api/config").json()
+    assert {k: cfg[k] for k in ("code_requis", "mise_en_ligne_possible", "anti_robot")} == {
+        "code_requis": False, "mise_en_ligne_possible": False, "anti_robot": ""}
+    assert cfg["offre"]["prix"] and cfg["offre"]["mois"] == 12
+    assert web.get("/privacy").status_code == 200
 
 
 def test_full_conversation(web, brief):
@@ -95,7 +104,7 @@ def test_full_conversation(web, brief):
 def test_go_online(web, brief, monkeypatch):
     monkeypatch.setattr(parcours, "online_ready", lambda: True)
 
-    def fake_online(site_id, progress):
+    def fake_online(site_id, progress, **k):
         progress("Sous-domaine sur Cloudflare...")
         return parcours.OnlineResult("https://studio.youpii.africa", 1, "admin-x", "pw", parcours.store(site_id).dir)
 
@@ -104,9 +113,8 @@ def test_go_online(web, brief, monkeypatch):
     wait(web, sid)
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "go"})
     wait(web, sid)
-    assert web.post(f"/api/sessions/{sid}/mettre-en-ligne").status_code == 200
-    data = wait(web, sid)
-    assert data["etat"] == "en_ligne"
+    data = publish(web, sid)
+    assert data["etat"] == "en_ligne" and data["en_ligne"]["gratuit_jusqu"]
     assert data["en_ligne"]["url"] == "https://studio.youpii.africa"
     assert web.post(f"/api/sessions/{sid}/messages", json={"texte": "encore"}).status_code == 400
 
@@ -167,6 +175,17 @@ def web_comptes(web, mails, brief, tmp_path, monkeypatch):
                                  send_code=lambda email, code: mails.append((email, code))))
 
 
+def publish(client, sid):
+    """Bouton « Mettre en ligne » puis validation du récapitulatif (adresse, offre gratuite)."""
+    from youpii import langues
+
+    assert client.post(f"/api/sessions/{sid}/mettre-en-ligne").status_code == 200
+    data = wait(client, sid)
+    assert data["etat"] == "publication" and data["messages"][-1]["choix"]
+    client.post(f"/api/sessions/{sid}/messages", json={"texte": langues.CHAT["fr"]["btn_publier"]})
+    return wait(client, sid)
+
+
 def say(client, sid, texte):
     client.post(f"/api/sessions/{sid}/messages", json={"texte": texte})
     return wait(client, sid)
@@ -184,12 +203,11 @@ def test_new_client_skips_account_and_gets_one_when_online(web_comptes, mails, b
 
     # Mise en ligne : le site est rangé dans le compte de l'e-mail du brief
     monkeypatch.setattr(parcours, "online_ready", lambda: True)
-    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress: parcours.OnlineResult(
+    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress, **k: parcours.OnlineResult(
         "https://x.ktekhosting.com", 1, "a", "p", parcours.store(site_id).dir))
     data = say(web_comptes, sid, "go")
     (parcours.store(data["site"]).dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
-    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
-    data = wait(web_comptes, sid)
+    data = publish(web_comptes, sid)
     # Vérification obligatoire de l'e-mail donné pendant l'entretien, même sans compte
     email = brief.coordonnees.email.lower()
     assert data["etat"] == "verification" and mails[-1][0] == email
@@ -209,7 +227,7 @@ def test_verification_asks_for_email_when_interview_had_none(web_comptes, mails,
     from youpii.web import app as webapp
 
     monkeypatch.setattr(parcours, "online_ready", lambda: True)
-    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress: parcours.OnlineResult(
+    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress, **k: parcours.OnlineResult(
         "https://x.ktekhosting.com", 1, "a", "p", parcours.store(site_id).dir))
     sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
@@ -218,8 +236,7 @@ def test_verification_asks_for_email_when_interview_had_none(web_comptes, mails,
     no_email = brief.model_copy(deep=True)
     no_email.coordonnees.email = ""
     (parcours.store(data["site"]).dir / "brief.json").write_text(no_email.model_dump_json(), encoding="utf-8")
-    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
-    data = wait(web_comptes, sid)
+    data = publish(web_comptes, sid)
     assert data["etat"] == "verification" and not mails
     data = say(web_comptes, sid, "nouveau@exemple.bj")
     assert mails[-1][0] == "nouveau@exemple.bj"
@@ -346,7 +363,7 @@ def test_verified_account_new_site_goes_to_same_ispconfig_client(web_comptes, ma
     comptes.add_site("ama@exemple.bj", "premier")
     seen = {}
 
-    def fake_online(site_id, progress, client_ispc=""):
+    def fake_online(site_id, progress, client_ispc="", **k):
         seen["client_ispc"] = client_ispc
         return parcours.OnlineResult("https://deux.ktekhosting.com", 1, "a", "p",
                                      parcours.store(site_id).dir, client_ispc or "nouveau")
@@ -360,8 +377,7 @@ def test_verified_account_new_site_goes_to_same_ispconfig_client(web_comptes, ma
     say(web_comptes, sid, mails[-1][1])
     say(web_comptes, sid, webapp.NOUVEAU_SITE)
     data = say(web_comptes, sid, "go")
-    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
-    wait(web_comptes, sid)
+    publish(web_comptes, sid)
     assert seen["client_ispc"] == "premier"
     account = comptes.find("ama@exemple.bj")
     assert account["sites"] == ["premier", data["site"]] and account["ispc"] == "premier"
@@ -473,3 +489,92 @@ def test_consent_is_recorded_with_the_site(web):
     data = say(web, sid, "go")
     consent = json.loads((parcours.store(data["site"]).dir / "consentement.json").read_text())
     assert consent["version"] and consent["date"]
+
+
+def test_publication_lets_client_choose_a_free_address(web, monkeypatch, plan):
+    import json
+
+    from youpii import langues
+
+    monkeypatch.setenv("YOUPII_DOMAINE", "ktekhosting.com")
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    seen = {}
+
+    def fake_online(site_id, progress, sous_domaine=None, **k):
+        seen["sous_domaine"] = sous_domaine
+        return parcours.OnlineResult(f"https://{sous_domaine}.ktekhosting.com", 1, "a", "p", parcours.store(site_id).dir)
+
+    monkeypatch.setattr(parcours, "go_online", fake_online)
+    # Une autre boutique occupe déjà « atelier »
+    parcours.store("autre").save(plan)
+    (parcours.store("autre").dir / "en_ligne.json").write_text(json.dumps({"domain": "atelier.ktekhosting.com"}))
+
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    web.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    data = wait(web, sid)
+    recap = data["messages"][-1]
+    assert "ktekhosting.com" in recap["texte"] and "30 000 FCFA" in recap["texte"]
+    data = say(web, sid, langues.CHAT["fr"]["btn_autre_adresse"])
+    assert data["etat"] == "publication"
+    data = say(web, sid, "Atelier")
+    options = data["messages"][-1]["choix"]["options"]
+    assert options and all(o.endswith(".ktekhosting.com") and not o.startswith("atelier.") for o in options)
+    data = say(web, sid, options[0])
+    assert options[0] in data["messages"][-1]["texte"]
+    data = say(web, sid, langues.CHAT["fr"]["btn_publier"])
+    assert data["etat"] == "en_ligne" and seen["sous_domaine"] == options[0].split(".")[0]
+
+
+def test_questions_are_answered_without_new_version(web, monkeypatch):
+    from youpii import ai
+
+    monkeypatch.setattr(ai, "classify_request", lambda text, offer, client=None: ai.Intent(
+        intention="prix", reponse="Gratuit 1 an, puis 30 000 FCFA/an."))
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    data = say(web, sid, "C'est combien ?")
+    assert data["version"] == 1 and data["messages"][-1]["texte"].startswith("Gratuit 1 an")
+
+
+def test_publication_intent_opens_the_recap(web, monkeypatch):
+    from youpii import ai
+
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    monkeypatch.setattr(ai, "classify_request", lambda text, offer, client=None: ai.Intent(
+        intention="publication", reponse=""))
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    data = say(web, sid, "je veux publier mon site")
+    assert data["etat"] == "publication" and data["version"] == 1
+
+
+def test_unchanged_edit_creates_no_version(web, monkeypatch):
+    monkeypatch.setattr(parcours, "edit", lambda site_id, request, progress: parcours.store(site_id).latest())
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    data = say(web, sid, "rien")
+    assert data["version"] == 1 and not data["messages"][-1].get("apercu")
+
+
+def test_free_period_is_recorded_once(tmp_path, monkeypatch, plan):
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    parcours.store("s").save(plan)
+    fin = webapp.record_free_period("s")
+    assert fin == webapp.record_free_period("s") and len(fin) == 10
+
+
+def test_edit_without_change_keeps_version(tmp_path, monkeypatch, plan):
+    from youpii import ai
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    parcours.store("s").save(plan)
+    monkeypatch.setattr(ai, "edit_plan", lambda current, request, *a, **k: current.model_copy(deep=True))
+    version, _ = parcours.edit("s", "rien", progress=lambda m: None)
+    assert version == 1 and len(list(parcours.store("s").dir.glob("v*.json"))) <= 1

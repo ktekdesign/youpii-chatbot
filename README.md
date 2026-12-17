@@ -125,16 +125,38 @@ changements dans le chat, annuler le dernier, puis cliquer sur « Mettre mon sit
 Ce bouton n'est actif que si les réglages de mise en ligne (ci-dessous) sont présents. À la
 fin, le chat affiche l'adresse du site et les identifiants de l'administration WordPress.
 
-- `YOUPII_WEB_CODE` : code d'accès demandé avant de commencer (conseillé dès que la page
-  est accessible depuis Internet, chaque conversation consomme des crédits API).
+- `YOUPII_WEB_CODE` : code d'accès demandé avant de commencer. Vide = chat ouvert à tous
+  (Turnstile et la limite par IP protègent les crédits). Avec un code, un lien
+  `/?code=XXXX` le remplit et le cache (campagnes) ; sinon l'accueil explique comment
+  l'obtenir (lien WhatsApp si `YOUPII_WHATSAPP_SUPPORT`). `/?langue=fr` force la langue.
+
+### Offre et publication
+
+L'accueil affiche l'offre : site gratuit `YOUPII_MOIS_GRATUITS` mois (12) sur
+`<nom>.<YOUPII_DOMAINE>`, puis `YOUPII_PRIX_AN` par an (30 000 FCFA) avec domaine propre et
+e-mails pros, paiement Mobile Money (`YOUPII_PAIEMENT_INFO`), sans paiement en ligne.
+
+« Mettre mon site en ligne » (ou « je veux publier » écrit dans le chat) ouvre un
+récapitulatif : adresse proposée, durée gratuite, prix ensuite, avec « Publier » ou
+« Choisir une autre adresse ». L'adresse choisie est vérifiée (noms réservés, autres sites
+Youpii, DNS si `YOUPII_VERIFIER_DNS=1`) et des variantes libres sont proposées si elle est
+prise. Viennent ensuite la vérification de l'e-mail puis la mise en ligne. L'écran final
+donne l'adresse, la date de fin de gratuité (`offre.json` du site), un bouton « Partager
+sur WhatsApp », un bouton « Mon propre domaine » (message WhatsApp pré-rempli au support)
+et la façon de revenir modifier le site.
+
+Pendant l'aperçu, chaque message est d'abord classé par un petit appel Haiku : question
+sur le prix, le paiement, l'aide ou demande de publication reçoivent une réponse directe ;
+seules les vraies demandes de changement lancent une correction. Une correction sans effet
+ne crée pas de nouvelle version.
 - Les conversations en cours sont gardées en mémoire : un redémarrage du serveur les ferme
   (les sites générés restent dans `versions/`).
-- Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, avec le code d'accès.
+- Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, derrière Cloudflare (voir Anti-robots).
 
 ### Langues
 
 Le chat parle français, anglais, portugais (Portugal et Afrique) ou portugais du Brésil :
-la langue du navigateur au départ, un sélecteur FR/EN/PT/BR en haut à droite, et l'IA suit la langue dans laquelle le client
+la langue du navigateur au départ (français si elle n'est pas prise en charge, ou `?langue=` dans le lien), un sélecteur en haut à droite, et l'IA suit la langue dans laquelle le client
 écrit (y compris d'autres langues). Le site est généré dans la langue de la
 conversation, sauf demande contraire (`langue` du brief : fr, en, pt ou pt-BR) ; les textes
 fixes du site (menu, formulaire, pied de page) et la langue de WordPress suivent.

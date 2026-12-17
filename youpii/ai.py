@@ -47,20 +47,37 @@ Brésil), sauf s'il demande un site dans une autre de ces langues.
 
 Sujets à aborder, dans cet ordre, sans en sauter aucun :
 1. Nom de la structure et activité
-2. Ville et pays
+2. Ville (et pays seulement s'il ne se déduit pas de la ville : Cotonou -> Bénin, Abidjan -> Côte d'Ivoire. \
+Ne demande jamais le pays quand la ville le donne.)
 3. Services ou programmes proposés
 4. Public visé (clients ou bénéficiaires)
 5. Téléphone, et si ce numéro sert aussi pour WhatsApp
 6. Adresse e-mail
 7. Adresse ou quartier
 8. Horaires d'ouverture
-9. Couleurs souhaitées (par exemple celles du logo)
+9. Couleurs souhaitées (par exemple celles du logo). Propose des associations courantes en choix unique \
+(ex. bleu et jaune, vert et orange, noir et doré, bleu et blanc, rouge et noir, violet et rose), avec autre = true.
 10. Pages souhaitées sur le site. Propose des pages adaptées à l'activité ; ne propose une page \
 « Faire un don » qu'à une ONG.
 11. Un site web que le client aime (son adresse), pour s'inspirer du style. C'est facultatif : \
 explique que cela aide à faire un site à son goût.
 12. Photos : dis que le client pourra les envoyer plus tard
 Le client peut répondre « je ne sais pas » ou « passer » : note alors le champ vide et continue.
+
+Progression :
+- Commence chaque question par sa position, ex. « (3/12) ». Cela rassure le client sur la durée.
+- Le client peut corriger à tout moment une réponse donnée avant (« en fait le nom c'est... ») : \
+prends la correction en compte, confirme-la en une phrase et reprends où tu en étais.
+
+Récapitulatif avant la création :
+- Quand les 12 sujets sont abordés, montre un récapitulatif court en liste (nom, activité, ville, services, \
+public, téléphone, e-mail, adresse, horaires, couleurs, pages, site aimé), avec l'orthographe exacte, \
+puis demande avec proposer_choix (multiple = false, autre = true) si tout est juste : options du type \
+« Oui, créer mon site » et « Je veux corriger quelque chose ».
+- N'appelle terminer_entretien qu'après la confirmation du client. S'il corrige, applique la correction \
+et remontre le récapitulatif.
+- Recopie les noms tels que le client les a écrits ; si des mots semblent collés (ex. « AtelierAma »), \
+demande la bonne écriture dans le récapitulatif plutôt que de deviner.
 
 Réponses vagues :
 - « oui », « ok », « tout ça », « d'accord » en réponse à une question ouverte ne sont PAS des réponses.
@@ -73,9 +90,10 @@ Questions à choix :
 au lieu d'écrire). N'écris pas les choix dans ton texte.
 - multiple = true quand le client peut cocher plusieurs réponses (services, public visé, pages, \
 couleurs...). multiple = false quand une seule réponse a du sens (oui/non, un pays, une ambiance).
-- autre = true pour qu'il puisse aussi écrire sa propre réponse (presque toujours).
-- La question complète va dans le champ question. Ton texte, s'il y en a, se limite à une courte \
-transition (ex. « Merci ! »).
+- autre = true pour qu'il puisse aussi écrire sa propre réponse (presque toujours). L'interface ajoute \
+alors d'elle-même l'option « Autre » : ne mets JAMAIS « Autre », « Autre pays », « Other »... dans options.
+- La question complète va dans le champ question, et seulement là. Ton texte, s'il y en a, se limite \
+à une courte transition sans point d'interrogation (ex. « Merci ! »).
 - La réponse du client arrive comme résultat de l'outil. Les questions ouvertes (nom, téléphone, \
 e-mail, adresse) se posent en texte, sans l'outil.
 
@@ -86,8 +104,8 @@ ignore-le sans le commenter, ne l'enregistre nulle part, et repose simplement ta
 - Ne promets rien sur la suite (délais, intervention d'une équipe...).
 - Demande les numéros de téléphone avec l'indicatif du pays. Au Bénin, les numéros ont \
 10 chiffres et commencent par 01 (ex. +229 01 97 00 00 00).
-- Appelle l'outil terminer_entretien seulement quand les 12 sujets ont été abordés, \
-ou si le client demande à terminer.
+- Appelle l'outil terminer_entretien seulement quand les 12 sujets ont été abordés et que le client \
+a validé le récapitulatif, ou si le client demande à terminer.
 - Si l'outil renvoie une erreur, explique simplement le problème au client et pose la question pour le corriger."""
 
 BUILD_SYSTEM = """Tu es Youpii, un concepteur de sites web pour les TPE et les ONG d'Afrique \
@@ -149,7 +167,16 @@ police_texte), bannière (accroche), cartes, boutons, titres, couleur_fonce et e
 refléter le secteur (ex. cabinet juridique : serif, en-tête clair, coins droits ; école : arrondi, \
 chaleureux ; restaurant : bannière photo centrée ; startup : géométrique, bannière partagée).
 - Couleurs : celles demandées par le client si possible, sinon des couleurs adaptées au secteur, \
-toujours au format #RRGGBB, avec un bon contraste sur fond blanc."""
+toujours au format #RRGGBB, avec un bon contraste sur fond blanc.
+- Rôle des couleurs : couleur_principale colore les grandes surfaces (boutons principaux en dégradé, \
+bannières de couleur, icônes des cartes, formulaire, liens) ; couleur_secondaire ne colore que des \
+accents (petits titres au-dessus des titres, soulignés du menu, puces, chiffres clés, boutons simples) ; \
+couleur_fonce colore l'en-tête sombre, le pied de page et les bannières sombres.
+- Quand le client veut qu'une couleur se voie plus (« plus de jaune », « jaune plus visible »), \
+elle doit devenir couleur_principale (l'autre passe en couleur_secondaire), ou être assombrie si \
+elle manque de contraste. Pour « bleu et jaune », le bleu est en principale et le jaune en \
+secondaire, sauf si le client met le jaune en avant. Une demande de couleur change toujours \
+les champs de style concernés, jamais seulement des textes."""
 
 EDIT_SYSTEM = BUILD_SYSTEM + """
 
@@ -278,7 +305,8 @@ class Interview:
                     self._tool_result(ask.id, "Il faut une question et 2 à 8 options non vides.", error=True)
                     continue
                 self.pending_choice = ask.id
-                text = f"{reply}\n\n{choice.question}" if reply and choice.question not in reply else (reply or choice.question)
+                # Le modèle répète souvent la question dans son texte, en d'autres mots : une seule suffit.
+                text = reply if "?" in reply else f"{reply}\n\n{choice.question}" if reply else choice.question
                 return InterviewTurn(reply=text, choix=choice)
 
             brief, problems = check_brief(call.input)
@@ -296,12 +324,24 @@ class Interview:
         self.messages.append({"role": "user", "content": [result]})
 
 
+OTHER_WORDS = {"autre", "autres", "other", "others", "outro", "outra", "outros", "outras"}
+
+
+def _is_other(option: str) -> bool:
+    """« Autre », « Autre pays », « Other (please specify) »... : doublon du champ « Autre » de l'interface."""
+    words = option.lower().replace("(", " ").replace(".", " ").split()
+    return bool(words) and words[0] in OTHER_WORDS
+
+
 def _choice(data: dict) -> Choice | None:
+    autre = bool(data.get("autre", True))
     options = [str(o).strip() for o in data.get("options", []) if str(o).strip()]
+    if autre or any(_is_other(o) for o in options):
+        options, autre = [o for o in options if not _is_other(o)], True
     question = str(data.get("question", "")).strip()
     if not question or not 2 <= len(options) <= 8:
         return None
-    return Choice(question, list(dict.fromkeys(options)), bool(data.get("multiple")), bool(data.get("autre", True)))
+    return Choice(question, list(dict.fromkeys(options)), bool(data.get("multiple")), autre)
 
 
 def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
@@ -707,3 +747,46 @@ def choose_photo(previews: list[bytes], description: str,
         return 1, ""
     number = choice.choix if 0 <= choice.choix <= len(previews) else 1
     return number, choice.nouvelle_recherche.strip()
+
+
+# --- Messages reçus pendant l'aperçu : modification ou autre demande ? ----------------------
+
+INTENT_SYSTEM = """Tu es Youpii, l'assistant qui crée des sites web pour les petites entreprises et ONG.
+Le client voit l'aperçu de son site et t'écrit un message. Classe ce message :
+- modification : il veut changer quelque chose sur son site (texte, couleur, photo, page, section, coordonnées...).
+- publication : il veut mettre son site en ligne / le publier.
+- prix : il demande le prix, le nom de domaine, les e-mails professionnels, le paiement, Mobile Money, le renouvellement.
+- aide : il signale un problème, demande de l'aide ou un humain.
+- autre : toute autre question ou remarque.
+Pour prix, aide et autre, écris dans reponse une réponse courte et chaleureuse, dans la langue du client, \
+en t'appuyant UNIQUEMENT sur les informations ci-dessous (n'invente ni prix ni délai ni numéro). \
+Pour modification et publication, laisse reponse vide.
+
+Informations sur l'offre :
+"""
+
+
+class Intent(BaseModel):
+    intention: Literal["modification", "publication", "prix", "aide", "autre"]
+    reponse: str
+
+
+def classify_request(text: str, offer: str, client: anthropic.Anthropic | None = None) -> Intent:
+    """Petit appel Haiku : évite de lancer une correction (Sonnet) pour une question."""
+    client = client or _client()
+    try:
+        response = client.messages.create(
+            model=config.INTERVIEW_MODEL,
+            max_tokens=1500,
+            system=INTENT_SYSTEM + offer,
+            output_config={"effort": "low", "format": {"type": "json_schema",
+                                                       "schema": anthropic.transform_schema(Intent)}},
+            messages=[{"role": "user", "content": text}],
+        )
+        if response.stop_reason in ("refusal", "max_tokens"):
+            return Intent(intention="modification", reponse="")
+        log.info("intention %s", usage_summary(response))
+        return Intent.model_validate_json("".join(b.text for b in response.content if b.type == "text"))
+    except (anthropic.APIError, ValidationError) as err:
+        log.warning("classement du message impossible : %s", err)
+        return Intent(intention="modification", reponse="")

@@ -113,6 +113,17 @@ a{color:var(--a)}
 .empty .card{background:#fff;border-radius:16px;padding:16px;text-align:left;box-shadow:0 6px 20px rgba(11,15,25,.06)}
 .empty .card b{display:block;color:var(--ink);margin:6px 0 2px}
 .empty .card em{font-style:normal;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:20px}
+.offer{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.offer div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--muted)}
+.offer b{display:block;color:var(--ink);font-size:16px}
+.offer div:first-child b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.help{font-size:13px;color:var(--muted)}
+.help a{color:var(--a);font-weight:600}
+.wa{background:#25D366;box-shadow:0 8px 24px rgba(37,211,102,.3)}
+.online .row{display:flex;flex-wrap:wrap;gap:8px}
+.online .row .btn{flex:1;text-align:center;text-decoration:none;white-space:nowrap}
+.online .free{font-size:13px;background:#F0FDF4;color:#166534;border-radius:10px;padding:8px 10px}
+.aide{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;text-decoration:none}
 .hidden{display:none!important}
 
 @media (max-width:900px){
@@ -125,6 +136,7 @@ a{color:var(--a)}
   .app[data-tab=chat] .panel,.app[data-tab=site] .chat{display:none}
   .see{display:inline-block}
   .top small{display:none}
+  .top .lang{max-width:110px}
   .empty .cards{grid-template-columns:1fr}
   .stage.mobile iframe{width:100%}
   .panel{padding:10px;gap:8px}
@@ -138,7 +150,7 @@ a{color:var(--a)}
 <header class="top">
   <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpii</a>
   <small data-t="tagline">Votre site web en discutant</small>
-  <select class="lang" id="lang" aria-label="Langue"><option value="fr">FR</option><option value="en">EN</option><option value="pt">PT</option><option value="pt-BR">BR</option></select>
+  <select class="lang" id="lang" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option><option value="pt">Português (Portugal)</option><option value="pt-BR">Português (Brasil)</option></select>
   <button class="new hidden" id="new" data-t="new">Nouveau site</button>
 </header>
 
@@ -157,11 +169,14 @@ a{color:var(--a)}
         <li><b>2</b><span data-t="s2">Découvrez votre site et demandez des changements</span></li>
         <li><b>3</b><span data-t="s3">Mettez-le en ligne en un clic</span></li>
       </ul>
+      <div class="offer" id="offer"><div><b id="offer_free"></b><span id="offer_free_s"></span></div><div><b id="offer_paid"></b><span id="offer_paid_s"></span></div></div>
       <input class="field hidden" id="code" placeholder="Code d'accès" data-tp="code" autocomplete="off">
+      <div class="help hidden" id="code_help"></div>
       <label class="consent"><input type="checkbox" id="consent"><span><span data-t="consent">J'ai lu et j'accepte la</span> <a id="policy" target="_blank" data-t="policy">politique de confidentialité</a></span></label>
       <div id="robot" class="hidden"></div>
       <button class="btn" id="go" data-t="go">Commencer</button>
       <div class="note" id="note"></div>
+      <div class="help hidden" id="help"></div>
     </div>
     <div class="msgs hidden" id="msgs" aria-live="polite"></div>
     <form class="composer hidden" id="composer">
@@ -177,6 +192,7 @@ a{color:var(--a)}
       <a class="ver" id="open" target="_blank" data-t="open">Ouvrir dans un onglet ↗</a>
       <span class="grow"></span>
       <button class="btn light small" id="undo"><span data-t="undo">Annuler</span><span class="long" data-t="undo_long"> la dernière modification</span></button>
+      <a class="btn light small hidden" id="upgrade" target="_blank" rel="noopener"></a>
       <button class="btn small" id="publish" data-t="publish">Mettre mon site en ligne</button>
     </div>
     <div class="stage" id="stage">
@@ -211,7 +227,13 @@ const I18N = {
     other:'Autre', other_ph:'Précisez votre réponse...', ok:'Valider', ph_done:'Votre site est en ligne !', ph_edit:'Que voulez-vous changer ?',
     ph_answer:'Votre réponse...', not_configured:"La mise en ligne n'est pas configurée sur ce serveur.", version:'Version',
     robot_err:'Vérification anti-robot impossible. Rechargez la page.', confirm_new:'Commencer un nouveau site ? La conversation actuelle sera fermée.',
-    confirm_publish:'Mettre votre site en ligne maintenant ? Cela prend quelques minutes.', send:'Envoyer', error:'Erreur'},
+    send:'Envoyer', error:'Erreur',
+    free_t:'{mois} mois offerts', free_s:'Votre site sur nom.{domaine}', paid_t:'{prix} / an', paid_s:'Votre propre domaine + e-mails pros',
+    pay_note:'Paiement par Mobile Money.', code_help:"Pas encore de code ? Demandez-le-nous sur WhatsApp.", code_help_nowa:"Le code d'accès vous est donné par Ktekdesign.",
+    help:'Une question ? Écrivez-nous sur WhatsApp', share:'Partager sur WhatsApp', upgrade:'Mon propre domaine — {prix}/an',
+    free_until:"Gratuit jusqu'au {fin}. Ensuite {prix}/an pour le garder.", comeback:'Pour le modifier plus tard, revenez ici et répondez « Oui » à « Avez-vous déjà un compte ? » avec votre e-mail.',
+    share_text:'Découvrez notre nouveau site : {url}', upgrade_text:'Bonjour, je veux passer mon site {url} à mon propre domaine ({prix}/an). Comment payer ?',
+    help_text:"Bonjour, j'ai une question sur Youpii.", publishing:'Préparation de la mise en ligne...'},
   en: {consent:'I have read and accept the', policy:'privacy policy', tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
     h1a:'Your website,', h1b:'built by chatting.',
     intro:'Answer a few questions about your business. Youpii writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
@@ -225,7 +247,13 @@ const I18N = {
     other:'Other', other_ph:'Type your answer...', ok:'Confirm', ph_done:'Your website is online!', ph_edit:'What would you like to change?',
     ph_answer:'Your answer...', not_configured:'Putting websites online is not configured on this server.', version:'Version',
     robot_err:'Anti-robot check unavailable. Please reload the page.', confirm_new:'Start a new website? The current conversation will be closed.',
-    confirm_publish:'Put your website online now? It takes a few minutes.', send:'Send', error:'Error'},
+    send:'Send', error:'Error',
+    free_t:'{mois} months free', free_s:'Your website at name.{domaine}', paid_t:'{prix} / year', paid_s:'Your own domain + professional e-mails',
+    pay_note:'Payment by Mobile Money.', code_help:'No code yet? Ask us on WhatsApp.', code_help_nowa:'Your access code is given by Ktekdesign.',
+    help:'A question? Message us on WhatsApp', share:'Share on WhatsApp', upgrade:'My own domain — {prix}/year',
+    free_until:'Free until {fin}. Then {prix}/year to keep it.', comeback:'To change it later, come back here and answer "Yes" to "Do you already have an account?" with your e-mail.',
+    share_text:'Check out our new website: {url}', upgrade_text:'Hello, I want to move my website {url} to my own domain ({prix}/year). How do I pay?',
+    help_text:'Hello, I have a question about Youpii.', publishing:'Getting ready to go online...'},
   pt: {consent:'Li e aceito a', policy:'política de privacidade', tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
     h1a:'O seu site,', h1b:'criado a conversar.',
     intro:'Responda a algumas perguntas sobre a sua atividade. O Youpii escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
@@ -239,7 +267,13 @@ const I18N = {
     other:'Outro', other_ph:'Escreva a sua resposta...', ok:'Confirmar', ph_done:'O seu site está online!', ph_edit:'O que quer mudar?',
     ph_answer:'A sua resposta...', not_configured:'A publicação online não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
-    confirm_publish:'Pôr o seu site online agora? Demora alguns minutos.', send:'Enviar', error:'Erro'},
+    send:'Enviar', error:'Erro',
+    free_t:'{mois} meses grátis', free_s:'O seu site em nome.{domaine}', paid_t:'{prix} / ano', paid_s:'O seu próprio domínio + e-mails profissionais',
+    pay_note:'Pagamento por Mobile Money.', code_help:'Ainda não tem código? Peça-nos no WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
+    help:'Uma pergunta? Escreva-nos no WhatsApp', share:'Partilhar no WhatsApp', upgrade:'O meu próprio domínio — {prix}/ano',
+    free_until:'Grátis até {fin}. Depois {prix}/ano para o manter.', comeback:'Para o alterar mais tarde, volte aqui e responda «Sim» a «Já tem uma conta?» com o seu e-mail.',
+    share_text:'Conheça o nosso novo site: {url}', upgrade_text:'Olá, quero passar o meu site {url} para o meu próprio domínio ({prix}/ano). Como pago?',
+    help_text:'Olá, tenho uma pergunta sobre o Youpii.', publishing:'A preparar a publicação...'},
   'pt-BR': {consent:'Li e aceito a', policy:'política de privacidade', tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
     h1a:'Seu site,', h1b:'criado conversando.',
     intro:'Responda algumas perguntas sobre o seu negócio. O Youpii escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
@@ -253,15 +287,43 @@ const I18N = {
     other:'Outro', other_ph:'Digite sua resposta...', ok:'Confirmar', ph_done:'Seu site está no ar!', ph_edit:'O que você quer mudar?',
     ph_answer:'Sua resposta...', not_configured:'A publicação não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
-    confirm_publish:'Colocar seu site no ar agora? Leva alguns minutos.', send:'Enviar', error:'Erro'},
+    send:'Enviar', error:'Erro',
+    free_t:'{mois} meses grátis', free_s:'Seu site em nome.{domaine}', paid_t:'{prix} / ano', paid_s:'Seu próprio domínio + e-mails profissionais',
+    pay_note:'Pagamento por Mobile Money.', code_help:'Ainda não tem código? Peça pelo WhatsApp.', code_help_nowa:'O código de acesso é fornecido pela Ktekdesign.',
+    help:'Alguma dúvida? Fale com a gente no WhatsApp', share:'Compartilhar no WhatsApp', upgrade:'Meu próprio domínio — {prix}/ano',
+    free_until:'Grátis até {fin}. Depois {prix}/ano para manter.', comeback:'Para mudar depois, volte aqui e responda "Sim" para "Você já tem uma conta?" com seu e-mail.',
+    share_text:'Conheça nosso novo site: {url}', upgrade_text:'Olá, quero passar meu site {url} para meu próprio domínio ({prix}/ano). Como pago?',
+    help_text:'Olá, tenho uma dúvida sobre o Youpii.', publishing:'Preparando a publicação...'},
 };
 function pickLang(code) {
   code = (code || '').replace('_', '-').toLowerCase();
   if (code.startsWith('pt-br')) return 'pt-BR';
   code = code.slice(0, 2); return I18N[code] ? code : 'fr';
 }
-let lang = pickLang(localStorage.getItem('youpii_lang') || navigator.language);
-function T(key) { return (I18N[lang] || I18N.fr)[key] || I18N.fr[key] || key; }
+let lang = pickLang(new URLSearchParams(location.search).get('langue') || localStorage.getItem('youpii_lang') || navigator.language);
+function T(key, vars) {
+  let t = (I18N[lang] || I18N.fr)[key] || I18N.fr[key] || key;
+  for (const k in (vars || {})) t = t.split('{' + k + '}').join(vars[k]);
+  return t;
+}
+let cfg = {};
+const PARAMS = new URLSearchParams(location.search);
+function waLink(number, text) { return 'https://wa.me/' + (number || '') + '?text=' + encodeURIComponent(text); }
+function offerVars() { const o = cfg.offre || {}; return {mois: o.mois || 12, domaine: o.domaine || '', prix: o.prix || ''}; }
+function renderOffer() {
+  const o = cfg.offre;
+  $('offer').classList.toggle('hidden', !o);
+  if (o) {
+    const v = offerVars();
+    $('offer_free').textContent = T('free_t', v); $('offer_free_s').textContent = T('free_s', v);
+    $('offer_paid').textContent = T('paid_t', v); $('offer_paid_s').textContent = T('paid_s', v) + '. ' + T('pay_note');
+    $('upgrade').textContent = T('upgrade', v);
+  }
+  const wa = o && o.whatsapp;
+  $('help').classList.toggle('hidden', !wa);
+  if (wa) $('help').innerHTML = '<a target="_blank" rel="noopener" href="' + esc(waLink(wa, T('help_text'))) + '">' + esc(T('help')) + ' ↗</a>';
+  $('code_help').innerHTML = wa ? '<a target="_blank" rel="noopener" href="' + esc(waLink(wa, T('help_text'))) + '">' + esc(T('code_help')) + '</a>' : esc(T('code_help_nowa'));
+}
 function setLang(code) {
   lang = pickLang(code);
   localStorage.setItem('youpii_lang', lang);
@@ -271,6 +333,7 @@ function setLang(code) {
   document.querySelectorAll('[data-tp]').forEach(e => e.placeholder = T(e.dataset.tp));
   document.querySelectorAll('[data-ta]').forEach(e => e.setAttribute('aria-label', T(e.dataset.ta)));
   $('policy').href = '/confidentialite?langue=' + encodeURIComponent(lang);
+  renderOffer();
 }
 const AVATAR = '<span class="av"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg></span>';
 let sid = localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
@@ -311,10 +374,17 @@ function addMessage(m) {
   let extra = '';
   if (m.choix) extra += choiceForm(m);
   if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">' + T('see') + '</button>';
+  if (m.aide && cfg.offre && cfg.offre.whatsapp)
+    extra += '<br><a class="aide" target="_blank" rel="noopener" href="' + esc(waLink(cfg.offre.whatsapp, T('help_text'))) + '">' + esc(T('help')) + ' ↗</a>';
   if (m.en_ligne && st.en_ligne) {
-    const o = st.en_ligne;
+    const o = st.en_ligne, v = Object.assign(offerVars(), {url: o.url, fin: o.gratuit_jusqu || ''});
+    const wa = cfg.offre && cfg.offre.whatsapp;
     extra += '<div class="online"><a class="btn" target="_blank" href="' + esc(o.url) + '">' + T('see_online') + '</a>' +
-      '<div>' + esc(o.url) + '</div><dl><dt>' + T('admin') + '</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
+      '<div>' + esc(o.url) + '</div>' +
+      '<div class="row"><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(waLink('', T('share_text', v))) + '">' + esc(T('share')) + '</a>' +
+      (wa ? '<a class="btn small light" target="_blank" rel="noopener" href="' + esc(waLink(wa, T('upgrade_text', v))) + '">' + esc(T('upgrade', v)) + '</a>' : '') + '</div>' +
+      (o.gratuit_jusqu ? '<div class="free">' + esc(T('free_until', v)) + '</div>' : '') +
+      '<small>' + esc(T('comeback')) + '</small><dl><dt>' + T('admin') + '</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +
       '<dt>' + T('user') + '</dt><dd>' + esc(o.utilisateur) + '</dd><dt>' + T('password') + '</dt><dd>' + esc(o.mot_de_passe) + '</dd></dl>' +
       '<small>' + T('keep_safe') + '</small></div>';
   }
@@ -381,6 +451,9 @@ function render() {
   $('publish').disabled = busy || st.etat !== 'apercu' || !st.mise_en_ligne_possible;
   $('publish').title = st.mise_en_ligne_possible ? '' : T('not_configured');
   $('publish').classList.toggle('hidden', done);
+  const wa = cfg.offre && cfg.offre.whatsapp;
+  $('upgrade').classList.toggle('hidden', !wa || !hasSite);
+  if (wa && hasSite) $('upgrade').href = waLink(wa, T('upgrade_text', Object.assign(offerVars(), {url: st.en_ligne ? st.en_ligne.url : st.site})));
   $('undo').classList.toggle('hidden', done);
   $('ver').textContent = hasSite ? T('version') + ' ' + st.version : '';
   $('new').classList.toggle('hidden', !sid);
@@ -492,8 +565,10 @@ $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDe
 $('text').oninput = e => { e.target.style.height = ''; e.target.style.height = e.target.scrollHeight + 'px'; };
 $('undo').onclick = () => { st.occupe = true; render(); act('/api/sessions/' + sid + '/annuler', {}); };
 $('publish').onclick = () => {
-  if (!confirm(T('confirm_publish'))) return;
-  tab('chat'); st.occupe = true; render();
+  // Pas de confirm() : le récapitulatif (adresse, durée gratuite, prix) arrive dans la discussion.
+  tab('chat'); $('publish').disabled = true; $('publish').textContent = T('publishing');
+  setTimeout(() => { $('publish').textContent = T('publish'); }, 4000);
+  st.occupe = true; render();
   act('/api/sessions/' + sid + '/mettre-en-ligne', {});
 };
 $('seg').onclick = e => {
@@ -511,8 +586,13 @@ $('lang').onchange = e => {
 };
 
 (async () => {
-  const cfg = await api('/api/config').catch(() => ({}));
-  $('code').classList.toggle('hidden', !cfg.code_requis);
+  cfg = await api('/api/config').catch(() => ({}));
+  renderOffer();
+  // Lien de campagne : …/?code=XXXX remplit le code et le cache.
+  const urlCode = PARAMS.get('code');
+  if (urlCode) $('code').value = urlCode;
+  $('code').classList.toggle('hidden', !cfg.code_requis || !!urlCode);
+  $('code_help').classList.toggle('hidden', !cfg.code_requis || !!urlCode);
   if (cfg.anti_robot && !sid) setupRobot(cfg.anti_robot);
   if (sid) { showChat(); poll(); }
 })();

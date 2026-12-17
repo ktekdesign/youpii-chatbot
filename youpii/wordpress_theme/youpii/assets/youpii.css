@@ -250,6 +250,14 @@ p.yp-eyebrow.has-text-align-center{display:flex;justify-content:center}
 @keyframes yp-pulse{from{transform:scale(1);opacity:.5}to{transform:scale(1.6);opacity:0}}
 .yp-wa:hover{transform:scale(1.08)}
 .yp-wa svg{width:32px;height:32px;fill:#fff}
+/* Téléphone : bouton plus petit, et marge en bas de page pour qu'il ne cache aucun bouton */
+@media (max-width:781px){
+  .yp-wa{right:14px;bottom:14px;width:50px;height:50px}
+  .yp-wa svg{width:26px;height:26px}
+  .yp-wa::before{animation:none}
+  body:has(.yp-wa){padding-bottom:76px}
+  .yp-footer .yp-footer-bas{padding-right:64px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* Icônes (dessin au trait, couleur = couleur du texte via mask) */

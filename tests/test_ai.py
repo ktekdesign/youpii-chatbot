@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from youpii import ai
+from youpii import ai, config
 
 
 def usage():
@@ -339,3 +339,29 @@ def test_choose_photo_can_reject_all_and_survives_errors():
     assert ai.choose_photo([b"a"], "x", client=client) == (1, "")
     client = FakeClient(responses=[text_response('{"choix": 9, "nouvelle_recherche": ""}')])
     assert ai.choose_photo([b"a", b"b"], "x", client=client) == (1, "")
+
+
+def test_choice_drops_other_options_and_repeated_question():
+    ask = NS(type="tool_use", name="proposer_choix", id="tu_c",
+             input={"question": "Dans quel pays ?", "options": ["Bénin", "Togo", "Autre pays", "Autre"],
+                    "multiple": False, "autre": False})
+    client = FakeClient(responses=[
+        NS(content=[NS(type="text", text="Merci ! Dans quel pays êtes-vous ?"), ask], stop_reason="tool_use", usage=usage()),
+    ])
+    turn = ai.Interview(client=client).send("Cotonou")
+    assert turn.choix.options == ["Bénin", "Togo"] and turn.choix.autre
+    assert turn.reply == "Merci ! Dans quel pays êtes-vous ?"
+
+
+def test_interview_prompt_has_recap_and_progress():
+    assert "Récapitulatif" in ai.INTERVIEW_SYSTEM and "(3/12)" in ai.INTERVIEW_SYSTEM
+    assert "bleu et jaune" in ai.INTERVIEW_SYSTEM
+
+
+def test_classify_request():
+    client = FakeClient(responses=[text_response('{"intention": "prix", "reponse": "Gratuit 12 mois."}')])
+    intent = ai.classify_request("combien ?", "OFFRE", client=client)
+    assert intent.intention == "prix" and intent.reponse == "Gratuit 12 mois."
+    assert client.messages.calls[0]["model"] == config.INTERVIEW_MODEL
+    bad = FakeClient(responses=[text_response("pas du json")])
+    assert ai.classify_request("x", "", client=bad).intention == "modification"
