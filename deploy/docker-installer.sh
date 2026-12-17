@@ -22,6 +22,12 @@ if [ ! -f "$KEY" ]; then
   echo "from=\"127.0.0.1\" $(cat "$KEY.pub")" >> /root/.ssh/authorized_keys
   chmod 600 /root/.ssh/authorized_keys
 fi
+# Clé SSH de ce serveur, pour que Youpii refuse toute autre clé (YOUPII_SSH_KNOWN_HOSTS)
+if [ ! -s "$DATA/ssh/known_hosts" ]; then
+  ssh-keyscan -q -t ed25519 127.0.0.1 > "$DATA/ssh/known_hosts"
+  attendu=$(awk '{print $2}' /etc/ssh/ssh_host_ed25519_key.pub)
+  grep -q "$attendu" "$DATA/ssh/known_hosts" || { echo "Clé SSH inattendue sur 127.0.0.1 : arrêt."; rm -f "$DATA/ssh/known_hosts"; exit 1; }
+fi
 chown -R "$UID_YOUPII" "$DATA"
 chmod 700 "$DATA" "$DATA/ssh"
 
