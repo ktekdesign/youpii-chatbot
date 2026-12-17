@@ -197,6 +197,22 @@ adresse, voir la liste, changer un mot de passe, supprimer une adresse (avec con
 Les mots de passe sont affichés une seule fois, avec `YOUPII_WEBMAIL_URL` et
 `YOUPII_MAIL_HOTE`.
 
+### Serveur mail séparé
+
+Pour mettre les e-mails des clients sur un autre serveur que les sites :
+
+1. Installez ce serveur avec ISPConfig en mode multiserveur, comme serveur secondaire du
+   serveur web (le maître), avec seulement le rôle « mail ».
+2. Dans `/etc/youpii.env`, réglez `YOUPII_ISPC_MAIL_SERVER_ID` (numéro du serveur mail dans
+   Système > Serveurs) et `YOUPII_MAIL_HOTE` (son nom, ex. `mail.ktekhosting.com`, avec un
+   PTR qui pointe vers ce nom).
+3. Sur le serveur web, Postfix reste installé pour les e-mails de WordPress (formulaires,
+   mots de passe oubliés) : faites-les passer par le serveur mail (`relayhost`), ou gardez
+   un envoi direct avec un SPF qui couvre aussi l'IP du web (`YOUPII_SPF_EXTRA=ip4:<IP web>`).
+
+Les domaines et boîtes déjà créés restent sur leur serveur : seuls les nouveaux vont sur le
+serveur mail.
+
 ### Fin des périodes
 
 `youpii expiration` liste ce qui est dû ; `youpii expiration --appliquer` le fait :
@@ -396,6 +412,7 @@ Youpii, et quand le client modifie son site dans l'admin WordPress : le thème a
 | `YOUPII_VPS_IP` | IP publique du VPS |
 | `YOUPII_SSH_HOST`, `YOUPII_SSH_USER`, `YOUPII_SSH_KEY`, `YOUPII_SSH_PORT` | Facultatif (défaut : l'IP du VPS, root, clé par défaut, 22) |
 | `YOUPII_ISPC_SERVER_ID` | Facultatif, serveur ISPConfig (défaut 1) |
+| `YOUPII_ISPC_MAIL_SERVER_ID` | Facultatif, serveur ISPConfig des e-mails s'il est séparé (défaut : le même). Voir « Serveur mail séparé » |
 | `YOUPII_ISPC_PHP_ID` | Facultatif, version PHP supplémentaire d'ISPConfig (défaut : PHP du serveur) |
 | `YOUPII_ISPC_CLIENT_TEMPLATE` | Facultatif, modèle de client ISPConfig (limites) |
 | `YOUPII_ISPC_WEB_PARAMS`, `YOUPII_ISPC_CLIENT_PARAMS` | Facultatif, fichiers JSON qui complètent les champs du site web et du client |

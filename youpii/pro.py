@@ -192,7 +192,7 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             # elle, Gmail et Outlook classent souvent les messages en spam.
             dkim_private, dkim_public, dkim_dns = dkim_keys()
             mail_id = prov.ispc.call("mail_domain_add", client_id=site.ispc_client_id, params={
-                "server_id": cfg.ispc_server_id, "domain": domain, "active": "y",
+                "server_id": cfg.mail_server_id, "domain": domain, "active": "y",
                 "dkim": "y", "dkim_selector": config.DKIM_SELECTOR, "dkim_private": dkim_private,
                 "dkim_public": dkim_public, "relay_host": "", "relay_user": "", "relay_pass": "",
             })
@@ -239,7 +239,7 @@ def _ispc_site(site_id: str, prov: Provisioner | None) -> tuple[Provisioner, Onl
 def mailbox_params(cfg: ProvisionConfig, email: str, pwd: str, name: str) -> dict:
     local, domain = email.split("@")
     params = {
-        "server_id": cfg.ispc_server_id, "email": email, "login": email, "password": pwd, "name": name,
+        "server_id": cfg.mail_server_id, "email": email, "login": email, "password": pwd, "name": name,
         "uid": 5000, "gid": 5000, "maildir": f"/var/vmail/{domain}/{local}", "maildir_format": "maildir",
         "homedir": "/var/vmail", "quota": int(config.PRO_EMAIL_GO * 1024 ** 3), "cc": "", "sender_cc": "",
         "forward_in_lda": "n", "autoresponder": "n", "autoresponder_subject": "", "autoresponder_text": "",

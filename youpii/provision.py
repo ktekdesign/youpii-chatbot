@@ -58,6 +58,8 @@ class ProvisionConfig:
     ssh_key: str = ""  # chemin de la clé privée ; vide = agent SSH ou clé par défaut
     ssh_port: int = 22
     ispc_server_id: int = 1
+    # Serveur ISPConfig des e-mails (0 = le même que le web) : pour un serveur mail séparé.
+    ispc_mail_server_id: int = 0
     ispc_verify_tls: bool = True
     ispc_client_template: int = 0  # modèle de client ISPConfig (limites), 0 = aucun
     php_version_id: int = 0  # server_php_id d'ISPConfig, 0 = PHP par défaut du serveur
@@ -75,6 +77,10 @@ class ProvisionConfig:
         "YOUPII_VPS_IP": "vps_ip",
     }
 
+    @property
+    def mail_server_id(self) -> int:
+        return self.ispc_mail_server_id or self.ispc_server_id
+
     @classmethod
     def from_env(cls, env: dict | None = None) -> "ProvisionConfig":
         env = os.environ if env is None else env
@@ -90,6 +96,7 @@ class ProvisionConfig:
             ssh_key=env.get("YOUPII_SSH_KEY", ""),
             ssh_port=int(env.get("YOUPII_SSH_PORT", "22")),
             ispc_server_id=int(env.get("YOUPII_ISPC_SERVER_ID", "1")),
+            ispc_mail_server_id=int(env.get("YOUPII_ISPC_MAIL_SERVER_ID", "0")),
             ispc_verify_tls=env.get("YOUPII_ISPC_VERIFY_TLS", "1") not in ("0", "non", "false"),
             ispc_client_template=int(env.get("YOUPII_ISPC_CLIENT_TEMPLATE", "0")),
             php_version_id=int(env.get("YOUPII_ISPC_PHP_ID", "0")),
@@ -768,8 +775,13 @@ class Provisioner:
                 "template_additional": "",
                 "default_webserver": self.cfg.ispc_server_id,
                 "default_dbserver": self.cfg.ispc_server_id,
-                "default_mailserver": self.cfg.ispc_server_id,
+                "default_mailserver": self.cfg.mail_server_id,
                 "default_dnsserver": self.cfg.ispc_server_id,
+                # ISPConfig 3.2 : serveurs permis au client (le mail peut être sur un autre serveur).
+                "web_servers": str(self.cfg.ispc_server_id),
+                "db_servers": str(self.cfg.ispc_server_id),
+                "mail_servers": str(self.cfg.mail_server_id),
+                "dns_servers": str(self.cfg.ispc_server_id),
                 "web_php_options": "no,fast-cgi,mod,php-fpm",
                 "ssh_chroot": "no,jailkit",
                 "limit_web_domain": 1,

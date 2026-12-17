@@ -278,3 +278,12 @@ def test_activate_strict_ssl_uses_origin_certificate(site, monkeypatch):
     assert update["ssl_cert"] == "CERT-PEM" and update["ssl_letsencrypt"] == "n"
     assert ("CERT", ("atelier.com", "*.atelier.com")) in zone.records
     assert ("SSL", "atelier.com", "strict") in zone.records
+
+
+def test_separate_mail_server(site):
+    from youpii.provision import ProvisionConfig
+
+    cfg = ProvisionConfig.from_env({**ENV, "YOUPII_ISPC_SERVER_ID": "1", "YOUPII_ISPC_MAIL_SERVER_ID": "3"})
+    assert cfg.mail_server_id == 3 and cfg.ispc_server_id == 1
+    assert pro.mailbox_params(cfg, "contact@atelier.com", "pw", "Contact")["server_id"] == 3
+    assert ProvisionConfig.from_env(ENV).mail_server_id == ProvisionConfig.from_env(ENV).ispc_server_id
