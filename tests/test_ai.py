@@ -181,3 +181,45 @@ def test_unreachable_reference_site_is_ignored(brief, plan):
 
 def test_interview_asks_for_a_reference_site():
     assert "site web que le client aime" in ai.INTERVIEW_SYSTEM
+
+
+def test_interview_choice_question_and_answer():
+    ask = NS(type="tool_use", name="proposer_choix", id="tu_c",
+             input={"question": "Quelles pages voulez-vous ?", "options": ["Accueil", "Services", "Contact"],
+                    "multiple": True, "autre": True})
+    client = FakeClient(responses=[
+        NS(content=[NS(type="text", text="Merci !"), ask], stop_reason="tool_use", usage=usage()),
+        text_response("Très bien. Quelle est votre adresse e-mail ?"),
+    ])
+    interview = ai.Interview(client=client)
+    turn = interview.send("Bonjour")
+    assert turn.choix.multiple and turn.choix.options == ["Accueil", "Services", "Contact"]
+    assert turn.reply == "Merci !\n\nQuelles pages voulez-vous ?"
+    assert [t["name"] for t in client.messages.calls[0]["tools"]] == ["terminer_entretien", "proposer_choix"]
+
+    # La réponse du client devient le résultat de l'outil (conversation valide pour l'API)
+    interview.send("Accueil, Contact")
+    answer = interview.messages[-2]["content"][0]  # avant la réponse de Youpii
+    assert answer == {"type": "tool_result", "tool_use_id": "tu_c", "content": "Accueil, Contact"}
+    assert interview.pending_choice == ""
+
+
+def test_choice_numbers_typed_in_terminal():
+    c = ai.Choice("Pages ?", ["Accueil", "Services", "Contact"], multiple=True)
+    assert c.answer("1,3") == "Accueil, Contact"
+    assert c.answer("Une page blog") == "Une page blog"
+    assert ai.Choice("WhatsApp ?", ["Oui", "Non"]).answer("2 ") == "Non"
+
+
+def test_bad_choice_is_sent_back_to_the_model():
+    ask = NS(type="tool_use", name="proposer_choix", id="tu_c",
+             input={"question": "Couleur ?", "options": ["Bleu"], "multiple": False, "autre": True})
+    client = FakeClient(responses=[
+        NS(content=[ask], stop_reason="tool_use", usage=usage()),
+        text_response("Quelles couleurs aimez-vous ?"),
+    ])
+    interview = ai.Interview(client=client)
+    turn = interview.send("Bonjour")
+    assert turn.choix is None and "couleurs" in turn.reply
+    assert interview.messages[-2]["content"][0]["is_error"] is True
+    assert interview.pending_choice == ""

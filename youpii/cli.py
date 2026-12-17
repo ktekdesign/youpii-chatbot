@@ -56,6 +56,11 @@ def cmd_entretien(args) -> bool:
     turn = interview.send("Bonjour, je veux créer mon site.")
     while True:
         print(f"\nYoupii : {turn.reply}")
+        if turn.choix:
+            for i, option in enumerate(turn.choix.options, 1):
+                print(f"  {i}. {option}")
+            hint = "un ou plusieurs numéros, ex. 1,3" if turn.choix.multiple else "un numéro"
+            print(f"  ({hint}{', ou écrivez votre réponse' if turn.choix.autre else ''})")
         if turn.brief:
             Path(args.sortie).write_text(turn.brief.model_dump_json(indent=2), encoding="utf-8")
             print(f"\nBrief enregistré dans {args.sortie}")
@@ -66,7 +71,7 @@ def cmd_entretien(args) -> bool:
                 text = input("\nVous : ").strip()
             except EOFError:
                 return False
-        turn = interview.send(text)
+        turn = interview.send(turn.choix.answer(text) if turn.choix else text)
 
 
 def cmd_generer(args) -> None:

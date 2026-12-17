@@ -71,6 +71,15 @@ class Say(BaseModel):
     texte: str = Field(min_length=1, max_length=MAX_TEXT)
 
 
+def say_turn(s: ChatSession, turn) -> None:
+    """Message de Youpii, avec cases à cocher ou boutons radio s'il propose des choix."""
+    choix = getattr(turn, "choix", None)
+    if choix:
+        s.say("youpii", turn.reply, choix={"options": choix.options, "multiple": choix.multiple, "autre": choix.autre})
+    else:
+        s.say("youpii", turn.reply)
+
+
 def friendly(err: Exception) -> str:
     log.exception("étape en échec", exc_info=err)
     return f"Désolé, un problème est survenu : {err}. Vous pouvez réessayer."
@@ -145,7 +154,7 @@ def create_app(interview_factory: Callable[[], object] | None = None) -> FastAPI
         sessions[s.id] = s
 
         def hello():
-            s.say("youpii", s.interview.send("Bonjour, je veux créer mon site.").reply)
+            say_turn(s, s.interview.send("Bonjour, je veux créer mon site."))
 
         background(s, hello)
         return {"id": s.id}
@@ -167,7 +176,7 @@ def create_app(interview_factory: Callable[[], object] | None = None) -> FastAPI
             s.tours += 1
             if s.etat == "entretien":
                 turn = s.interview.send(texte)
-                s.say("youpii", turn.reply)
+                say_turn(s, turn)
                 if turn.brief:
                     build(s, turn.brief)
             else:

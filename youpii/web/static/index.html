@@ -73,6 +73,18 @@ a{color:var(--a)}
 .online dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
 .online dt{color:var(--muted)}.online dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}
 
+/* Questions à choix */
+.choices{margin-top:12px;display:grid;gap:8px}
+.choices .hint{font-size:12px;color:var(--muted)}
+.opt{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:#C9B5F7}
+.opt:has(input:checked){border-color:var(--a);background:#F6F1FF}
+.opt input{accent-color:var(--a);width:18px;height:18px;margin:0;flex:none}
+.choices .field{padding:9px 12px}
+.choices .btn{justify-self:start}
+.choices[disabled] .opt{cursor:default;opacity:.65}
+.choices[disabled] .opt:hover{border-color:var(--line)}
+
 /* Saisie */
 .composer{display:flex;gap:8px;align-items:flex-end;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .composer textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:16px;padding:11px 14px;max-height:140px;outline:none}
@@ -207,9 +219,11 @@ function addMessage(m) {
     box.appendChild(d); return;
   }
   box.querySelectorAll('.step.live').forEach(e => e.classList.remove('live'));
+  closeChoices();  // seule la dernière question à choix reste active
   const d = document.createElement('div');
   d.className = 'm ' + m.role;
   let extra = '';
+  if (m.choix) extra += choiceForm(m);
   if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">Voir mon site</button>';
   if (m.en_ligne && st.en_ligne) {
     const o = st.en_ligne;
@@ -221,6 +235,44 @@ function addMessage(m) {
   d.innerHTML = (m.role === 'client' ? '' : AVATAR) + '<div class="bubble">' + format(m.texte) + extra + '</div>';
   box.appendChild(d);
 }
+
+function choiceForm(m) {
+  const c = m.choix, type = c.multiple ? 'checkbox' : 'radio', name = 'c' + m.n;
+  let h = '<form class="choices" data-choix><span class="hint">' + (c.multiple ? 'Cochez une ou plusieurs réponses' : 'Choisissez une réponse') + '</span>';
+  for (const o of c.options) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="' + esc(o) + '"><span>' + esc(o) + '</span></label>';
+  if (c.autre) h += '<label class="opt"><input type="' + type + '" name="' + name + '" value="" data-autre><span>Autre</span></label>' +
+    '<input class="field hidden" data-autre-texte maxlength="300" placeholder="Précisez votre réponse...">';
+  return h + '<button class="btn small" disabled>Valider</button></form>';
+}
+
+function closeChoices() {
+  document.querySelectorAll('form[data-choix]:not([disabled])').forEach(f => {
+    f.setAttribute('disabled', ''); f.querySelectorAll('input,button').forEach(e => e.disabled = true);
+  });
+}
+
+function choiceAnswer(form) {
+  const other = form.querySelector('[data-autre-texte]');
+  const picked = [...form.querySelectorAll('input:checked')].map(i => i.hasAttribute('data-autre') ? (other.value.trim()) : i.value).filter(Boolean);
+  return picked.join(', ');
+}
+
+document.addEventListener('input', e => {
+  const form = e.target.closest('form[data-choix]');
+  if (!form) return;
+  const box = form.querySelector('[data-autre]'), other = form.querySelector('[data-autre-texte]');
+  if (e.target === other && other.value && box && !box.checked) box.checked = true;
+  if (other) other.classList.toggle('hidden', !(box && box.checked));
+  if (e.target === box && box.checked) other.focus();
+  form.querySelector('button').disabled = !choiceAnswer(form) || st.occupe;
+});
+document.addEventListener('submit', e => {
+  const form = e.target.closest('form[data-choix]');
+  if (!form) return;
+  e.preventDefault();
+  const t = choiceAnswer(form);
+  if (t && !st.occupe) sendText(t);
+});
 
 function render() {
   const busy = st.occupe, box = $('msgs');
@@ -311,13 +363,17 @@ function tab(name) {
 $('go').onclick = start;
 $('code').onkeydown = e => { if (e.key === 'Enter') start(); };
 $('new').onclick = () => { if (confirm('Commencer un nouveau site ? La conversation actuelle sera fermée.')) reset(); };
+function sendText(t) {
+  closeChoices();
+  st.occupe = true; render();
+  act('/api/sessions/' + sid + '/messages', {texte: t});
+}
 $('composer').onsubmit = e => {
   e.preventDefault();
   const t = $('text').value.trim();
   if (!t || st.occupe) return;
   $('text').value = ''; $('text').style.height = '';
-  st.occupe = true; render();
-  act('/api/sessions/' + sid + '/messages', {texte: t});
+  sendText(t);
 };
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } };
 $('text').oninput = e => { e.target.style.height = ''; e.target.style.height = e.target.scrollHeight + 'px'; };

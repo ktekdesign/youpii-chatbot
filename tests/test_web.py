@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from youpii import config, parcours
-from youpii.ai import InterviewTurn
+from youpii.ai import Choice, InterviewTurn
 from youpii.web.app import create_app
 
 
@@ -19,6 +19,8 @@ class FakeInterview:
         self.turns += 1
         if self.turns == 1:
             return InterviewTurn(reply="Bonjour ! Comment s'appelle votre structure ?")
+        if text == "choix":
+            return InterviewTurn(reply="Quelles pages ?", choix=Choice("Quelles pages ?", ["Accueil", "Contact"], True))
         return InterviewTurn(reply="Merci, je crée votre site.", brief=self.brief)
 
 
@@ -141,3 +143,11 @@ def test_site_ids_do_not_collide(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
     assert parcours.reserve_site_id("Studio Lagune") == "studio-lagune"
     assert parcours.reserve_site_id("Studio Lagune") == "studio-lagune-2"
+
+
+def test_choice_question_is_sent_to_the_page(web):
+    sid = web.post("/api/sessions", json={}).json()["id"]
+    wait(web, sid)
+    web.post(f"/api/sessions/{sid}/messages", json={"texte": "choix"})
+    msg = wait(web, sid)["messages"][-1]
+    assert msg["choix"] == {"options": ["Accueil", "Contact"], "multiple": True, "autre": True}

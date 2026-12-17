@@ -59,9 +59,19 @@ Le client peut répondre « je ne sais pas » ou « passer » : note alors le ch
 Réponses vagues :
 - « oui », « ok », « tout ça », « d'accord » en réponse à une question ouverte ne sont PAS des réponses.
 - Ne considère JAMAIS tes propres exemples comme choisis par le client.
-- Quand tu proposes des choix, numérote-les (1, 2, 3...) et demande de répondre avec les numéros.
-- Après une réponse vague, reformule une seule fois avec des choix numérotés. Si c'est encore vague, \
+- Après une réponse vague, reformule une seule fois avec des choix. Si c'est encore vague, \
 laisse le champ vide et passe au sujet suivant.
+
+Questions à choix :
+- Dès que tu proposes des réponses possibles, utilise l'outil proposer_choix (le client clique \
+au lieu d'écrire). N'écris pas les choix dans ton texte.
+- multiple = true quand le client peut cocher plusieurs réponses (services, public visé, pages, \
+couleurs...). multiple = false quand une seule réponse a du sens (oui/non, un pays, une ambiance).
+- autre = true pour qu'il puisse aussi écrire sa propre réponse (presque toujours).
+- La question complète va dans le champ question. Ton texte, s'il y en a, se limite à une courte \
+transition (ex. « Merci ! »).
+- La réponse du client arrive comme résultat de l'outil. Les questions ouvertes (nom, téléphone, \
+e-mail, adresse) se posent en texte, sans l'outil.
 
 Règles :
 - N'invente jamais une information. N'enregistre que ce que le client a dit ou choisi.
@@ -137,9 +147,48 @@ def _client() -> anthropic.Anthropic:
 
 
 @dataclass
+class Choice:
+    """Question à choix : cases à cocher si `multiple`, sinon boutons radio."""
+
+    question: str
+    options: list[str]
+    multiple: bool = False
+    autre: bool = True
+
+    def answer(self, text: str) -> str:
+        """Dans le terminal, « 1,3 » devient le texte des options 1 et 3."""
+        numbers = re.findall(r"\d+", text)
+        if numbers and re.fullmatch(r"[\d\s,;et]+", text.strip()):
+            picked = [self.options[int(n) - 1] for n in numbers if 0 < int(n) <= len(self.options)]
+            if picked:
+                return ", ".join(picked if self.multiple else picked[:1])
+        return text
+
+
+@dataclass
 class InterviewTurn:
     reply: str
     brief: Brief | None = None
+    choix: Choice | None = None
+
+
+CHOICE_TOOL = {
+    "name": "proposer_choix",
+    "description": "Pose une question au client avec des réponses à cliquer : cases à cocher "
+    "(multiple=true) ou choix unique (multiple=false).",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "description": "La question, en entier."},
+            "options": {"type": "array", "items": {"type": "string"}, "description": "2 à 8 réponses courtes."},
+            "multiple": {"type": "boolean", "description": "true : plusieurs réponses possibles."},
+            "autre": {"type": "boolean", "description": "true : le client peut écrire une autre réponse."},
+        },
+        "required": ["question", "options", "multiple", "autre"],
+        "additionalProperties": False,
+    },
+}
 
 
 @dataclass
@@ -156,8 +205,15 @@ class Interview:
         "input_schema": anthropic.transform_schema(Brief),
     }
 
+    pending_choice: str = ""  # identifiant de l'appel proposer_choix en attente de réponse
+
     def send(self, user_text: str) -> InterviewTurn:
-        self.messages.append({"role": "user", "content": user_text})
+        if self.pending_choice:
+            # La réponse à une question à choix est le résultat de l'outil.
+            self._tool_result(self.pending_choice, user_text)
+            self.pending_choice = ""
+        else:
+            self.messages.append({"role": "user", "content": user_text})
         # Au plus 3 tours internes : si le brief proposé est invalide, le modèle
         # reçoit l'erreur et reformule une question pour le client.
         for _ in range(3):
@@ -165,7 +221,7 @@ class Interview:
                 model=config.INTERVIEW_MODEL,
                 max_tokens=4000,
                 system=[{"type": "text", "text": INTERVIEW_SYSTEM, "cache_control": {"type": "ephemeral"}}],
-                tools=[self.TOOL],
+                tools=[self.TOOL, CHOICE_TOOL],
                 output_config={"effort": "low"},
                 messages=self.messages,
             )
@@ -178,7 +234,16 @@ class Interview:
                 (b for b in response.content if b.type == "tool_use" and b.name == "terminer_entretien"), None
             )
             if call is None:
-                return InterviewTurn(reply=reply)
+                ask = next((b for b in response.content if b.type == "tool_use" and b.name == "proposer_choix"), None)
+                if ask is None:
+                    return InterviewTurn(reply=reply)
+                choice = _choice(ask.input)
+                if choice is None:  # choix inutilisables : le modèle reformule en texte
+                    self._tool_result(ask.id, "Il faut une question et 2 à 8 options non vides.", error=True)
+                    continue
+                self.pending_choice = ask.id
+                text = f"{reply}\n\n{choice.question}" if reply and choice.question not in reply else (reply or choice.question)
+                return InterviewTurn(reply=text, choix=choice)
 
             brief, problems = check_brief(call.input)
             if not problems:
@@ -193,6 +258,14 @@ class Interview:
         if error:
             result["is_error"] = True
         self.messages.append({"role": "user", "content": [result]})
+
+
+def _choice(data: dict) -> Choice | None:
+    options = [str(o).strip() for o in data.get("options", []) if str(o).strip()]
+    question = str(data.get("question", "")).strip()
+    if not question or not 2 <= len(options) <= 8:
+        return None
+    return Choice(question, list(dict.fromkeys(options)), bool(data.get("multiple")), bool(data.get("autre", True)))
 
 
 def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
