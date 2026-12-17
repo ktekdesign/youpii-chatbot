@@ -344,7 +344,11 @@ youpii mettre-en-ligne studio-lagune --sous-domaine lagune --compte client@exemp
 
 Rien n'est publié sans adresse e-mail vérifiée. Youpii prend, dans l'ordre, le compte vérifié
 de la session du chat (ou le compte qui contient déjà le site), puis l'e-mail du brief s'il est
-vérifié par code dans la session du chat. Sinon la mise en ligne est refusée. En ligne de commande, `--compte`
+vérifié par code dans la session du chat. Sinon la mise en ligne est refusée. Dans le chat, la
+vérification par code est alors lancée (e-mail du brief, ou une autre adresse au choix du
+client) ; le client ISPConfig créé porte l'adresse vérifiée. Sans envoi d'e-mails configuré
+(YOUPII_SMTP_*), aucune publication n'est possible et une alerte est envoyée. En ligne de
+commande, dans un terminal, `mettre-en-ligne` lance la même vérification par code. En ligne de commande, `--compte`
 doit être l'e-mail d'un compte vérifié (`youpii compte` pour en rattacher un).
 
 Étapes, dans l'ordre :

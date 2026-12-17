@@ -326,6 +326,21 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
         cli.main(["mettre-en-ligne", "studio", "--compte", "inconnu@exemple.org"])
     from youpii import comptes
 
+    # Terminal interactif : vérification par code de l'e-mail du brief, puis publication.
+    sent = []
+    monkeypatch.setattr(comptes, "mail_ready", lambda: True)
+    monkeypatch.setattr(comptes, "send_code_email", lambda e, c, *a: sent.append((e, c)))
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    def fake_input(prompt):
+        if prompt.startswith("Adresse"):
+            return ""  # accepte l'e-mail du brief proposé
+        return sent[-1][1]
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    cli.main(["mettre-en-ligne", "studio"])
+    brief_mail = sent[-1][0]
+    assert comptes.find(brief_mail)["sites"] == ["studio"]
+
     comptes.add_site("client@exemple.org", "autre-site")
     cli.main(["mettre-en-ligne", "studio", "--compte", "client@exemple.org"])
     out = capsys.readouterr().out

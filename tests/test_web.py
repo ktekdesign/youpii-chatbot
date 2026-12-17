@@ -101,7 +101,8 @@ def test_full_conversation(web, brief):
     assert web.post(f"/api/sessions/{sid}/mettre-en-ligne").status_code == 503
 
 
-def test_go_online(web, brief, monkeypatch):
+def test_go_online(web_comptes, mails, brief, monkeypatch):
+    web = web_comptes
     monkeypatch.setattr(parcours, "online_ready", lambda: True)
 
     def fake_online(site_id, progress, **k):
@@ -109,11 +110,9 @@ def test_go_online(web, brief, monkeypatch):
         return parcours.OnlineResult("https://studio.youpii.africa", 1, "admin-x", "pw", parcours.store(site_id).dir)
 
     monkeypatch.setattr(parcours, "go_online", fake_online)
-    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
-    wait(web, sid)
-    web.post(f"/api/sessions/{sid}/messages", json={"texte": "go"})
-    wait(web, sid)
-    data = publish(web, sid)
+    sid = new_client_site(web, brief)
+    publish(web, sid)
+    data = verify(web, sid, mails)
     assert data["etat"] == "en_ligne" and data["en_ligne"]["gratuit_jusqu"]
     assert data["en_ligne"]["url"] == "https://studio.youpii.africa"
     assert web.post(f"/api/sessions/{sid}/messages", json={"texte": "encore"}).status_code == 400
@@ -190,6 +189,25 @@ def publish(client, sid):
 def say(client, sid, texte):
     client.post(f"/api/sessions/{sid}/messages", json={"texte": texte})
     return wait(client, sid)
+
+
+def new_client_site(client, brief):
+    """Nouveau client (sans compte) : entretien puis génération, brief enregistré."""
+    from youpii.web import app as webapp
+
+    sid = client.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(client, sid)
+    say(client, sid, webapp.NON)
+    data = say(client, sid, "go")
+    (parcours.store(data["site"]).dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    return sid
+
+
+def verify(client, sid, mails):
+    """Saisit le code reçu par e-mail (vérification obligatoire avant publication)."""
+    data = wait(client, sid)
+    assert data["etat"] == "verification"
+    return say(client, sid, mails[-1][1])
 
 
 def test_new_client_skips_account_and_gets_one_when_online(web_comptes, mails, brief, monkeypatch, plan):
@@ -492,7 +510,8 @@ def test_consent_is_recorded_with_the_site(web):
     assert consent["version"] and consent["date"]
 
 
-def test_publication_lets_client_choose_a_free_address(web, monkeypatch, plan):
+def test_publication_lets_client_choose_a_free_address(web_comptes, mails, brief, monkeypatch, plan):
+    web = web_comptes
     import json
 
     from youpii import langues
@@ -510,9 +529,7 @@ def test_publication_lets_client_choose_a_free_address(web, monkeypatch, plan):
     parcours.store("autre").save(plan)
     (parcours.store("autre").dir / "en_ligne.json").write_text(json.dumps({"domain": "atelier.ktekhosting.com"}))
 
-    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
-    wait(web, sid)
-    say(web, sid, "go")
+    sid = new_client_site(web, brief)
     web.post(f"/api/sessions/{sid}/mettre-en-ligne")
     data = wait(web, sid)
     recap = data["messages"][-1]
@@ -524,7 +541,8 @@ def test_publication_lets_client_choose_a_free_address(web, monkeypatch, plan):
     assert options and all(o.endswith(".ktekhosting.com") and not o.startswith("atelier.") for o in options)
     data = say(web, sid, options[0])
     assert options[0] in data["messages"][-1]["texte"]
-    data = say(web, sid, langues.CHAT["fr"]["btn_publier"])
+    say(web, sid, langues.CHAT["fr"]["btn_publier"])
+    data = verify(web, sid, mails)
     assert data["etat"] == "en_ligne" and seen["sous_domaine"] == options[0].split(".")[0]
 
 
@@ -691,7 +709,8 @@ def test_free_site_asking_for_emails_gets_pro_offer(web, monkeypatch):
     assert data["etat"] == "apercu" and "Offre Pro" in data["messages"][-1]["texte"]
 
 
-def test_failed_publication_retries_alerts_and_keeps_address(web, monkeypatch):
+def test_failed_publication_retries_alerts_and_keeps_address(web_comptes, mails, brief, monkeypatch):
+    web = web_comptes
     import json
 
     from youpii import langues
@@ -710,10 +729,9 @@ def test_failed_publication_retries_alerts_and_keeps_address(web, monkeypatch):
         raise FileNotFoundError("/opt/youpii/donnees/ssh/known_hosts")
 
     monkeypatch.setattr(parcours, "go_online", broken)
-    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
-    wait(web, sid)
-    say(web, sid, "go")
-    data = publish(web, sid)
+    sid = new_client_site(web, brief)
+    publish(web, sid)
+    data = verify(web, sid, mails)
     texts = " ".join(m["texte"] for m in data["messages"])
     assert len(calls) == 2 and alerts and "known_hosts" in alerts[0]
     assert "known_hosts" not in texts and data["etat"] == "apercu"
@@ -739,3 +757,34 @@ def test_verification_code_is_masked_in_history(web_comptes, mails, plan, brief)
     data = say(web_comptes, sid, code)
     assert data["compte"] == "ama@exemple.bj"
     assert code not in str(web_comptes.get(f"/api/sessions/{sid}").json())
+
+
+def test_publication_refused_without_email_sending(web, brief, monkeypatch):
+    """Sans envoi d'e-mails configuré, aucune vérification possible : aucune publication."""
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    called, alerts = [], []
+    monkeypatch.setattr(parcours, "go_online", lambda *a, **k: called.append(1))
+    monkeypatch.setattr(webapp, "alert_owner", lambda subject, body: alerts.append(subject))
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    data = say(web, sid, "go")
+    (parcours.store(data["site"]).dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    data = publish(web, sid)
+    assert not called and alerts and data["etat"] == "apercu"
+    assert "vérifier votre adresse" in data["messages"][-1]["texte"]
+
+
+def test_unverified_email_from_go_online_restarts_verification(web_comptes, mails, brief, monkeypatch):
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+
+    def refuse(*a, **k):
+        raise parcours.UnverifiedEmail("non vérifiée")
+
+    monkeypatch.setattr(parcours, "go_online", refuse)
+    sid = new_client_site(web_comptes, brief)
+    publish(web_comptes, sid)
+    n = len(mails)
+    data = say(web_comptes, sid, mails[-1][1])
+    assert data["etat"] == "verification" and len(mails) == n + 1

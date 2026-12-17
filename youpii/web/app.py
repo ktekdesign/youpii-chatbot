@@ -662,6 +662,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             try:
                 result = parcours.go_online(s.site_id, progress=step(s), **extra)
                 break
+            except parcours.UnverifiedEmail:  # garde-fou : on (re)lance la vérification
+                start_verification(s)
+                return
             except AddressTaken:
                 s.etat, s.publication_etape = "publication", "adresse"
                 s.say("youpii", t(s, "pub_adresse_occupee", url=f"{s.adresse}.{base_domain()}"),
@@ -681,8 +684,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 return
         fin = record_free_period(s.site_id)
         paid = offre.read(s.site_id).get("formule") == offre.PAYANT
-        # Sans envoi d'e-mails configuré, pas de vérification possible : e-mail de l'entretien.
-        email = s.compte or (None if accounts_on else brief_email(s.site_id))
+        email = s.compte  # toujours une adresse vérifiée
         if email:  # le client retrouvera ce site avec son e-mail
             comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
         s.etat = "en_ligne"
@@ -733,12 +735,13 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         domain = base_domain()
         if choice in ("btn_publier", "btn_maj"):
             s.publication_etape = ""
-            if accounts_on and not s.compte:
-                # Adresse e-mail vérifiée obligatoire avant la mise en ligne : le site est rangé
-                # dans le compte de cette adresse (nouveau ou existant).
-                start_verification(s)
-            else:
+            if s.compte:
                 go_online(s)
+            else:
+                # Adresse e-mail vérifiée obligatoire avant la mise en ligne : le site est rangé
+                # dans le compte de cette adresse (nouveau ou existant), et le client ISPConfig
+                # créé porte cette adresse.
+                start_verification(s)
             return
         if choice == "btn_autre_adresse":
             s.publication_etape = "adresse"
@@ -770,6 +773,13 @@ def create_app(interview_factory: Callable[[], object] | None = None,
               choix=radio(s, "renvoyer", "autre_email"))
 
     def start_verification(s: ChatSession) -> None:
+        if not accounts_on:  # envoi d'e-mails non configuré : aucune publication possible
+            s.etat = "apercu"
+            alert_owner(f"vérification e-mail impossible : {s.site_id}",
+                        f"Site : {s.site_id}\nL'envoi d'e-mails (YOUPII_SMTP_*) n'est pas configuré : "
+                        "le client ne peut pas vérifier son adresse ni publier.")
+            s.say("youpii", t(s, "verif_indisponible"))
+            return
         s.etat = "verification"
         email = brief_email(s.site_id)
         if email:

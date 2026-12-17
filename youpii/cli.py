@@ -185,16 +185,68 @@ def cmd_mettre_en_ligne(args) -> None:
     if getattr(args, "compte", None) and not (email and comptes.find(email)):
         sys.exit(f"« {args.compte} » n'est pas un compte vérifié : le client doit d'abord vérifier son e-mail dans le chat.")
     print(f"Mise en ligne de « {args.site} »")
+
+    def run(account: str):
+        return go_online(args.site, progress=lambda m: print("  - " + m), sous_domaine=args.sous_domaine,
+                         brief_path=Path(args.brief) if args.brief else None, account_email=account)
+
     try:
-        result = go_online(args.site, progress=lambda m: print("  - " + m), sous_domaine=args.sous_domaine,
-                           brief_path=Path(args.brief) if args.brief else None, account_email=email)
+        result = run(email)
     except UnverifiedEmail as exc:
-        sys.exit(str(exc) + " En ligne de commande : --compte <e-mail d'un compte vérifié>.")
+        # Pas d'e-mail vérifié : on lance la vérification par code (e-mail du brief, ou un autre).
+        email = _verify_email_interactively(args.site)
+        if not email:
+            sys.exit(str(exc) + " En ligne de commande : --compte <e-mail d'un compte vérifié>.")
+        result = run(email)
+    if email:  # le site est rangé dans le compte de l'adresse vérifiée
+        comptes.add_site(email, args.site, getattr(result, "ispc_username", ""))
     print(f"\nVotre site est en ligne (version {result.version}) : {result.url}")
     print(f"Administration : {result.url}/wp-admin/ (identifiant {result.admin_user}, "
           f"mot de passe dans {result.state_file})")
     print("Attention : ce fichier contient les mots de passe du client. Ne le partagez pas.")
     _print_missing(_latest(args.site)[1])
+
+
+def _verify_email_interactively(site_id: str) -> str:
+    """Vérification par code envoyé par e-mail, dans le terminal. Propose l'e-mail du brief,
+    ou une autre adresse. Renvoie l'adresse vérifiée, ou "" (pas de terminal, pas d'envoi
+    d'e-mails configuré, abandon)."""
+    from . import comptes
+    from .plan import Brief
+
+    if not sys.stdin.isatty() or not comptes.mail_ready():
+        return ""
+    path = _store(site_id).dir / "brief.json"
+    proposed = ""
+    if path.exists():
+        proposed = comptes.clean_email(Brief.model_validate_json(path.read_text(encoding="utf-8")).coordonnees.email or "") or ""
+    print("\nAucune adresse e-mail vérifiée pour ce site : vérification obligatoire avant publication.")
+    while True:
+        prompt = f"Adresse à vérifier [{proposed}] (vide pour abandonner) : " if proposed else \
+            "Adresse à vérifier (vide pour abandonner) : "
+        answer = input(prompt).strip()
+        email = comptes.clean_email(answer) if answer else proposed
+        if not email:
+            if not answer:
+                return ""
+            print("Adresse invalide.")
+            continue
+        pending = comptes.new_code(email, True, comptes.send_code_email)
+        print(f"Code envoyé à {email} (valable {comptes.CODE_TTL // 60} minutes).")
+        while True:
+            code = input("Code reçu (vide pour changer d'adresse) : ").strip()
+            if not code:
+                proposed = ""
+                break
+            ok = pending.check(code)
+            if ok:
+                print("Adresse vérifiée.")
+                return email
+            if ok is None:
+                print("Code expiré ou trop d'essais.")
+                proposed = email
+                break
+            print("Code incorrect.")
 
 
 def cmd_web(args) -> None:
