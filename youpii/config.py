@@ -44,6 +44,9 @@ EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
 # Pause avant le nouvel essai automatique d'une mise en ligne en échec (secondes)
 REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
+# Adresse de Youpii vue depuis les sites WordPress (même VPS) : le thème y demande de vider
+# le cache Cloudflare quand le client modifie son site dans l'admin. Vide = désactivé.
+PURGE_URL = os.environ.get("YOUPII_PURGE_URL", "http://127.0.0.1:8000")
 
 # Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
 META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())

@@ -788,3 +788,29 @@ def test_unverified_email_from_go_online_restarts_verification(web_comptes, mail
     n = len(mails)
     data = say(web_comptes, sid, mails[-1][1])
     assert data["etat"] == "verification" and len(mails) == n + 1
+
+
+def test_purge_endpoint_checks_signature_and_groups_requests(web, plan, monkeypatch, no_cloudflare_purge):
+    import hashlib
+    import hmac
+    import time as _time
+
+    from youpii.provision import OnlineSite
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(webapp, "PURGE_DELAY", 0.05)
+    parcours.store("studio").save(plan)
+    OnlineSite(url="https://studio.ktekhosting.com", domain="studio.ktekhosting.com",
+               purge_secret="cle").save(parcours.store("studio").dir / "en_ligne.json")
+    ts = str(int(_time.time()))
+    sig = hmac.new(b"cle", ts.encode(), hashlib.sha256).hexdigest()
+    assert web.post("/api/purge/studio", json={"ts": ts, "sig": "faux"}).status_code == 403
+    assert web.post("/api/purge/inconnu", json={"ts": ts, "sig": sig}).status_code == 403
+    old = str(int(_time.time()) - 900)
+    old_sig = hmac.new(b"cle", old.encode(), hashlib.sha256).hexdigest()
+    assert web.post("/api/purge/studio", json={"ts": old, "sig": old_sig}).status_code == 403
+    assert web.post("/api/purge/../x", json={"ts": ts, "sig": sig}).status_code == 404
+    for _ in range(3):  # rafale de modifications : un seul vidage
+        assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig}).status_code == 204
+    _time.sleep(0.3)
+    assert no_cloudflare_purge == ["studio.ktekhosting.com"]

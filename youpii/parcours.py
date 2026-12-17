@@ -5,6 +5,7 @@ Chaque fonction prend `progress(message)` pour dire au client ce qui se passe.
 
 from __future__ import annotations
 
+import logging
 import tempfile
 import threading
 import time
@@ -23,6 +24,8 @@ from .versions import VersionStore
 Progress = Callable[[str], None]
 
 _reserve_lock = threading.Lock()
+
+log = logging.getLogger("youpii.parcours")
 
 
 def store(site_id: str) -> VersionStore:
@@ -204,7 +207,7 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     `client_ispc` : identifiant ISPConfig du client qui a déjà un site (même compte) ; le
     nouveau site est alors rangé chez lui au lieu de créer un client de plus."""
     from . import wordpress
-    from .provision import OnlineSite, ProvisionConfig, Provisioner, new_site, slugify
+    from .provision import OnlineSite, ProvisionConfig, ProvisionError, Provisioner, new_site, purge_site, slugify
 
     st = store(site_id)
     brief_path = brief_path or st.dir / "brief.json"
@@ -225,6 +228,7 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
         if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
             site.ispc_username, site.client_existant = client_ispc, True
+    site.site_id = site_id
     site.email_compte = verified_email(site_id, brief, account_email, session_verified) or site.email_compte
     if not site.email_compte:
         raise UnverifiedEmail("Aucune adresse e-mail vérifiée pour ce site : la publication est refusée. "
@@ -243,5 +247,10 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     result = client.publish(plan, media_dir=st.dir / "medias")
     for page_id, _ in client.other_published_pages(set(result.pages.values())):  # page d'exemple de WordPress
         client.unpublish_page(page_id)
+    progress("Je vide le cache pour que la nouvelle version s'affiche...")
+    try:
+        purge_site(site, cfg)
+    except ProvisionError as err:  # le site est publié ; il s'affichera à l'expiration du cache
+        log.warning("cache Cloudflare non vidé pour %s : %s", site_id, err)
     return OnlineResult(site.url, number, site.wp_admin_user, site.wp_admin_password, state_path,
                         site.ispc_username)

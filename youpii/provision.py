@@ -27,6 +27,7 @@ from typing import Callable, Protocol
 
 import httpx
 
+from . import config
 from .langues import LOCALES_WP
 
 log = logging.getLogger("youpii.provision")
@@ -193,14 +194,10 @@ class Cloudflare:
         return self._call("POST", f"/zones/{self.zone}/dns_records", json=body)["result"]["id"]
 
 
-    # Les sites n'ont pas de certificat sur le VPS : Cloudflare doit leur parler en HTTP
-    # (SSL « Flexible »), même si le reste de la zone est en « Full ». Une seule règle de
-    # configuration, « Youpii », liste tous les sous-domaines créés.
-    RULE_NAME = "Youpii : SSL flexible pour les sites clients"
-    PHASE = "http_config_settings"
-
-    def ensure_flexible_ssl(self, name: str) -> None:
-        path = f"/zones/{self.zone}/rulesets/phases/{self.PHASE}/entrypoint"
+    # Règles de zone (« rulesets ») : chaque règle Youpii liste les hôtes des sites clients,
+    # et l'on n'y touche qu'en ajoutant un hôte. Les autres règles de la zone sont conservées.
+    def _ensure_host_rule(self, phase: str, description: str, build: Callable[[list[str]], dict], name: str) -> None:
+        path = f"/zones/{self.zone}/rulesets/phases/{phase}/entrypoint"
         try:
             ruleset = self._call("GET", path)["result"]
         except ProvisionError as err:
@@ -208,26 +205,111 @@ class Cloudflare:
                 raise
             ruleset = None
         if not ruleset:
-            self._call("PUT", path, json={"rules": [self._rule([name])]})
+            self._call("PUT", path, json={"rules": [build([name])]})
             return
-        rule = next((r for r in ruleset.get("rules", []) if r.get("description") == self.RULE_NAME), None)
+        rule = next((r for r in ruleset.get("rules", []) if r.get("description") == description), None)
         if rule is None:
-            self._call("POST", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules", json=self._rule([name]))
+            self._call("POST", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules", json=build([name]))
             return
-        hosts = re.findall(r'"([^"]+)"', rule.get("expression", ""))
-        if name not in hosts:
+        hosts = _hosts_of(rule.get("expression", ""))
+        if name not in hosts or build(hosts) != {k: rule.get(k) for k in build(hosts)}:
+            # Hôte manquant, ou réglages Youpii changés depuis : la règle est réécrite.
+            hosts = hosts if name in hosts else hosts + [name]
             self._call("PATCH", f"/zones/{self.zone}/rulesets/{ruleset['id']}/rules/{rule['id']}",
-                       json=self._rule(hosts + [name]))
+                       json=build(hosts))
+
+    # Les sites n'ont pas de certificat sur le VPS : Cloudflare doit leur parler en HTTP
+    # (SSL « Flexible »), même si le reste de la zone est en « Full ». Une seule règle de
+    # configuration, « Youpii », liste tous les sous-domaines créés.
+    RULE_NAME = "Youpii : SSL flexible pour les sites clients"
+    PHASE = "http_config_settings"
+
+    def ensure_flexible_ssl(self, name: str) -> None:
+        self._ensure_host_rule(self.PHASE, self.RULE_NAME, self._rule, name)
 
     def _rule(self, hosts: list[str]) -> dict:
-        listed = " ".join(f'"{h}"' for h in hosts)
         return {
             "action": "set_config",
             "action_parameters": {"ssl": "flexible"},
-            "expression": f"(http.host in {{{listed}}})",
+            "expression": _host_in(hosts),
             "description": self.RULE_NAME,
             "enabled": True,
         }
+
+    # Cache agressif (règles de cache Cloudflare, disponibles sur l'offre gratuite) :
+    # - pages HTML gardées 7 jours en périphérie, 5 minutes dans le navigateur, sauf
+    #   administration, API, aperçus et visiteurs connectés ; vidées à chaque modification
+    #   (publication par Youpii, ou modification dans l'admin WordPress via le thème) ;
+    # - fichiers statiques (CSS, JS, images, polices) gardés 1 an partout.
+    CACHE_PHASE = "http_request_cache_settings"
+    CACHE_PAGES = "Youpii : cache des pages"
+    CACHE_STATIC = "Youpii : cache des fichiers statiques"
+    PAGE_EDGE_TTL = 7 * 24 * 3600
+    PAGE_BROWSER_TTL = 300
+    STATIC_TTL = 365 * 24 * 3600
+    NO_CACHE = (
+        'http.request.uri.path contains "/wp-admin" or http.request.uri.path contains "/wp-login.php" '
+        'or http.request.uri.path contains "/wp-json" or http.request.uri.path contains "/wp-cron.php" '
+        'or http.request.uri.path contains "xmlrpc.php" or http.request.uri.query contains "rest_route" '
+        'or http.request.uri.query contains "preview=" or http.request.uri.query contains "customize_changeset" '
+        'or http.cookie contains "wordpress_logged_in" or http.cookie contains "wp-postpass" '
+        'or http.cookie contains "comment_author" or http.cookie contains "woocommerce_"'
+    )
+    STATIC_EXTENSIONS = ("css", "js", "mjs", "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico",
+                         "woff", "woff2", "ttf", "otf", "eot", "mp4", "webm", "mp3", "pdf")
+
+    def ensure_cache_rules(self, name: str) -> None:
+        self._ensure_host_rule(self.CACHE_PHASE, self.CACHE_PAGES, self._cache_pages_rule, name)
+        # Après la règle des pages : ses durées l'emportent pour les fichiers statiques.
+        self._ensure_host_rule(self.CACHE_PHASE, self.CACHE_STATIC, self._cache_static_rule, name)
+
+    def _cache_pages_rule(self, hosts: list[str]) -> dict:
+        return {
+            "action": "set_cache_settings",
+            "action_parameters": {
+                "cache": True,
+                "edge_ttl": {
+                    "mode": "override_origin",
+                    "default": self.PAGE_EDGE_TTL,
+                    # Redirections et erreurs : jamais gardées en cache.
+                    "status_code_ttl": [{"status_code_range": {"from": 300, "to": 599}, "value": 0}],
+                },
+                "browser_ttl": {"mode": "override_origin", "default": self.PAGE_BROWSER_TTL},
+                "serve_stale": {"disable_stale_while_updating": False},
+            },
+            "expression": f"{_host_in(hosts)} and not ({self.NO_CACHE})",
+            "description": self.CACHE_PAGES,
+            "enabled": True,
+        }
+
+    def _cache_static_rule(self, hosts: list[str]) -> dict:
+        extensions = " ".join(f'"{e}"' for e in self.STATIC_EXTENSIONS)
+        return {
+            "action": "set_cache_settings",
+            "action_parameters": {
+                "cache": True,
+                "edge_ttl": {"mode": "override_origin", "default": self.STATIC_TTL},
+                "browser_ttl": {"mode": "override_origin", "default": self.STATIC_TTL},
+            },
+            "expression": f"{_host_in(hosts)} and http.request.uri.path.extension in {{{extensions}}}",
+            "description": self.CACHE_STATIC,
+            "enabled": True,
+        }
+
+    def purge_hosts(self, hosts: list[str]) -> None:
+        """Vide le cache Cloudflare de ces sites (purge par nom d'hôte, toutes offres)."""
+        self._call("POST", f"/zones/{self.zone}/purge_cache", json={"hosts": hosts})
+
+
+def _host_in(hosts: list[str]) -> str:
+    listed = " ".join(f'"{h}"' for h in hosts)
+    return f"(http.host in {{{listed}}})"
+
+
+def _hosts_of(expression: str) -> list[str]:
+    """Hôtes listés dans « (http.host in {...}) » au début d'une expression de règle."""
+    match = re.match(r"\(http\.host in \{([^}]*)\}\)", expression)
+    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
 
 
 # --- ISPConfig (API distante JSON, ISPConfig 3.1+) ---------------------------------------
@@ -468,6 +550,10 @@ class OnlineSite:
     # E-mail vérifié (compte Youpii, ou e-mail du brief s'il est celui d'un compte vérifié) :
     # contact du client ISPConfig et de l'administrateur WordPress. Obligatoire pour publier.
     email_compte: str = ""
+    # Clé partagée avec le thème WordPress : signe les demandes « videz le cache » envoyées
+    # quand le client modifie son site dans l'admin.
+    purge_secret: str = ""
+    site_id: str = ""
     etapes: list[str] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
@@ -560,6 +646,13 @@ class Provisioner:
             raise AddressTaken(f"L'adresse {site.domain} est déjà utilisée. Choisissez-en une autre.")
         self.cf.ensure_a_record(site.domain, self.cfg.vps_ip)
         site.etapes.append("dns")
+
+    def cache_rules(self, site: OnlineSite) -> None:
+        try:
+            self.cf.ensure_cache_rules(site.domain)
+        except ProvisionError as err:
+            # Jeton sans le droit « Cache Rules » : le site marche, mais sans cache agressif.
+            self.progress(f"Attention : règles de cache Cloudflare non créées ({err}).")
 
     def ssl_rule(self, site: OnlineSite) -> None:
         try:
@@ -806,6 +899,12 @@ class Provisioner:
             remote_zip = f"/tmp/youpii-theme-{secrets.token_hex(4)}.zip"
             shell.upload(theme_zip, remote_zip)
             shell.run(f"chown {q(owner)} {remote_zip} && {wp} theme install {remote_zip} --force --activate; rm -f {remote_zip}")
+            # Vidage du cache Cloudflare quand le client modifie son site dans l'admin :
+            # le thème appelle Youpii (sur le VPS même), avec une signature par clé du site.
+            site.purge_secret = site.purge_secret or secrets.token_urlsafe(32)
+            purge_url = f"{config.PURGE_URL.rstrip('/')}/api/purge/{site_id_of(site)}" if config.PURGE_URL else ""
+            shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no && "
+                      f"{wp} option update youpii_purge_key {q(site.purge_secret)} --autoload=no")
             if not site.wp_app_password:
                 site.wp_app_password = shell.run(
                     f"{wp} user application-password create {q(site.wp_admin_user)} youpii --porcelain"
@@ -839,6 +938,7 @@ class Provisioner:
                 self.dns(site)
             if site.domain.endswith("." + self.cfg.domaine):
                 self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
+                self.cache_rules(site)
             if "client" not in site.etapes:
                 self.client(site, brief)
             web = self.web(site) if "web" not in site.etapes else self.ispc.call(
@@ -855,6 +955,22 @@ class Provisioner:
             except ProvisionError:
                 pass
         return site
+
+
+def site_id_of(site: OnlineSite) -> str:
+    """Identifiant Youpii du site (dossier des versions), gardé dans l'état en ligne."""
+    return site.site_id or site.domain.split(".", 1)[0]
+
+
+def purge_site(site: OnlineSite, cfg: "ProvisionConfig", cf: Cloudflare | None = None) -> None:
+    """Vide le cache Cloudflare d'un site (sous-domaine, ou domaine propre et www)."""
+    cf = cf or Cloudflare(cfg.cf_token, cfg.cf_zone_id)
+    if site.domain.endswith("." + cfg.domaine):
+        cf.purge_hosts([site.domain])
+        return
+    zone = cf.zone_for(site.domain)
+    if zone:
+        zone.purge_hosts([site.domain, "www." + site.domain])
 
 
 def new_site(slug: str, domaine: str) -> OnlineSite:

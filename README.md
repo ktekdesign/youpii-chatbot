@@ -370,7 +370,16 @@ ne le partagez pas et ne le mettez pas dans Git.**
   fonctions *Client functions*, *Sites web domain functions*, *Sites database functions*.
   Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpii.
 - Accès SSH en **root** par clé (Youpii lance WP-CLI au nom de l'utilisateur du site).
-- Cloudflare : un jeton API avec les droits *Zone > DNS > Edit* et *Zone > Config Rules > Edit* sur la zone du domaine de base.
+- Cloudflare : un jeton API avec les droits *Zone > DNS > Edit*, *Zone > Config Rules > Edit*,
+  *Zone > Cache Rules > Edit* et *Zone > Cache Purge > Purge* sur la zone du domaine de base
+  (et sur les zones des domaines propres des clients Pro).
+
+Cache agressif : à chaque mise en ligne, Youpii pose deux règles de cache Cloudflare qui listent
+tous les sites clients. Les pages HTML restent 7 jours en cache Cloudflare et 5 minutes dans le
+navigateur, sauf administration, API, aperçus et visiteurs connectés. Les fichiers statiques
+(CSS, JS, images, polices) restent 1 an. Le cache du site est vidé après chaque publication par
+Youpii, et quand le client modifie son site dans l'admin WordPress : le thème appelle
+`YOUPII_PURGE_URL/api/purge/<site>` (signature propre au site, demandes regroupées sur 10 s).
   Youpii ajoute chaque sous-domaine à une règle de configuration « SSL Flexible » (les autres
   sites de la zone gardent leur mode). Le HTTPS est servi par Cloudflare ; `wp-config.php`
   reçoit le réglage qui le fait reconnaître par WordPress.

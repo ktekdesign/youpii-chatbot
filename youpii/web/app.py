@@ -29,6 +29,7 @@ from ..plan import is_remote
 log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
+PURGE_DELAY = 10  # secondes : regroupe les modifications faites d'affilée dans l'admin
 POLICY_VERSION = "2026-12-17b"  # à changer quand le texte de la politique change
 
 MAX_TEXT = 2000  # caractères par message
@@ -834,6 +835,62 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 "meta_pixel": config.META_PIXEL,
                 "offre": {"prix": config.PRIX_AN, "mois": config.MOIS_GRATUITS, "domaine": base_domain(),
                           "whatsapp": config.WHATSAPP_SUPPORT, "paiement": config.PAIEMENT_INFO}}
+
+    # --- Cache des sites ---------------------------------------------------------------------
+
+    purge_timers: dict[str, threading.Timer] = {}
+    purge_lock = threading.Lock()
+
+    def purge_later(site_id: str, site) -> None:
+        """Regroupe les demandes : une rafale de modifications = un seul vidage, 10 s après."""
+        def run():
+            with purge_lock:
+                purge_timers.pop(site_id, None)
+            try:
+                from types import SimpleNamespace
+
+                from .. import provision
+
+                # Seuls les réglages Cloudflare servent ici (pas besoin d'ISPConfig ni de SSH).
+                cfg = SimpleNamespace(cf_token=os.environ.get("YOUPII_CF_TOKEN", ""),
+                                      cf_zone_id=os.environ.get("YOUPII_CF_ZONE_ID", ""),
+                                      domaine=base_domain())
+                provision.purge_site(site, cfg)
+            except Exception:  # noqa: BLE001
+                log.exception("vidage du cache de %s en échec", site_id)
+
+        with purge_lock:
+            if site_id in purge_timers:
+                return
+            timer = threading.Timer(PURGE_DELAY, run)
+            timer.daemon = True
+            purge_timers[site_id] = timer
+        timer.start()
+
+    @app.post("/api/purge/{site_id}", status_code=204)
+    async def purge_cache_request(site_id: str, request: Request) -> None:
+        """Appelé par le thème WordPress quand le client modifie son site dans l'admin.
+        Signature HMAC (clé propre au site, horodatage de moins de 5 minutes)."""
+        import hashlib
+        import hmac
+
+        from ..provision import OnlineSite
+
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", site_id):
+            raise HTTPException(404)
+        try:
+            body = await request.json()
+            ts, sig = str(body["ts"]), str(body["sig"])
+            fresh = abs(time.time() - int(ts)) < 300
+        except Exception:  # noqa: BLE001
+            raise HTTPException(400) from None
+        site = OnlineSite.load(parcours.store(site_id).dir / "en_ligne.json")
+        if not site or not site.purge_secret or not fresh:
+            raise HTTPException(403)
+        expected = hmac.new(site.purge_secret.encode(), ts.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, sig):
+            raise HTTPException(403)
+        purge_later(site_id, site)
 
     # --- Conversation ----------------------------------------------------------------------
 

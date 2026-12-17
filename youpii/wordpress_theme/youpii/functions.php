@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.4');
+define('YOUPII_THEME_VERSION', '0.4.5');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -183,3 +183,56 @@ function youpii_theme_contact(WP_REST_Request $request) {
 
     return youpii_theme_redirect($back . '#yp-envoye');
 }
+
+/* ---------------------------------------------------------------------------------------
+ * Cache Cloudflare : les pages sont gardées longtemps en cache. Quand le client modifie son
+ * site dans l'admin (page, menu, éditeur de site, réglages), on demande à Youpii de vider le
+ * cache du site. Une seule demande par chargement de page, envoyée à la fin.
+ * ------------------------------------------------------------------------------------- */
+function youpii_theme_purge_soon()
+{
+    static $queued = false;
+    if ($queued || !get_option('youpii_purge_url') || !get_option('youpii_purge_key')) {
+        return;
+    }
+    $queued = true;
+    add_action('shutdown', 'youpii_theme_purge_send');
+}
+
+function youpii_theme_purge_send()
+{
+    // La réponse est d'abord envoyée au navigateur : le client n'attend pas.
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    $ts = (string) time();
+    wp_remote_post(get_option('youpii_purge_url'), [
+        'timeout' => 3,
+        'headers' => ['Content-Type' => 'application/json'],
+        'body' => wp_json_encode([
+            'ts' => $ts,
+            'sig' => hash_hmac('sha256', $ts, (string) get_option('youpii_purge_key')),
+        ]),
+    ]);
+}
+
+add_action('save_post', function ($post_id, $post) {
+    if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
+        return;
+    }
+    // Messages du formulaire de contact et brouillons automatiques : rien ne change sur le site.
+    if (in_array($post->post_type, ['youpii_message', 'customize_changeset', 'oembed_cache', 'user_request'], true)
+        || $post->post_status === 'auto-draft') {
+        return;
+    }
+    youpii_theme_purge_soon();
+}, 10, 2);
+
+foreach (['deleted_post', 'trashed_post', 'untrashed_post', 'wp_update_nav_menu', 'customize_save_after',
+          'switch_theme', 'edited_term', 'created_term', 'delete_term', 'activated_plugin', 'deactivated_plugin',
+          'upgrader_process_complete', 'update_option_blogname', 'update_option_blogdescription',
+          'update_option_site_icon', 'update_option_show_on_front', 'update_option_page_on_front',
+          'update_option_permalink_structure'] as $youpii_hook) {
+    add_action($youpii_hook, 'youpii_theme_purge_soon');
+}
+unset($youpii_hook);

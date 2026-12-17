@@ -103,6 +103,9 @@ class FakeCloudflare:
         self.requests.append((request.method, request.url.path))
         if "/rulesets" in request.url.path:
             return self.rulesets(request)
+        if request.url.path.endswith("/purge_cache"):
+            self.purged = json.loads(request.content)["hosts"]
+            return httpx.Response(200, json={"success": True, "result": {"id": "p"}})
         if request.method == "GET":
             name = request.url.params["name"]
             found = [self.records[name]] if name in self.records else []
@@ -113,23 +116,41 @@ class FakeCloudflare:
         return httpx.Response(200, json={"success": True, "result": record})
 
 
-    ruleset = None
+    phases: dict
+
+    @property
+    def ruleset(self):
+        return getattr(self, "phases", {}).get("http_config_settings")
+
+    @ruleset.setter
+    def ruleset(self, value):
+        if not hasattr(self, "phases"):
+            self.phases = {}
+        self.phases["http_config_settings"] = value
 
     def rulesets(self, request):
+        if not hasattr(self, "phases"):
+            self.phases = {}
         path = request.url.path
+        if "/phases/" in path:
+            phase = path.split("/phases/")[1].split("/")[0]
+        else:
+            rid = path.split("/rulesets/")[1].split("/")[0]
+            phase = next(p for p, rs in self.phases.items() if rs and rs["id"] == rid)
+        ruleset = self.phases.get(phase)
         if request.method == "GET":
-            if self.ruleset is None:
+            if ruleset is None:
                 return httpx.Response(404, json={"success": False, "errors": [{"message": "Could not find entrypoint ruleset"}]})
-            return httpx.Response(200, json={"success": True, "result": self.ruleset})
+            return httpx.Response(200, json={"success": True, "result": ruleset})
         body = json.loads(request.content)
         if request.method == "PUT":
-            self.ruleset = {"id": "rs1", "rules": [{**r, "id": f"r{i}"} for i, r in enumerate(body["rules"])]}
+            ruleset = self.phases[phase] = {"id": "rs-" + phase, "rules": [{**r, "id": f"r{i}"} for i, r in enumerate(body["rules"])]}
         elif request.method == "POST":
-            self.ruleset["rules"].append({**body, "id": "rnew"})
+            ruleset["rules"].append({**body, "id": f"rnew{len(ruleset['rules'])}"})
         elif request.method == "PATCH":
             rid = path.rsplit("/", 1)[1]
-            self.ruleset["rules"] = [{**body, "id": rid} if r["id"] == rid else r for r in self.ruleset["rules"]]
-        return httpx.Response(200, json={"success": True, "result": self.ruleset})
+            ruleset["rules"] = [{**body, "id": rid} if r["id"] == rid else r for r in ruleset["rules"]]
+        return httpx.Response(200, json={"success": True, "result": ruleset})
 
 
 class FakeShell:
@@ -474,3 +495,60 @@ def test_verified_email_priority(tmp_path, monkeypatch):
     comptes.add_site("compte@exemple.org", "s1")
     assert verified_email("s1", b, session_verified=["brief@exemple.org"]) == "compte@exemple.org"  # compte d'abord
     assert verified_email("s1", b, "session@exemple.org") == "session@exemple.org"  # session vérifiée d'abord
+
+
+def test_aggressive_cache_rules_list_every_site_and_keep_other_rules():
+    cf = FakeCloudflare()
+    cf.phases = {"http_request_cache_settings": {"id": "rs-c", "rules": [{"id": "x", "description": "Autre", "expression": "true"}]}}
+    client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
+    client.ensure_cache_rules("a.ktekhosting.com")
+    client.ensure_cache_rules("b.ktekhosting.com")
+    n = len(cf.requests)
+    client.ensure_cache_rules("a.ktekhosting.com")  # déjà là, mêmes réglages : rien n'est réécrit
+    assert all(m == "GET" for m, _ in cf.requests[n:])
+    rules = cf.phases["http_request_cache_settings"]["rules"]
+    assert [r["description"] for r in rules] == ["Autre", Cloudflare.CACHE_PAGES, Cloudflare.CACHE_STATIC]
+    pages, static = rules[1], rules[2]
+    assert pages["expression"].startswith('(http.host in {"a.ktekhosting.com" "b.ktekhosting.com"}) and not (')
+    assert '"/wp-admin"' in pages["expression"] and "wordpress_logged_in" in pages["expression"]
+    assert pages["action_parameters"]["cache"] is True
+    assert pages["action_parameters"]["edge_ttl"]["default"] == 7 * 24 * 3600
+    assert static["action_parameters"]["browser_ttl"]["default"] == 365 * 24 * 3600
+    assert '"woff2"' in static["expression"]
+    # Les règles SSL (autre phase) ne sont pas touchées
+    assert cf.ruleset is None
+
+
+def test_cache_rule_is_rewritten_when_settings_change():
+    cf = FakeCloudflare()
+    client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
+    client.ensure_cache_rules("a.ktekhosting.com")
+    rules = cf.phases["http_request_cache_settings"]["rules"]
+    rules[0]["action_parameters"] = {"cache": True}  # ancienne version des réglages
+    client.ensure_cache_rules("a.ktekhosting.com")
+    assert cf.phases["http_request_cache_settings"]["rules"][0]["action_parameters"]["edge_ttl"]
+
+
+def test_purge_by_host(monkeypatch):
+    from youpii import provision
+
+    cf = FakeCloudflare()
+    client = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(cf.handler)))
+    cfg = ProvisionConfig.from_env(ENV)
+    site = _site("a", "youpii.africa")
+    monkeypatch.undo()  # vrai purge_site (la fixture automatique le remplace)
+    provision.purge_site(site, cfg, cf=client)
+    assert cf.purged == ["a.youpii.africa"]
+
+
+def test_provisioning_sets_cache_rules_and_purge_key(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("lagune", "youpii.africa")
+    site.site_id = "studio-lagune"
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    assert len(cf.phases["http_request_cache_settings"]["rules"]) == 2
+    assert site.purge_secret
+    cmd = next(c for c in shell.commands if "youpii_purge_key" in c)
+    assert "/api/purge/studio-lagune" in cmd and site.purge_secret in cmd

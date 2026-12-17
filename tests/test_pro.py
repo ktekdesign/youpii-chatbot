@@ -60,6 +60,9 @@ class FakeZone:
     def ensure_flexible_ssl(self, name):
         self.records.append(("SSL", name))
 
+    def ensure_cache_rules(self, name):
+        self.records.append(("CACHE", name))
+
     def ensure_record(self, kind, name, content, priority=None):
         self.records.append((kind, name, content))
 

@@ -90,6 +90,7 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             for name in (domain, "www." + domain):
                 zone.ensure_a_record(name, cfg.vps_ip)
                 zone.ensure_flexible_ssl(name)
+                zone.ensure_cache_rules(name)
             if config.MAIL_HOTE:
                 zone.ensure_record("MX", domain, config.MAIL_HOTE, priority=10)
                 zone.ensure_record("TXT", domain, f"v=spf1 mx a:{config.MAIL_HOTE} ~all")
