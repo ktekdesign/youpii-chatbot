@@ -153,6 +153,10 @@ CHAT = {
         "pas_pret": "Votre site n'est pas encore prêt.",
         "pas_configure": "La mise en ligne n'est pas encore configurée sur ce serveur.",
         "confidentialite": "Veuillez accepter la politique de confidentialité pour commencer.",
+        "verif_code_envoye": "Pour mettre votre site en ligne, je dois vérifier votre adresse e-mail. Je viens d'envoyer un code à 6 chiffres à **{email}** (pensez aux courriers indésirables). Tapez-le ici. Il est valable {minutes} minutes.",
+        "verif_quel_email": "Pour mettre votre site en ligne, je dois vérifier votre adresse e-mail. Quelle adresse voulez-vous utiliser ?",
+        "verif_ok": "Merci, votre adresse est vérifiée !",
+        "trop_codes_verif": "Trop de codes demandés pour cette adresse. Réessayez dans une heure, ou utilisez une autre adresse.",
     },
     "en": {
         "hello_interview": "Hello, I want to create my website. Please talk to me in English.",
@@ -196,6 +200,10 @@ CHAT = {
         "pas_pret": "Your website is not ready yet.",
         "pas_configure": "Putting websites online is not configured on this server yet.",
         "confidentialite": "Please accept the privacy policy to start.",
+        "verif_code_envoye": "To put your website online, I need to verify your email address. I have just sent a 6-digit code to **{email}** (check your spam folder). Type it here. It is valid for {minutes} minutes.",
+        "verif_quel_email": "To put your website online, I need to verify your email address. Which address would you like to use?",
+        "verif_ok": "Thank you, your address is verified!",
+        "trop_codes_verif": "Too many codes requested for this address. Try again in an hour, or use another address.",
     },
     "pt": {
         "hello_interview": "Olá, quero criar o meu site. Fale comigo em português, por favor.",
@@ -239,6 +247,10 @@ CHAT = {
         "pas_pret": "O seu site ainda não está pronto.",
         "pas_configure": "A publicação online ainda não está configurada neste servidor.",
         "confidentialite": "Aceite a política de privacidade para começar.",
+        "verif_code_envoye": "Para pôr o seu site online, tenho de verificar o seu e-mail. Acabei de enviar um código de 6 dígitos para **{email}** (veja também o spam). Escreva-o aqui. É válido durante {minutes} minutos.",
+        "verif_quel_email": "Para pôr o seu site online, tenho de verificar o seu e-mail. Que endereço quer usar?",
+        "verif_ok": "Obrigado, o seu e-mail está verificado!",
+        "trop_codes_verif": "Foram pedidos demasiados códigos para este endereço. Tente daqui a uma hora, ou use outro endereço.",
     },
     "pt-BR": {
         "hello_interview": "Olá, quero criar meu site. Fale comigo em português do Brasil, por favor.",
@@ -282,6 +294,10 @@ CHAT = {
         "pas_pret": "Seu site ainda não está pronto.",
         "pas_configure": "A publicação ainda não está configurada neste servidor.",
         "confidentialite": "Aceite a política de privacidade para começar.",
+        "verif_code_envoye": "Para colocar seu site no ar, preciso verificar seu e-mail. Acabei de enviar um código de 6 dígitos para **{email}** (veja também o spam). Digite aqui. Ele vale por {minutes} minutos.",
+        "verif_quel_email": "Para colocar seu site no ar, preciso verificar seu e-mail. Qual endereço você quer usar?",
+        "verif_ok": "Obrigado, seu e-mail foi verificado!",
+        "trop_codes_verif": "Muitos códigos pedidos para este e-mail. Tente de novo em uma hora, ou use outro endereço.",
     },
 }
 

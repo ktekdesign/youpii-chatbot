@@ -172,7 +172,7 @@ def say(client, sid, texte):
     return wait(client, sid)
 
 
-def test_new_client_skips_account_and_gets_one_when_online(web_comptes, brief, monkeypatch, plan):
+def test_new_client_skips_account_and_gets_one_when_online(web_comptes, mails, brief, monkeypatch, plan):
     from youpii import comptes
     from youpii.web import app as webapp
 
@@ -189,8 +189,45 @@ def test_new_client_skips_account_and_gets_one_when_online(web_comptes, brief, m
     data = say(web_comptes, sid, "go")
     (parcours.store(data["site"]).dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
     web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    data = wait(web_comptes, sid)
+    # Vérification obligatoire de l'e-mail donné pendant l'entretien, même sans compte
+    email = brief.coordonnees.email.lower()
+    assert data["etat"] == "verification" and mails[-1][0] == email
+    options = data["messages"][-1]["choix"]["options"]
+    assert webapp.SANS_COMPTE not in options  # impossible de passer l'étape
+    assert comptes.find(email) is None
+    data = say(web_comptes, sid, "000000" if mails[-1][1] != "000000" else "111111")
+    assert data["etat"] == "verification" and "ne correspond pas" in data["messages"][-1]["texte"]
+    assert web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne").status_code == 400
+    data = say(web_comptes, sid, mails[-1][1])
+    assert data["etat"] == "en_ligne" and data["compte"] == email
+    assert comptes.find(email)["sites"] == [data["site"]]
+
+
+def test_verification_asks_for_email_when_interview_had_none(web_comptes, mails, brief, monkeypatch):
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress: parcours.OnlineResult(
+        "https://x.ktekhosting.com", 1, "a", "p", parcours.store(site_id).dir))
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
     wait(web_comptes, sid)
-    assert comptes.find(brief.coordonnees.email.lower())["sites"] == [data["site"]]
+    say(web_comptes, sid, webapp.NON)
+    data = say(web_comptes, sid, "go")
+    no_email = brief.model_copy(deep=True)
+    no_email.coordonnees.email = ""
+    (parcours.store(data["site"]).dir / "brief.json").write_text(no_email.model_dump_json(), encoding="utf-8")
+    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    data = wait(web_comptes, sid)
+    assert data["etat"] == "verification" and not mails
+    data = say(web_comptes, sid, "nouveau@exemple.bj")
+    assert mails[-1][0] == "nouveau@exemple.bj"
+    data = say(web_comptes, sid, webapp.AUTRE_EMAIL)
+    data = say(web_comptes, sid, "autre@exemple.bj")
+    data = say(web_comptes, sid, mails[-1][1])
+    assert data["etat"] == "en_ligne" and comptes.find("autre@exemple.bj")["sites"] == [data["site"]]
+    assert comptes.find("nouveau@exemple.bj") is None
 
 
 def test_returning_client_verifies_code_then_edits_site(web_comptes, mails, plan, brief):

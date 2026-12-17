@@ -73,7 +73,7 @@ class IpLimiter:
 class ChatSession:
     id: str
     interview: object = None
-    etat: str = "entretien"  # compte, entretien, apercu, en_ligne
+    etat: str = "entretien"  # compte, entretien, apercu, verification, en_ligne
     langue: str = "fr"  # fr, en ou pt : langue du navigateur ou choisie sur l'accueil
     occupe: bool = False
     messages: list[dict] = field(default_factory=list)
@@ -373,6 +373,68 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             else:
                 begin_interview(s)
 
+    def go_online(s: ChatSession) -> None:
+        s.etat = "apercu"
+        s.say("etape", t(s, "prepare"))
+        # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
+        ispc = client_ispc(s.compte) if s.compte else ""
+        result = parcours.go_online(s.site_id, progress=step(s), **({"client_ispc": ispc} if ispc else {}))
+        # Sans envoi d'e-mails configuré, pas de vérification possible : e-mail de l'entretien.
+        email = s.compte or (None if accounts_on else brief_email(s.site_id))
+        if email:  # le client retrouvera ce site avec son e-mail
+            comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
+        s.etat = "en_ligne"
+        s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
+                      "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
+        s.say("youpii", t(s, "bravo"), en_ligne=True)
+
+    def send_verification(s: ChatSession, email: str) -> None:
+        """Code envoyé à coup sûr (même sans compte) : il faut prouver que l'adresse est à soi."""
+        if not limiter.allow(email):
+            s.compte_etape = "email"
+            s.say("youpii", t(s, "trop_codes_verif"), choix=radio(s, "autre_email"))
+            return
+        send = mail if send_code else (lambda e, c: comptes.send_code_email(e, c, s.langue))
+        s.code = comptes.new_code(email, True, send)
+        s.compte_etape = "code"
+        s.say("youpii", t(s, "verif_code_envoye", email=email, minutes=comptes.CODE_TTL // 60),
+              choix=radio(s, "renvoyer", "autre_email"))
+
+    def start_verification(s: ChatSession) -> None:
+        s.etat = "verification"
+        email = brief_email(s.site_id)
+        if email:
+            send_verification(s, email)
+        else:
+            s.compte_etape = "email"
+            s.say("youpii", t(s, "verif_quel_email"))
+
+    def verification_step(s: ChatSession, texte: str) -> None:
+        """Vérification de l'e-mail avant la mise en ligne. Pas d'échappatoire : sans adresse
+        vérifiée, pas de mise en ligne (le client peut changer d'adresse ou redemander un code)."""
+        choice = langues.answer_key(texte, "renvoyer", "autre_email")
+        if choice == "autre_email":
+            s.compte_etape, s.code = "email", None
+            s.say("youpii", t(s, "verif_quel_email"))
+        elif s.compte_etape == "email":
+            email = comptes.clean_email(texte)
+            if not email:
+                s.say("youpii", t(s, "email_invalide"))
+                return
+            send_verification(s, email)
+        elif choice == "renvoyer":
+            send_verification(s, s.code.email)
+        else:
+            ok = s.code.check(texte)
+            if ok is None:
+                s.say("youpii", t(s, "code_expire"), choix=radio(s, "renvoyer", "autre_email"))
+            elif not ok:
+                s.say("youpii", t(s, "code_faux"))
+            else:
+                s.compte, s.code, s.compte_etape = s.code.email, None, ""
+                s.say("youpii", t(s, "verif_ok"))
+                go_online(s)
+
     # --- Pages -----------------------------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -437,6 +499,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             s.tours += 1
             if s.etat == "compte":
                 account_step(s, texte)
+            elif s.etat == "verification":
+                verification_step(s, texte)
             elif s.etat == "entretien":
                 turn = s.interview.send(texte)
                 say_turn(s, turn)
@@ -473,21 +537,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         if not parcours.online_ready():
             raise HTTPException(503, t(s, "pas_configure"))
         s.say("client", t(s, "je_publie"))
-
-        def job():
-            s.say("etape", t(s, "prepare"))
-            # Compte vérifié : le nouveau site va chez le même client ISPConfig que les autres.
-            ispc = client_ispc(s.compte) if s.compte else ""
-            result = parcours.go_online(s.site_id, progress=step(s), **({"client_ispc": ispc} if ispc else {}))
-            email = s.compte or brief_email(s.site_id)
-            if email:  # le client retrouvera ce site avec son e-mail
-                comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
-            s.etat = "en_ligne"
-            s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
-                          "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
-            s.say("youpii", t(s, "bravo"), en_ligne=True)
-
-        background(s, job)
+        if accounts_on and not s.compte:
+            # Adresse e-mail vérifiée obligatoire avant la mise en ligne : le site est rangé
+            # dans le compte de cette adresse (nouveau ou existant).
+            background(s, lambda: start_verification(s))
+        else:
+            background(s, lambda: go_online(s))
         return {"ok": True}
 
     # --- Aperçu ----------------------------------------------------------------------------

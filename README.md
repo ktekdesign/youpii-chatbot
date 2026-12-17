@@ -176,8 +176,11 @@ Si oui, le client donne son e-mail et reçoit un code à 6 chiffres (valable 15 
 sites pour le modifier, puis le remet en ligne, ou en crée un nouveau. La réponse est
 la même que l'adresse ait un compte ou non, et aucun e-mail n'est envoyé sans compte.
 
-Le compte est créé à la première mise en ligne, avec l'e-mail vérifié ou, à défaut,
-celui donné pendant l'entretien. Un client vérifié qui crée un autre site le retrouve
+Avant toute mise en ligne, un client qui ne s'est pas identifié au début doit vérifier
+son adresse : Youpii envoie un code à l'e-mail donné pendant l'entretien (ou en demande
+un) et ne met le site en ligne qu'avec le bon code ; on ne peut pas passer cette étape,
+seulement changer d'adresse ou redemander un code. Le site rejoint alors le compte de
+cette adresse, qu'il soit nouveau ou existant. Un client vérifié qui crée un autre site le retrouve
 chez le même client ISPConfig (limites de sites et de bases augmentées de 1, sauf
 illimité) : un seul accès au panneau pour tous ses sites. Les comptes sont dans `comptes.json`, à côté du
 dossier des versions (ou `YOUPII_COMPTES`).
