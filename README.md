@@ -344,7 +344,7 @@ youpii mettre-en-ligne studio-lagune --sous-domaine lagune --compte client@exemp
 
 Rien n'est publié sans adresse e-mail vérifiée. Youpii prend, dans l'ordre, le compte vérifié
 de la session du chat (ou le compte qui contient déjà le site), puis l'e-mail du brief s'il est
-celui d'un compte vérifié. Sinon la mise en ligne est refusée. En ligne de commande, `--compte`
+vérifié par code dans la session du chat. Sinon la mise en ligne est refusée. En ligne de commande, `--compte`
 doit être l'e-mail d'un compte vérifié (`youpii compte` pour en rattacher un).
 
 Étapes, dans l'ordre :

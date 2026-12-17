@@ -11,7 +11,7 @@ import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 import httpx
 
@@ -180,10 +180,11 @@ class UnverifiedEmail(ValueError):
     """Publication refusée : aucune adresse e-mail vérifiée pour ce site."""
 
 
-def verified_email(site_id: str, brief: Brief, account_email: str = "") -> str:
+def verified_email(site_id: str, brief: Brief, account_email: str = "",
+                   session_verified: Iterable[str] = ()) -> str:
     """E-mail du client pour ISPConfig et WordPress, par ordre de priorité :
     1. le compte vérifié (session du chat, ou compte qui contient déjà ce site) ;
-    2. l'e-mail du brief, SEULEMENT s'il est celui d'un compte vérifié.
+    2. l'e-mail du brief, SEULEMENT s'il a été vérifié par code dans la session du chat.
     Sinon "" : la publication est refusée."""
     from . import comptes
 
@@ -191,12 +192,13 @@ def verified_email(site_id: str, brief: Brief, account_email: str = "") -> str:
     if first:
         return first
     brief_email = comptes.clean_email(brief.coordonnees.email or "")
-    return brief_email if brief_email and comptes.find(brief_email) else ""
+    verified = {comptes.clean_email(e) for e in session_verified}
+    return brief_email if brief_email and brief_email in verified else ""
 
 
 def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None = None,
               brief_path: Path | None = None, client_ispc: str = "",
-              account_email: str = "") -> OnlineResult:
+              account_email: str = "", session_verified: Iterable[str] = ()) -> OnlineResult:
     """Crée tout sur le VPS (Cloudflare, ISPConfig, WordPress) puis publie la dernière version.
 
     `client_ispc` : identifiant ISPConfig du client qui a déjà un site (même compte) ; le
@@ -223,7 +225,7 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
         if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
             site.ispc_username, site.client_existant = client_ispc, True
-    site.email_compte = verified_email(site_id, brief, account_email) or site.email_compte
+    site.email_compte = verified_email(site_id, brief, account_email, session_verified) or site.email_compte
     if not site.email_compte:
         raise UnverifiedEmail("Aucune adresse e-mail vérifiée pour ce site : la publication est refusée. "
                               "Le client doit vérifier son e-mail (code) dans le chat.")

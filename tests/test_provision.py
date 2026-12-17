@@ -454,7 +454,8 @@ def test_verified_email_priority(tmp_path, monkeypatch):
     b.coordonnees.email = "brief@exemple.org"
     assert verified_email("s1", b) == ""  # e-mail du brief non vérifié : refusé
     comptes.add_site("brief@exemple.org", "autre")
-    assert verified_email("s1", b) == "brief@exemple.org"  # celui d'un compte vérifié : accepté
+    assert verified_email("s1", b) == ""  # compte ailleurs, mais pas vérifié dans CETTE session
+    assert verified_email("s1", b, session_verified=["Brief@exemple.org"]) == "brief@exemple.org"
     comptes.add_site("compte@exemple.org", "s1")
-    assert verified_email("s1", b) == "compte@exemple.org"  # le compte du site passe avant
+    assert verified_email("s1", b, session_verified=["brief@exemple.org"]) == "compte@exemple.org"  # compte d'abord
     assert verified_email("s1", b, "session@exemple.org") == "session@exemple.org"  # session vérifiée d'abord

@@ -87,6 +87,7 @@ class ChatSession:
     tours: int = 0
     # Compte : e-mail vérifié par code, étape de la vérification, sites proposés au client.
     compte: str = ""
+    emails_verifies: list = field(default_factory=list)  # e-mails vérifiés par code dans cette session
     compte_etape: str = ""  # question, email, code, site
     code: object = None
     sites_proposes: dict = field(default_factory=dict)
@@ -615,6 +616,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 s.say("youpii", t(s, "code_faux"))
             else:
                 s.compte, s.code = s.code.email, None
+                s.emails_verifies.append(s.compte)
                 sites = [x for x in (comptes.find(s.compte) or {}).get("sites", [])
                          if parcours.store(x).latest()]
                 if not sites:
@@ -650,6 +652,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         extra = {"client_ispc": ispc} if ispc else {}
         if s.compte:
             extra["account_email"] = s.compte
+        extra["session_verified"] = list(s.emails_verifies)
         if s.adresse:
             extra["sous_domaine"] = s.adresse
         from ..provision import AddressTaken
@@ -798,6 +801,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 s.say("youpii", t(s, "code_faux"))
             else:
                 s.compte, s.code, s.compte_etape = s.code.email, None, ""
+                s.emails_verifies.append(s.compte)
                 s.say("youpii", t(s, "verif_ok"))
                 go_online(s)
 
