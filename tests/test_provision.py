@@ -110,6 +110,8 @@ class FakeShell:
         self.commands.append(command)
         if command.endswith("core is-installed") and not self.installed:
             raise ProvisionError("pas installé")
+        if "extension_loaded" in command:
+            return "/usr/bin/php8.2\n"
         if "application-password create" in command:
             return "AbCd EfGh IjKl\n"
         return ""
@@ -171,6 +173,7 @@ def test_full_provisioning(tmp_path):
 
     # Serveur : WordPress installé avec le thème, en tant qu'utilisateur du site
     joined = "\n".join(shell.commands)
+    assert "/usr/bin/php8.2 /usr/local/bin/wp" in joined
     assert "sudo -u web12" in joined and "--path=/var/www/clients/client7/web12/web" in joined
     assert "latest-fr_FR.tar.gz | tar -xz -C /var/www/clients/client7/web12/web" in joined
     assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined
@@ -300,3 +303,19 @@ def test_ispconfig_sql_error_is_shortened():
     with pytest.raises(ProvisionError) as err:
         client.login()
     assert "limit_cron_type" in str(err.value) and "INSERT" not in str(err.value)
+
+
+def test_install_does_not_wait_on_non_database_errors(tmp_path):
+    class Broken(FakeShell):
+        def run(self, command, timeout=300):
+            if "core install" in command:
+                self.commands.append(command)
+                raise ProvisionError("Error: extension mysqli manquante")
+            return super().run(command, timeout)
+
+    shell = Broken()
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    with pytest.raises(ProvisionError, match="mysqli"):
+        provisioner(FakeISPConfig(), FakeCloudflare(), shell).run(brief(), new_site("a", "youpii.africa"), str(zip_path))
+    assert sum("core install" in c for c in shell.commands) == 1

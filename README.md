@@ -220,6 +220,7 @@ ne le partagez pas et ne le mettez pas dans Git.**
 | `YOUPII_ISPC_CLIENT_TEMPLATE` | Facultatif, modèle de client ISPConfig (limites) |
 | `YOUPII_ISPC_WEB_PARAMS`, `YOUPII_ISPC_CLIENT_PARAMS` | Facultatif, fichiers JSON qui complètent les champs du site web et du client |
 | `YOUPII_ISPC_VERIFY_TLS=0` | Si le panneau ISPConfig a un certificat auto-signé |
+| `YOUPII_WP_PHP` | Facultatif, PHP utilisé par WP-CLI (ex. `/usr/bin/php8.2`) ; par défaut le premier PHP du serveur qui a mysqli |
 
 Si ISPConfig refuse la création du site web (champ manquant), copiez les valeurs d'un site
 créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.

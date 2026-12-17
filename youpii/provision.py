@@ -56,6 +56,7 @@ class ProvisionConfig:
     php_version_id: int = 0  # server_php_id d'ISPConfig, 0 = PHP par défaut du serveur
     web_params_file: str = ""  # JSON facultatif qui complète/écrase les champs du site web
     client_params_file: str = ""  # idem pour le client
+    wp_php: str = ""  # PHP utilisé par WP-CLI ; vide = premier PHP du serveur qui a mysqli
 
     REQUIRED = {
         "YOUPII_ISPC_URL": "ispc_url",
@@ -87,6 +88,7 @@ class ProvisionConfig:
             php_version_id=int(env.get("YOUPII_ISPC_PHP_ID", "0")),
             web_params_file=env.get("YOUPII_ISPC_WEB_PARAMS", ""),
             client_params_file=env.get("YOUPII_ISPC_CLIENT_PARAMS", ""),
+            wp_php=env.get("YOUPII_WP_PHP", ""),
         )
 
 
@@ -553,6 +555,21 @@ class Provisioner:
         site.etapes.append("database")
 
     # 3. WordPress
+    @staticmethod
+    def _find_php(shell: Shell) -> str:
+        """Premier PHP du serveur qui a l'extension mysqli (WordPress en a besoin)."""
+        script = (
+            "for p in php $(ls -r /usr/bin/php[0-9]* 2>/dev/null); do "
+            "$p -r 'exit(extension_loaded(\"mysqli\") ? 0 : 1);' 2>/dev/null && command -v $p && exit 0; done; exit 1"
+        )
+        try:
+            return shell.run(script, timeout=60).strip().splitlines()[-1]
+        except (ProvisionError, IndexError) as err:
+            raise ProvisionError(
+                "Aucune version de PHP du serveur n'a l'extension mysqli. Installez-la "
+                "(ex. apt install php8.2-mysql) ou indiquez le PHP à utiliser dans YOUPII_WP_PHP."
+            ) from err
+
     def wordpress(self, site: OnlineSite, web: dict, title: str, admin_email: str, theme_zip: str) -> None:
         self.progress("Installation de WordPress sur le serveur...")
         shell = self.shell_factory()
@@ -562,8 +579,9 @@ class Provisioner:
         # HOME et cache de WP-CLI dans le dossier tmp du site (créé par ISPConfig, propre à
         # l'utilisateur du site) plutôt que /tmp partagé entre tous les sites.
         home = web["document_root"].rstrip("/") + "/tmp"
+        php = self.cfg.wp_php or self._find_php(shell)
         wp = (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
-              f"/usr/local/bin/wp --path={q(docroot)}")
+              f"{q(php)} /usr/local/bin/wp --path={q(docroot)}")
         try:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
@@ -596,7 +614,8 @@ class Provisioner:
                     f"--admin_email={q(admin_email)} --skip-email"
                 )
                 # La base peut arriver quelques instants après le dossier.
-                self._retry(lambda: shell.run(install, timeout=300), "La base de données n'est pas prête")
+                self._retry(lambda: shell.run(install, timeout=300), "La base de données n'est pas prête",
+                            only_if="database connection")
                 shell.run(f"{wp} rewrite structure '/%postname%/'")
                 # Extensions d'exemple livrées avec WordPress, inutiles ici.
                 shell.run(f"{wp} plugin delete akismet hello || true")
@@ -614,11 +633,15 @@ class Provisioner:
                 close()
         site.etapes.append("wordpress")
 
-    def _retry(self, action: Callable[[], object], message: str, attempts: int = 30, delay: float = 10):
+    def _retry(self, action: Callable[[], object], message: str, attempts: int = 30, delay: float = 10,
+               only_if: str = ""):
+        """Réessaie tant que l'erreur contient `only_if` (toute erreur si vide)."""
         for i in range(attempts):
             try:
                 return action()
             except ProvisionError as err:
+                if only_if and only_if.lower() not in str(err).lower():
+                    raise
                 if i == attempts - 1:
                     raise ProvisionError(f"{message} après {int(attempts * delay / 60)} minutes : {err}") from err
                 self.sleep(delay)
