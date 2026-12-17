@@ -371,6 +371,20 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
     app = FastAPI(title="Youpii", docs_url=None, redoc_url=None)
 
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        if request.url.path.startswith("/apercu/"):
+            # L'aperçu vient de l'IA : aucun script, aucun formulaire envoyé ailleurs.
+            response.headers["Content-Security-Policy"] = (
+                "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+        else:
+            response.headers.setdefault("Content-Security-Policy", "object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
+        return response
+
     def purge() -> None:
         """Efface les conversations inactives depuis plus de 24 h (promis dans la politique)."""
         now = time.time()

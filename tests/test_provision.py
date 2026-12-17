@@ -299,7 +299,7 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
         def __init__(self, url, user, pw):
             published["auth"] = (url, user, pw)
 
-        def publish(self, plan):
+        def publish(self, plan, media_dir=None):
             published["pages"] = len(plan.pages)
             return wordpress.PublishResult(pages={"accueil": 1}, front_page_id=1, theme_active=True)
 

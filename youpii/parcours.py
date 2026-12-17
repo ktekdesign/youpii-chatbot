@@ -72,7 +72,19 @@ def generate(brief: Brief, site_id: str, progress: Progress = print) -> tuple[in
     if provider_name():
         progress("Je choisis des photos adaptées à chaque section...")
         fill_stock_images(plan, st.dir / "medias", choose=choose_photo, context=brief.activite)
+    keep_safe_images(plan, st.dir / "medias")
     return st.save(plan), plan
+
+
+def keep_safe_images(plan: SitePlan, media_dir: Path) -> None:
+    """Photos : adresse web, ou fichier du dossier medias de CE site. Tout autre chemin
+    (écrit par l'IA, éventuellement sur demande malveillante) est retiré."""
+    from .plan import is_remote, iter_images
+
+    root = Path(media_dir).resolve()
+    for img in iter_images(plan):
+        if img.url and not is_remote(img.url) and not Path(img.url).resolve().is_relative_to(root):
+            img.url = ""
 
 
 def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, SitePlan]:
@@ -92,6 +104,7 @@ def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, S
         brief_path = st.dir / "brief.json"
         activity = Brief.model_validate_json(brief_path.read_text(encoding="utf-8")).activite if brief_path.exists() else ""
         fill_stock_images(plan, st.dir / "medias", choose=choose_photo, context=activity)
+    keep_safe_images(plan, st.dir / "medias")
     return st.save(plan), plan
 
 
@@ -175,7 +188,7 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     wait_online(site.url)
     progress("Je publie vos pages...")
     client = wordpress.WordPressClient(site.url, site.wp_admin_user, site.wp_app_password)
-    result = client.publish(plan)
+    result = client.publish(plan, media_dir=st.dir / "medias")
     for page_id, _ in client.other_published_pages(set(result.pages.values())):  # page d'exemple de WordPress
         client.unpublish_page(page_id)
     return OnlineResult(site.url, number, site.wp_admin_user, site.wp_admin_password, state_path,

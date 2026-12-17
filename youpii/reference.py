@@ -8,8 +8,10 @@ de style ; la capture demande Playwright et Chromium (présents dans l'image Doc
 from __future__ import annotations
 
 import colorsys
+import ipaddress
 import logging
 import re
+import socket
 from collections import Counter
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
@@ -22,6 +24,38 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
       "Chrome/131.0 Safari/537.36")
 MAX_BYTES = 1_500_000
 MAX_CSS_FILES = 6
+
+
+def is_public_url(url: str) -> bool:
+    """Adresse web publique seulement : jamais le serveur lui-même ni le réseau interne
+    (ISPConfig, Docker, métadonnées du fournisseur...). L'adresse vient du client."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.port not in (None, 80, 443):
+        return False
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or 443, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return False
+    return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_global for info in infos)
+
+
+def _get(http: httpx.Client, url: str, max_redirects: int = 5) -> httpx.Response:
+    """GET qui vérifie chaque redirection et coupe les réponses trop grosses."""
+    for _ in range(max_redirects + 1):
+        if not is_public_url(url):
+            raise httpx.HTTPError(f"adresse non publique refusée : {url}")
+        with http.stream("GET", url) as r:
+            if r.is_redirect and "location" in r.headers:
+                url = urljoin(str(r.url), r.headers["location"])
+                continue
+            body = b""
+            for chunk in r.iter_bytes():
+                body += chunk
+                if len(body) > MAX_BYTES:
+                    break
+            r._content = body[:MAX_BYTES]
+            return r
+    raise httpx.HTTPError("trop de redirections")
 
 
 @dataclass
@@ -148,9 +182,9 @@ def fetch(url: str, http: httpx.Client | None = None) -> ReferenceFacts | None:
     """Télécharge la page et ses feuilles de style, puis mesure. None si le site ne répond pas."""
     if not re.match(r"^https?://", url):
         url = "https://" + url
-    http = http or httpx.Client(timeout=15, follow_redirects=True, headers={"User-Agent": UA})
+    http = http or httpx.Client(timeout=15, follow_redirects=False, headers={"User-Agent": UA})
     try:
-        r = http.get(url)
+        r = _get(http, url)
         r.raise_for_status()
         html = r.text[:MAX_BYTES]
     except httpx.HTTPError as err:
@@ -168,7 +202,7 @@ def fetch(url: str, http: httpx.Client | None = None) -> ReferenceFacts | None:
         if urlparse(css_url).scheme not in ("http", "https"):
             continue
         try:
-            c = http.get(css_url)
+            c = _get(http, css_url)
             if c.status_code == 200:
                 css.append(c.text[:MAX_BYTES])
         except httpx.HTTPError:
@@ -190,6 +224,17 @@ def screenshots(url: str) -> list[bytes]:
             browser = p.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
             try:
                 page = browser.new_page(viewport={"width": 1366, "height": 860}, user_agent=UA)
+                checked: dict[str, bool] = {}
+
+                def guard(route):
+                    # Chaque requête du navigateur (page, redirections, images...) doit viser Internet.
+                    host = urlparse(route.request.url)
+                    key = f"{host.scheme}://{host.netloc}"
+                    if key not in checked:
+                        checked[key] = host.scheme in ("data", "blob") or is_public_url(route.request.url)
+                    route.continue_() if checked[key] else route.abort()
+
+                page.route("**/*", guard)
                 page.goto(url, wait_until="domcontentloaded", timeout=25_000)
                 page.wait_for_timeout(2500)  # polices, animations d'entrée
                 shots.append(page.screenshot(type="jpeg", quality=70))

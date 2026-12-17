@@ -132,7 +132,15 @@ def attr(text: str) -> str:
 
 
 def _attrs(attrs: dict | None) -> str:
-    return " " + json.dumps(attrs, ensure_ascii=False, separators=(",", ":")) if attrs else ""
+    """Attributs JSON d'un bloc, placés dans un commentaire HTML. Comme WordPress
+    (serialize_block_attributes), on encode < > & " pour qu'un texte (texte alternatif
+    d'une photo...) ne puisse jamais fermer le commentaire et injecter du HTML."""
+    if not attrs:
+        return ""
+    text = json.dumps(attrs, ensure_ascii=False, separators=(",", ":"))
+    for char, code in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), ('\\"', "\\u0022")):
+        text = text.replace(char, code)
+    return " " + text
 
 
 def _style_attr(style: dict | None) -> str:

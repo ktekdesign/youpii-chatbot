@@ -367,8 +367,14 @@ class SSHShell:
 
         self.client = paramiko.SSHClient()
         self.client.load_system_host_keys()
-        # Premier contact : on accepte et mémorise la clé du serveur (notre propre VPS).
-        self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        known = os.environ.get("YOUPII_SSH_KNOWN_HOSTS", "")
+        if known:
+            # Clé du VPS connue d'avance : toute autre clé est refusée (pas d'interception possible).
+            self.client.load_host_keys(known)
+            self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
+        else:
+            # Sans fichier de clés : on accepte la clé du serveur (notre propre VPS).
+            self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
             self.client.connect(host, port=port, username=user, key_filename=key or None, timeout=20)
         except Exception as err:  # noqa: BLE001 - message clair pour l'utilisateur
@@ -450,7 +456,11 @@ class OnlineSite:
     etapes: list[str] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
-        path.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+        # Mots de passe (WordPress, base, ISPConfig) : lisible par Youpii seulement.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
 
     @classmethod
     def load(cls, path: Path) -> "OnlineSite | None":

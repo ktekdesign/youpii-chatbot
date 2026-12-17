@@ -159,7 +159,7 @@ def cmd_publier(args) -> None:
         sys.exit("Définissez WP_APP_PASSWORD (mot de passe d'application WordPress).")
     number, plan = _latest(args.site)
     client = WordPressClient(args.url, args.utilisateur, password)
-    result = client.publish(plan)
+    result = client.publish(plan, media_dir=_store(args.site).dir / "medias")
     print(f"Version {number} publiée : {len(result.pages)} pages sur {args.url}")
     others = client.other_published_pages(set(result.pages.values()))
     if others and args.retirer_anciennes:

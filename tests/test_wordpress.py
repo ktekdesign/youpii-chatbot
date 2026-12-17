@@ -88,7 +88,7 @@ def test_local_photos_are_uploaded_to_media_library(tmp_path, plan):
         return httpx.Response(200, json={})
 
     client = WordPressClient("https://site.test", "admin", "pw", http=httpx.Client(transport=httpx.MockTransport(handler)))
-    client.publish(plan)
+    client.publish(plan, media_dir=tmp_path)
     assert uploads == ['attachment; filename="pixabay-1.jpg"']
     assert "https://site.test/wp-content/uploads/pixabay-1.jpg" in pages["accueil"]
     assert plan.pages[0].sections[0].image.url == str(photo)  # le plan d'origine n'est pas modifié
@@ -123,3 +123,37 @@ def test_preview_removes_pages_of_previous_versions(tmp_path, monkeypatch, plan)
     VersionStore(str(tmp_path / "v"), "demo").save(plan)
     main(["apercu", "demo"])
     assert sorted(f.name for f in (tmp_path / "apercu" / "demo").iterdir()) == ["accueil.html", "contact.html"]
+
+
+def test_files_outside_media_folder_are_never_uploaded(tmp_path, plan):
+    medias = tmp_path / "medias"
+    medias.mkdir()
+    secret = tmp_path / "comptes.json"
+    secret.write_text("secret")
+    plan.pages[0].sections[0].image.url = str(medias / ".." / "comptes.json")
+    uploads, pages = [], {}
+
+    def handler(request):
+        path = request.url.path
+        if path.endswith("/wp/v2/media"):
+            uploads.append(request.content)
+        if request.method == "POST" and path.endswith("/wp/v2/pages"):
+            pages[json.loads(request.content)["slug"]] = 1
+            return httpx.Response(201, json={"id": len(pages)})
+        if request.method == "GET" and path.endswith("/wp/v2/pages"):
+            return httpx.Response(200, json=[])
+        if path.endswith("/wp/v2/themes"):
+            return httpx.Response(200, json=[{"_links": {"wp:user-global-styles": [{"href": "x/global-styles/7"}]}}])
+        return httpx.Response(200, json={})
+
+    client = WordPressClient("https://site.test", "admin", "x", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    client.publish(plan, media_dir=medias)
+    assert not uploads
+
+
+def test_plan_paths_outside_media_folder_are_dropped(tmp_path, plan):
+    from youpii import parcours
+
+    plan.pages[0].sections[0].image.url = "/etc/passwd"
+    parcours.keep_safe_images(plan, tmp_path / "medias")
+    assert plan.pages[0].sections[0].image.url == ""

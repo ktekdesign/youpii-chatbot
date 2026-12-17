@@ -125,12 +125,19 @@ class WordPressClient:
             self._request("POST", f"/wp/v2/media/{media['id']}", json={"alt_text": alt})
         return media["source_url"]
 
-    def publish(self, plan: SitePlan) -> PublishResult:
-        # Les photos téléchargées localement passent par la médiathèque WordPress.
+    def publish(self, plan: SitePlan, media_dir: str | Path | None = None) -> PublishResult:
+        # Les photos téléchargées localement passent par la médiathèque WordPress. Seuls les
+        # fichiers du dossier medias du site sont envoyés : le plan vient de l'IA, qu'un client
+        # pourrait pousser à viser un autre fichier du serveur (mots de passe, autres sites).
         plan = plan.model_copy(deep=True)
         uploaded: dict[str, str] = {}
+        root = Path(media_dir).resolve() if media_dir else None
         for img in iter_images(plan):
             if img.url and not is_remote(img.url):
+                local = Path(img.url).resolve()
+                if root is None or not local.is_relative_to(root) or not local.is_file():
+                    img.url = ""
+                    continue
                 if img.url not in uploaded:
                     uploaded[img.url] = self.upload_media(img.url, img.alt)
                 img.url = uploaded[img.url]
