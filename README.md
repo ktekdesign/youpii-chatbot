@@ -218,7 +218,7 @@ ne le partagez pas et ne le mettez pas dans Git.**
 | `YOUPII_ISPC_SERVER_ID` | Facultatif, serveur ISPConfig (défaut 1) |
 | `YOUPII_ISPC_PHP_ID` | Facultatif, version PHP supplémentaire d'ISPConfig (défaut : PHP du serveur) |
 | `YOUPII_ISPC_CLIENT_TEMPLATE` | Facultatif, modèle de client ISPConfig (limites) |
-| `YOUPII_ISPC_WEB_PARAMS` | Facultatif, fichier JSON qui complète les champs du site web |
+| `YOUPII_ISPC_WEB_PARAMS`, `YOUPII_ISPC_CLIENT_PARAMS` | Facultatif, fichiers JSON qui complètent les champs du site web et du client |
 | `YOUPII_ISPC_VERIFY_TLS=0` | Si le panneau ISPConfig a un certificat auto-signé |
 
 Si ISPConfig refuse la création du site web (champ manquant), copiez les valeurs d'un site

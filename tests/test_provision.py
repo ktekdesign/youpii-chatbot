@@ -161,6 +161,8 @@ def test_full_provisioning(tmp_path):
     assert names[0] == "login" and names[-1] == "logout"
     for step in ("client_add", "sites_web_domain_add", "sites_database_user_add", "sites_database_add"):
         assert step in names
+    client = dict(ispc.calls)["client_add"]["params"]
+    assert client["limit_cron_type"] == "url" and client["locked"] == "n" and client["username"] == "studiolagune"
     web = dict(ispc.calls)["sites_web_domain_add"]
     assert web["client_id"] == 7 and web["params"]["domain"] == "studio-lagune.youpii.africa"
     assert web["params"]["pm_process_idle_timeout"] and "pm_max_requests" in web["params"]
@@ -287,3 +289,14 @@ def test_domain_given_as_url_is_cleaned():
     assert clean_domain("ktekhosting.com") == "ktekhosting.com"
     with pytest.raises(ProvisionError, match="YOUPII_DOMAINE"):
         clean_domain("pas un domaine")
+
+
+def test_ispconfig_sql_error_is_shortened():
+    def handler(request):
+        msg = "Data truncated for column 'limit_cron_type' at row 1 INSERT INTO `client` (`company_name`, ...) VALUES (...)"
+        return httpx.Response(200, json={"code": "remote_fault", "message": msg})
+
+    client = ISPConfig("https://vps.test/remote/json.php", "u", "p", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    with pytest.raises(ProvisionError) as err:
+        client.login()
+    assert "limit_cron_type" in str(err.value) and "INSERT" not in str(err.value)

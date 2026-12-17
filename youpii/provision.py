@@ -55,6 +55,7 @@ class ProvisionConfig:
     ispc_client_template: int = 0  # modèle de client ISPConfig (limites), 0 = aucun
     php_version_id: int = 0  # server_php_id d'ISPConfig, 0 = PHP par défaut du serveur
     web_params_file: str = ""  # JSON facultatif qui complète/écrase les champs du site web
+    client_params_file: str = ""  # idem pour le client
 
     REQUIRED = {
         "YOUPII_ISPC_URL": "ispc_url",
@@ -85,6 +86,7 @@ class ProvisionConfig:
             ispc_client_template=int(env.get("YOUPII_ISPC_CLIENT_TEMPLATE", "0")),
             php_version_id=int(env.get("YOUPII_ISPC_PHP_ID", "0")),
             web_params_file=env.get("YOUPII_ISPC_WEB_PARAMS", ""),
+            client_params_file=env.get("YOUPII_ISPC_CLIENT_PARAMS", ""),
         )
 
 
@@ -179,7 +181,9 @@ class ISPConfig:
         except ValueError as err:
             raise ProvisionError(f"ISPConfig {method} : réponse illisible (HTTP {r.status_code}).") from err
         if data.get("code") != "ok":
-            raise ProvisionError(f"ISPConfig {method} : {data.get('message') or data}")
+            # Les erreurs SQL d'ISPConfig recopient toute la requête : on garde le début.
+            message = str(data.get("message") or data).split(" INSERT INTO", 1)[0].split(" UPDATE ", 1)[0]
+            raise ProvisionError(f"ISPConfig {method} : {message[:300]}")
         return data.get("response")
 
     def login(self) -> None:
@@ -257,6 +261,20 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "pm_max_spare_servers": 5,
         "pm_process_idle_timeout": 10,
         "pm_max_requests": 0,
+        # Options oui/non d'ISPConfig 3.2 (une valeur vide est refusée en mode strict)
+        "php_fpm_use_socket": "y",
+        "php_fpm_chroot": "n",
+        "enable_pagespeed": "n",
+        "ssl_letsencrypt_exclude": "n",
+        "disable_symlinknotowner": "n",
+        "proxy_protocol": "n",
+        "backup_format_web": "default",
+        "backup_format_db": "gzip",
+        "backup_excludes": "",
+        "log_retention": 10,
+        "rewrite_rules": "",
+        "stats_password": "",
+        "directive_snippets_id": 0,
     }
     if cfg.web_params_file:
         params.update(json.loads(Path(cfg.web_params_file).read_text(encoding="utf-8")))
@@ -344,6 +362,58 @@ class OnlineSite:
         return cls(**json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
 
+# Champs du client ISPConfig 3.2 qui n'acceptent pas une valeur vide (MySQL en mode strict).
+# Repris de l'exemple officiel remote_client/client_add.php, plus les options oui/non.
+CLIENT_DEFAULTS = {
+    "gender": "",
+    "contact_firstname": "",
+    "vat_id": "",
+    "company_id": "",
+    "fax": "",
+    "internet": "",
+    "icq": "",
+    "paypal_email": "",
+    "locked": "n",
+    "canceled": "n",
+    "limit_cron_type": "url",
+    "limit_cron_frequency": 5,
+    "limit_web_ip": "",
+    "limit_mailalias": 0,
+    "limit_mailaliasdomain": 0,
+    "limit_mailforward": 0,
+    "limit_mailcatchall": 0,
+    "limit_mailrouting": 0,
+    "limit_mail_wblist": 0,
+    "limit_mailfilter": 0,
+    "limit_fetchmail": 0,
+    "limit_mailquota": 0,
+    "limit_spamfilter_wblist": 0,
+    "limit_spamfilter_user": 0,
+    "limit_spamfilter_policy": 0,
+    "limit_mail_backup": "y",
+    "limit_cgi": "n",
+    "limit_ssi": "n",
+    "limit_perl": "n",
+    "limit_ruby": "n",
+    "limit_python": "n",
+    "force_suexec": "y",
+    "limit_hterror": "n",
+    "limit_wildcard": "n",
+    "limit_ssl": "n",
+    "limit_ssl_letsencrypt": "n",
+    "limit_backup": "y",
+    "limit_directive_snippets": "n",
+    "limit_webdav_user": 0,
+    "limit_dns_slave_zone": 0,
+    "limit_dns_record": 0,
+    "limit_database_user": 1,
+    "limit_database_quota": -1,
+    "limit_openvz_vm": 0,
+    "limit_openvz_vm_template_id": 0,
+    "limit_aps": 0,
+}
+
+
 class Provisioner:
     def __init__(
         self,
@@ -418,6 +488,9 @@ class Provisioner:
                 "parent_client_id": 0,
                 "created_at": 0,
             }
+            params = {**CLIENT_DEFAULTS, **params}
+            if self.cfg.client_params_file:
+                params.update(json.loads(Path(self.cfg.client_params_file).read_text(encoding="utf-8")))
             site.ispc_client_id = int(self.ispc.call("client_add", reseller_id=0, params=params))
         site.etapes.append("client")
 
