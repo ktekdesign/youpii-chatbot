@@ -18,12 +18,21 @@ def test_contact_endpoint_with_wordpress_stubs():
     assert lines[-1] == "303 https://site.test/contact/#yp-erreur"  # limite atteinte
 
 
-def test_extension_zip(tmp_path, monkeypatch):
+def test_theme_zip(tmp_path, monkeypatch):
     import zipfile
 
     from youpii.cli import main
 
     monkeypatch.chdir(tmp_path)
-    main(["extension"])
-    names = zipfile.ZipFile(tmp_path / "youpii-passerelle.zip").namelist()
-    assert "youpii-passerelle/youpii-passerelle.php" in names and "youpii-passerelle/youpii.css" in names
+    main(["theme"])
+    names = zipfile.ZipFile(tmp_path / "youpii-theme.zip").namelist()
+    for name in ("style.css", "theme.json", "functions.php", "assets/youpii.css", "templates/page.html", "parts/header.html"):
+        assert f"youpii/{name}" in names
+
+
+def test_every_icon_has_css():
+    from youpii.plan import ICONES
+
+    css = (HERE.parent / "youpii" / "wordpress_theme" / "youpii" / "assets" / "youpii.css").read_text(encoding="utf-8")
+    for name in ICONES:
+        assert f".yp-i-{name}," in css

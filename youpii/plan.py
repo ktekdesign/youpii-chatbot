@@ -60,9 +60,17 @@ class Bouton(BaseModel):
     )
 
 
+ICONES = (
+    "web", "mobile", "panier", "marketing", "cloud", "serveur", "design", "photo", "ecole", "sante",
+    "cuisine", "transport", "outil", "conseil", "securite", "etoile", "equipe", "argent", "maison", "coeur",
+)
+Icone = Literal[ICONES]
+
+
 class Element(BaseModel):
     titre: str
     description: str
+    icone: Icone = Field(default="etoile", description="Icône qui illustre l'élément, choisie dans la liste.")
 
 
 # --- Catalogue de sections ---------------------------------------------------
@@ -92,6 +100,8 @@ class APropos(BaseModel):
     type: Literal["a_propos"]
     titre: str
     paragraphes: list[str]
+    points: list[str] = Field(default_factory=list, description="2 à 6 points forts très courts (2 à 4 mots), tirés du brief.")
+    bouton: Bouton | None = None
     image: Image
     image_a_droite: bool
 

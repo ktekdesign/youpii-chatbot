@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.wp.org/wp/6.5/theme.json",
+  "version": 2,
+  "settings": {
+    "appearanceTools": true,
+    "useRootPaddingAwareAlignments": true,
+    "layout": { "contentSize": "1160px", "wideSize": "1320px" },
+    "color": {
+      "defaultPalette": false,
+      "palette": [
+        { "slug": "youpii-principal", "name": "Principale", "color": "#0E7A4B" },
+        { "slug": "youpii-secondaire", "name": "Secondaire", "color": "#F5C518" },
+        { "slug": "youpii-clair", "name": "Clair", "color": "#FFFFFF" },
+        { "slug": "youpii-sombre", "name": "Sombre", "color": "#0B0F19" },
+        { "slug": "youpii-doux", "name": "Fond doux", "color": "#F4F6F8" }
+      ]
+    },
+    "spacing": {
+      "spacingSizes": [
+        { "slug": "20", "name": "XS", "size": "0.5rem" },
+        { "slug": "30", "name": "S", "size": "1rem" },
+        { "slug": "40", "name": "M", "size": "clamp(1.5rem, 3vw, 2.2rem)" },
+        { "slug": "50", "name": "L", "size": "2.5rem" },
+        { "slug": "60", "name": "XL", "size": "clamp(2.5rem, 6vw, 4rem)" },
+        { "slug": "70", "name": "2XL", "size": "clamp(3.5rem, 8vw, 6rem)" },
+        { "slug": "80", "name": "3XL", "size": "clamp(4rem, 10vw, 7.5rem)" }
+      ]
+    },
+    "typography": { "fluid": true }
+  },
+  "styles": {
+    "spacing": { "blockGap": "1.25rem", "padding": { "left": "24px", "right": "24px", "top": "0", "bottom": "0" } },
+    "color": { "background": "#FFFFFF", "text": "#3A4252" },
+    "typography": { "fontSize": "1.0625rem", "lineHeight": "1.65" }
+  },
+  "templateParts": [
+    { "name": "header", "title": "En-tête", "area": "header" },
+    { "name": "footer", "title": "Pied de page", "area": "footer" }
+  ]
+}

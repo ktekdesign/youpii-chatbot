@@ -14,7 +14,9 @@ from pathlib import Path
 import httpx
 
 from .plan import SitePlan, is_remote, iter_images
-from .render import global_styles, render_site, site_whatsapp
+from datetime import date
+
+from .render import global_styles, render_footer, render_header, render_site, site_whatsapp
 
 
 class WordPressError(RuntimeError):
@@ -25,7 +27,7 @@ class WordPressError(RuntimeError):
 class PublishResult:
     pages: dict[str, int]  # slug -> identifiant WordPress
     front_page_id: int
-    extension_active: bool = False
+    theme_active: bool = False
 
 
 class WordPressClient:
@@ -65,7 +67,7 @@ class WordPressClient:
         self._request("POST", f"/wp/v2/pages/{page_id}", json={"status": "draft"})
 
     def set_site_settings(self, title: str, tagline: str, front_page_id: int, extra: dict | None = None) -> None:
-        # Les réglages youpii_* n'existent que si l'extension Youpii Passerelle est active ;
+        # Les réglages youpii_* n'existent que si le thème Youpii est actif ;
         # sinon WordPress les ignore.
         self._request(
             "POST",
@@ -79,16 +81,19 @@ class WordPressClient:
             },
         )
 
-    def extension_active(self) -> bool:
-        """Vrai si l'extension Youpii Passerelle répond (formulaire, styles, bouton WhatsApp)."""
-        r = self.http.get(self.api + "/youpii/v1", auth=self.auth)
-        return r.status_code == 200
-
-    def set_global_styles(self, styles: dict) -> None:
+    def active_theme(self) -> dict:
         themes = self._request("GET", "/wp/v2/themes", params={"status": "active"}).json()
         if not themes:
             raise WordPressError("aucun thème actif trouvé")
-        links = themes[0].get("_links", {}).get("wp:user-global-styles", [])
+        return themes[0]
+
+    def set_template_part(self, theme: str, slug: str, content: str) -> None:
+        """Remplace une partie du thème (en-tête, pied de page) par le contenu généré."""
+        self._request("POST", f"/wp/v2/template-parts/{theme}//{slug}", json={"content": content})
+
+    def set_global_styles(self, styles: dict, theme: dict | None = None) -> None:
+        theme = theme or self.active_theme()
+        links = theme.get("_links", {}).get("wp:user-global-styles", [])
         if not links:
             raise WordPressError("le thème actif n'est pas un thème de blocs")
         styles_id = links[0]["href"].rstrip("/").rsplit("/", 1)[-1]
@@ -127,5 +132,10 @@ class WordPressClient:
         if emails:
             extra["youpii_email_contact"] = emails[0]  # les messages du formulaire y arrivent
         self.set_site_settings(plan.nom, plan.slogan, ids["accueil"], extra)
-        self.set_global_styles(global_styles(plan))
-        return PublishResult(pages=ids, front_page_id=ids["accueil"], extension_active=self.extension_active())
+        theme = self.active_theme()
+        self.set_global_styles(global_styles(plan), theme)
+        theme_active = theme.get("stylesheet") == "youpii"
+        if theme_active:
+            self.set_template_part("youpii", "header", render_header(plan))
+            self.set_template_part("youpii", "footer", render_footer(plan, date.today().year))
+        return PublishResult(pages=ids, front_page_id=ids["accueil"], theme_active=theme_active)

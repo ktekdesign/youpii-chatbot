@@ -55,7 +55,7 @@ youpii apercu mon-site                        # aperçu HTML dans apercu/mon-sit
 youpii modifier mon-site "Mets plutôt du vert"
 youpii retour mon-site                        # annule la dernière modification
 
-youpii extension                              # écrit youpii-passerelle.zip (à installer une fois)
+youpii theme                                  # écrit youpii-theme.zip (à installer une fois)
 export WP_APP_PASSWORD="xxxx xxxx xxxx xxxx"  # mot de passe d'application WordPress
 youpii publier mon-site --url https://mon-wordpress.test --utilisateur admin
 ```
@@ -70,19 +70,22 @@ youpii apercu demo
 Le WordPress de test doit utiliser un thème de blocs (Twenty Twenty-Five convient)
 et avoir les mots de passe d'application activés (HTTPS requis).
 
-## Extension WordPress « Youpii Passerelle »
+## Thème WordPress « Youpii »
 
-`youpii extension` produit `youpii-passerelle.zip`, à installer dans WordPress
-(Extensions > Ajouter > Téléverser), puis à activer. Elle apporte :
+`youpii theme` produit `youpii-theme.zip`, à installer dans WordPress
+(Apparence > Thèmes > Ajouter > Téléverser un thème), puis à activer. Il apporte :
 
-- la feuille de style Youpii (`youpii.css`, la même que l'aperçu) et les polices ;
+- l'en-tête (menu, bouton WhatsApp) et le pied de page, que `publier` remplit
+  avec les informations du site ;
+- la feuille de style Youpii (`assets/youpii.css`, la même que l'aperçu), les
+  polices et les icônes ;
 - le formulaire de contact : sans JavaScript, il envoie un e-mail à l'adresse de
   contact du site et garde une copie dans « Messages reçus » (anti-robots et
   limite de 5 messages par heure et par adresse) ;
 - le bouton WhatsApp flottant sur toutes les pages.
 
-`youpii publier` règle l'extension (numéro WhatsApp, ambiance, e-mail de contact)
-et prévient si elle n'est pas active.
+`youpii publier` prévient si le thème n'est pas actif. L'aperçu local utilise
+exactement le même en-tête, pied de page et style que le site publié.
 
 Une page « don » n'est jamais créée pour une entreprise : le code la retire
 si le brief n'est pas celui d'une ONG.

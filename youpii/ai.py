@@ -95,6 +95,8 @@ bouton_secondaire = la page des services ; atouts = 2 ou 3 faits courts du brief
 (ex. « Basé à Cotonou », « Ouvert du lundi au vendredi »), jamais de promesse inventée.
 - Étapes : 3 ou 4 étapes génériques pour travailler avec le client (prise de contact, échange \
 sur le besoin, proposition, réalisation), sans délai ni prix inventés.
+- Services : choisis pour chaque élément l'icône la plus parlante (champ icone).
+- À propos : ajoute 2 à 6 points forts très courts (points) tirés du brief, et un bouton vers le contact.
 - Toutes les pages sauf contact se terminent par un « appel_action ».
 - Page Blog ou Actualités : une courte introduction puis une section « actualites ».
 - Page Boutique : présente les produits ou offres connus avec une section « services », \

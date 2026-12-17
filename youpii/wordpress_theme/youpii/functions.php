@@ -1,18 +1,14 @@
 <?php
 /**
- * Plugin Name: Youpii Passerelle
- * Description: Styles, polices, formulaire de contact et bouton WhatsApp des sites créés avec Youpii.
- * Version: 0.2.0
- * Requires at least: 6.5
- * Requires PHP: 7.4
- * Text Domain: youpii
+ * Thème Youpii : fonctions du thème (styles, polices, formulaire de contact, bouton WhatsApp).
+ * Les pages, l'en-tête et le pied de page sont écrits par Youpii au moment de la publication.
  */
 
 if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_VERSION', '0.2.0');
+define('YOUPII_VERSION', '0.3.0');
 
 // Polices Google par ambiance (mêmes valeurs que youpii/render.py).
 const YOUPII_FONTS = [
@@ -68,7 +64,7 @@ add_action('enqueue_block_assets', function () {
     $ambiance = get_option('youpii_ambiance', 'moderne');
     $family = YOUPII_FONTS[$ambiance] ?? YOUPII_FONTS['moderne'];
     wp_enqueue_style('youpii-fonts', 'https://fonts.googleapis.com/css2?' . $family . '&display=swap', [], null);
-    wp_enqueue_style('youpii', plugins_url('youpii.css', __FILE__), [], YOUPII_VERSION);
+    wp_enqueue_style('youpii', get_theme_file_uri('assets/youpii.css'), [], YOUPII_VERSION);
 });
 
 // Bouton WhatsApp flottant, sur toutes les pages.

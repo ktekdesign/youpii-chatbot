@@ -62,19 +62,21 @@ def test_global_styles_use_client_colors(plan):
     assert palette[PRINCIPAL] == "#1D4E89"
 
 
-def test_cta_band_is_rounded_box_with_accent_button(plan):
+def test_cta_band_is_full_width_with_light_button(plan):
     home = render_site(plan)["accueil"]
-    assert '<div class="wp-block-group yp-cta has-youpii-clair-color has-youpii-principal-background-color' in home
+    assert '<div class="wp-block-group yp-cta alignfull has-youpii-clair-color has-youpii-principal-background-color' in home
+    assert '<div class="wp-block-button yp-btn-light">' in home
 
 
-def test_hero_with_photo_is_split_with_image(plan):
+def test_hero_with_photo_is_dark_cover(plan):
     plan.pages[0].sections[0].image.url = "https://images.test/hero.jpg"
     home = render_site(plan)["accueil"]
-    assert home.startswith('<!-- wp:group {"align":"full","className":"yp-hero"')
-    assert '<figure class="wp-block-image size-large yp-hero-img"><img src="https://images.test/hero.jpg" alt="Enfants en classe"/>' in home
+    assert home.startswith("<!-- wp:cover ")
+    assert '"className":"yp-hero"' in home.split("\n", 1)[0]
+    assert 'src="https://images.test/hero.jpg"' in home
 
 
-def test_hero_without_photo_is_gradient_band(plan):
+def test_hero_without_photo_is_dark_band(plan):
     assert '"className":"yp-hero yp-hero--plein"' in render_site(plan)["accueil"].split("\n", 1)[0]
 
 
@@ -83,14 +85,35 @@ def test_hero_secondary_button_and_highlights(plan):
     hero.bouton_secondaire = Bouton(libelle="Nos programmes", cible="page", valeur="nos-programmes")
     hero.atouts = ["Basé à Cotonou"]
     home = render_site(plan)["accueil"]
+    assert '<div class="wp-block-button yp-btn-grad">' in home
     assert '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button" href="/nos-programmes/">' in home
-    assert '<ul class="wp-block-list yp-atouts"><!-- wp:list-item -->\n<li>Basé à Cotonou</li>' in home
+    assert '<ul class="wp-block-list yp-chips"><!-- wp:list-item -->\n<li>Basé à Cotonou</li>' in home
 
 
-def test_service_cards_are_cards_not_full_width(plan):
+def test_service_cards_have_icons(plan):
+    plan.pages[0].sections[1].elements[0].icone = "ecole"
     home = render_site(plan)["accueil"]
-    card = re.search(r'<div class="wp-block-group yp-card" style="([^"]+)"', home)
+    card = re.search(r'<div class="wp-block-group yp-card yp-i-ecole" style="([^"]+)"', home)
     assert card and card.group(1).startswith("padding-top:var(--wp--preset--spacing--40)")
+
+
+def test_inner_pages_start_with_banner(plan):
+    page = render_site(plan)["contact"]
+    assert '"className":"yp-banner"' in page.split("\n", 1)[0]
+    assert '<a href="/">Accueil</a> › Contact' in page
+    assert '"className":"yp-banner"' not in render_site(plan)["accueil"]
+
+
+def test_header_and_footer_parts(plan):
+    from youpii.render import render_footer, render_header
+
+    header = render_header(plan)
+    assert '<p class="yp-nav"><a href="/">Accueil</a><a href="/nos-programmes/">' in header
+    assert 'href="https://wa.me/2290100000000"' in header
+    assert_balanced(header)
+    footer = render_footer(plan, 2026)
+    assert "© 2026 Association Lumière des Enfants" in footer and "Lun-Ven : 15h-19h" in footer
+    assert_balanced(footer)
 
 
 def test_contact_page_has_form_posting_to_extension(plan):
@@ -122,7 +145,7 @@ def test_steps_section_renders(plan):
 
 def test_neutral_sections_alternate_backgrounds(plan):
     page = render_site(plan)["nos-programmes"]  # a_propos (blanc) puis faq (teinté)
-    sections = re.findall(r'<div class="(wp-block-group alignfull[^"]*)"', page)
+    sections = re.findall(r'<div class="(wp-block-group alignfull[^"]*)"', page)  # le bandeau a sa propre classe
     assert "youpii-doux" not in sections[0] and "youpii-doux" in sections[1]
 
 

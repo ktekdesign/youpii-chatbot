@@ -6,7 +6,7 @@
     youpii retour boutique-ama
     youpii images boutique-ama
     youpii apercu boutique-ama
-    youpii extension
+    youpii theme
     youpii publier boutique-ama --url https://exemple.bj --utilisateur admin
 """
 
@@ -108,24 +108,26 @@ def cmd_images(args) -> None:
     print(f"{found} images ajoutées. Version {number} créée.")
 
 
-PLUGIN_DIR = Path(__file__).resolve().parent / "wordpress_plugin" / "youpii-passerelle"
+THEME_DIR = Path(__file__).resolve().parent / "wordpress_theme" / "youpii"
 
-# Reproduit, pour l'aperçu local, ce que WordPress et un thème de blocs fournissent
-# (palette, espacements, colonnes). Le style Youpii lui-même vient de youpii.css.
+# Reproduit, pour l'aperçu local, ce que WordPress fournit autour du thème Youpii
+# (variables de palette, largeur du contenu, colonnes). Tout le style Youpii vient
+# de assets/youpii.css, le même fichier que sur le site publié.
 PREVIEW_BASE_CSS = """
 :root{--wp--preset--color--youpii-principal:%(main)s;--wp--preset--color--youpii-secondaire:%(second)s;
-  --wp--preset--color--youpii-doux:%(soft)s;--wp--preset--color--youpii-sombre:#101828;
-  --wp--preset--spacing--40:clamp(1.5rem,3vw,2.2rem);--wp--preset--spacing--70:clamp(3.5rem,8vw,6rem);
-  --wp--preset--spacing--80:clamp(4rem,10vw,7.5rem)}
+  --wp--preset--color--youpii-doux:%(soft)s;--wp--preset--color--youpii-sombre:#0B0F19;--wp--preset--color--youpii-clair:#fff;
+  --wp--preset--spacing--40:clamp(1.5rem,3vw,2.2rem);--wp--preset--spacing--60:clamp(2.5rem,6vw,4rem);
+  --wp--preset--spacing--70:clamp(3.5rem,8vw,6rem);--wp--preset--spacing--80:clamp(4rem,10vw,7.5rem)}
 *{box-sizing:border-box}
-body{margin:0;font-family:%(font)s;color:#344054;line-height:1.65;font-size:17px;-webkit-font-smoothing:antialiased}
-h1,h2,h3{font-family:%(font_titles)s;color:#101828}
-h1{font-size:clamp(2.4rem,5.5vw,3.8rem);font-weight:800;line-height:1.08;letter-spacing:-.02em;margin:0 0 .5em}
-h2{font-size:clamp(1.8rem,3.6vw,2.6rem);font-weight:800;line-height:1.15;letter-spacing:-.01em;margin:0 0 .6em}
-h3{font-size:1.25rem;font-weight:700;margin:0 0 .5em}
+body{margin:0;font-family:%(font)s;color:#3A4252;line-height:1.65;font-size:17px}
+h1,h2,h3,h4{font-family:%(font_titles)s;margin:0 0 .6em}
+h1{font-size:clamp(2.4rem,5.5vw,3.8rem);font-weight:800;line-height:1.08;letter-spacing:-.02em}
+h2{font-size:clamp(1.8rem,3.6vw,2.6rem);font-weight:800;line-height:1.15;letter-spacing:-.01em}
+h3{font-size:1.25rem;font-weight:700}
+p{margin:0 0 1.1em}
 a{color:%(main)s}
-.wp-block-group.alignfull{padding-left:24px;padding-right:24px}
-.wp-block-group.alignfull>*{max-width:1160px;margin-left:auto;margin-right:auto}
+.alignfull{padding-left:24px;padding-right:24px}
+.alignfull:not(.wp-block-cover)>*:not(.alignfull){max-width:1160px;margin-left:auto;margin-right:auto}
 .wp-block-group>*:last-child{margin-bottom:0}
 .wp-block-columns{display:flex;flex-wrap:wrap;gap:32px;margin:0 auto 24px}
 .wp-block-column{flex:1 1 100%%;min-width:0}
@@ -133,51 +135,31 @@ a{color:%(main)s}
 .are-vertically-aligned-center{align-items:center}
 .has-text-align-center{text-align:center}
 .wp-block-buttons{display:flex;flex-wrap:wrap}
-.wp-block-buttons.is-content-justification-center,.has-text-align-center~.wp-block-buttons,.yp-cards>.wp-block-buttons{justify-content:center}
-.wp-block-button__link{display:inline-block;border-radius:999px;text-decoration:none;font-weight:700;
-  background:%(second)s;color:#101828}
+.has-text-align-center~.wp-block-buttons,.yp-cards>.wp-block-buttons{justify-content:center}
+.wp-block-button__link{display:inline-block;text-decoration:none;background:%(second)s;color:#0B0F19}
 .has-youpii-principal-background-color{background-color:%(main)s}
 .has-youpii-secondaire-background-color{background-color:%(second)s}
 .has-youpii-doux-background-color{background-color:%(soft)s}
+.has-youpii-sombre-background-color{background-color:#0B0F19}
 .has-youpii-clair-background-color{background-color:#fff}
-.has-youpii-clair-color{color:#fff}.has-youpii-sombre-color{color:#101828}
+.has-youpii-clair-color{color:#fff}
 img{max-width:100%%;height:auto;display:block}
 .wp-block-image{margin:0}
 .wp-block-list{padding-left:1.2em}
+.wp-block-cover{position:relative;display:flex;align-items:center;padding:6rem 24px;color:#fff}
+.wp-block-cover__image-background{position:absolute;inset:0;width:100%%;height:100%%;object-fit:cover;z-index:-2}
+.wp-block-cover__background{position:absolute;inset:0;z-index:-1}
+.wp-block-cover__inner-container{position:relative;width:100%%}
 .wp-block-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .wp-block-gallery img{aspect-ratio:4/3;object-fit:cover;border-radius:16px;width:100%%}
-.yp-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);
-  border-bottom:1px solid rgba(16,24,40,.06)}
-.yp-header-in{max-width:1160px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:28px}
-.yp-logo{font-family:%(font_titles)s;font-weight:800;font-size:1.25rem;color:#101828;text-decoration:none;margin-right:auto}
-.yp-logo span{color:%(main)s}
-.yp-nav{display:flex;gap:22px;overflow-x:auto}
-.yp-nav a{color:#344054;text-decoration:none;font-weight:600;font-size:.95rem;white-space:nowrap}
-.yp-nav a:hover,.yp-nav a.on{color:%(main)s}
-.yp-header .wp-block-button__link{background:%(main)s;color:#fff;padding:.7em 1.4em;font-size:.95rem;white-space:nowrap}
-.yp-footer{background:#101828;color:#98A2B3;padding:64px 24px 28px;font-size:.95rem}
-.yp-footer-in{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:40px}
-.yp-footer strong{display:block;color:#fff;font-family:%(font_titles)s;font-size:1.2rem;margin-bottom:.6rem}
-.yp-footer h4{color:#fff;margin:0 0 .8rem;font-size:1rem}
-.yp-footer a{color:#D0D5DD;text-decoration:none;display:block;padding:.2rem 0}
-.yp-footer-bas{max-width:1160px;margin:40px auto 0;padding-top:20px;border-top:1px solid #344054;font-size:.85rem}
-@media (max-width:860px){.yp-nav{display:none}.yp-footer-in{grid-template-columns:1fr}}
 """
 
 
-def _contact_section(plan):
-    from .plan import Contact
-
-    for page in plan.pages:
-        for section in page.sections:
-            if isinstance(section, Contact):
-                return page.slug, section
-    return None, None
-
-
 def cmd_apercu(args) -> None:
-    from .plan import Bouton, is_remote, iter_images
-    from .render import FONTS, GOOGLE_FONTS, button_href, render_site, site_whatsapp, tint
+    from datetime import date
+
+    from .plan import is_remote, iter_images
+    from .render import FONTS, GOOGLE_FONTS, render_footer, render_header, render_site, site_whatsapp, soft_background
 
     number, plan = _latest(args.site)
     for img in iter_images(plan):  # photos locales : chemin utilisable par le navigateur
@@ -193,48 +175,32 @@ def cmd_apercu(args) -> None:
         "font_titles": fonts["titres"],
         "main": plan.style.couleur_principale,
         "second": plan.style.couleur_secondaire,
-        "soft": tint(plan.style.couleur_principale, 0.93),
-    } + (PLUGIN_DIR / "youpii.css").read_text(encoding="utf-8")
+        "soft": soft_background(plan.style.couleur_principale),
+    } + (THEME_DIR / "assets" / "youpii.css").read_text(encoding="utf-8")
     fonts_link = f"https://fonts.googleapis.com/css2?{GOOGLE_FONTS[plan.style.ambiance]}&display=swap"
 
     whatsapp = site_whatsapp(plan)
-    contact_slug, contact = _contact_section(plan)
-    if whatsapp:
-        cta = Bouton(libelle="Nous écrire", cible="whatsapp", valeur=whatsapp)
-    elif contact_slug:
-        cta = Bouton(libelle="Nous contacter", cible="page", valeur=contact_slug)
-    else:
-        cta = None
-    pages_links = "".join(f'<a href="{p.slug}.html">{escape(p.titre)}</a>' for p in plan.pages)
-    contact_lines = ""
-    if contact:
-        for value in (contact.telephone, contact.email, contact.adresse):
-            if value:
-                contact_lines += f"<a>{escape(value)}</a>"
-    footer = (
-        f'<footer class="yp-footer"><div class="yp-footer-in"><div><strong>{escape(plan.nom)}</strong>'
-        f"<p>{escape(plan.slogan)}</p></div><div><h4>Pages</h4>{pages_links}</div>"
-        f"<div><h4>Contact</h4>{contact_lines}</div></div>"
-        f'<div class="yp-footer-bas">© {escape(plan.nom)}. Site créé avec Youpii.</div></footer>'
-    )
     wa_button = ""
     if whatsapp:
-        icon = (PLUGIN_DIR / "youpii-passerelle.php").read_text(encoding="utf-8").split("return '", 1)[1].split("';", 1)[0]
-        wa_button = f'<a class="yp-wa" href="https://wa.me/{whatsapp}" target="_blank" aria-label="WhatsApp">{icon}</a>'
+        php = (THEME_DIR / "functions.php").read_text(encoding="utf-8")
+        icon = php.split("return '<svg", 1)[1].split("';", 1)[0]
+        wa_button = f'<a class="yp-wa" href="https://wa.me/{whatsapp}" target="_blank" aria-label="WhatsApp"><svg{icon}</a>'
 
-    def local(href: str) -> str:
-        return href[1:-1] + ".html" if href.startswith("/") else href
-
-    for slug, content in render_site(plan).items():
+    def localize(html: str, current: str) -> str:
         # Les liens internes pointent vers /slug/ : on les adapte au dossier local.
         for page in plan.pages:
-            content = content.replace(f'href="/{page.slug}/"', f'href="{page.slug}.html"')
-        content = content.replace('action="/?rest_route=/youpii/v1/contact"', 'action="#yp-envoye" onsubmit="location.hash=\'yp-envoye\';return false"')
-        nav = "".join(
-            f'<a href="{p.slug}.html"{" class=on" if p.slug == slug else ""}>{escape(p.titre)}</a>' for p in plan.pages
-        )
-        cta_html = (
-            f'<a class="wp-block-button__link" href="{escape(local(button_href(cta)))}">{escape(cta.libelle)}</a>' if cta else ""
+            target = f'href="{page.slug}.html"'
+            if page.slug == current:
+                target += " aria-current=page"
+            html = html.replace(f'href="/{page.slug}/"', target)
+        accueil = 'href="accueil.html"' + (" aria-current=page" if current == "accueil" else "")
+        return html.replace('href="/"', accueil)
+
+    header = render_header(plan)
+    footer = render_footer(plan, date.today().year)
+    for slug, content in render_site(plan).items():
+        content = content.replace(
+            'action="/?rest_route=/youpii/v1/contact"', 'action="#yp-envoye" onsubmit="location.hash=\'yp-envoye\';return false"'
         )
         html = (
             f"<!doctype html><html lang='{plan.langue}'><head><meta charset='utf-8'>"
@@ -242,25 +208,26 @@ def cmd_apercu(args) -> None:
             f"<title>{escape(plan.nom)}</title>"
             f"<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>"
             f"<link rel='stylesheet' href='{fonts_link}'><style>{css}</style></head>"
-            f'<body><header class="yp-header"><div class="yp-header-in">'
-            f'<a class="yp-logo" href="accueil.html">{escape(plan.nom)}<span>.</span></a>'
-            f'<nav class="yp-nav">{nav}</nav>{cta_html}</div></header>'
-            f"<main>{content}</main>{footer}{wa_button}</body></html>"
+            f"<body>{localize(header, slug)}<main class='yp-main'>{localize(content, slug)}</main>"
+            f"{localize(footer, slug)}{wa_button}</body></html>"
         )
         (out / f"{slug}.html").write_text(html, encoding="utf-8")
     print(f"Aperçu de la version {number} : {out / 'accueil.html'}")
 
 
-def cmd_extension(args) -> None:
-    """Écrit le zip de l'extension WordPress, à installer via Extensions > Ajouter > Téléverser."""
+def cmd_theme(args) -> None:
+    """Écrit le zip du thème, à installer via Apparence > Thèmes > Ajouter > Téléverser."""
     import zipfile
 
     target = Path(args.sortie)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
-        for file in sorted(PLUGIN_DIR.iterdir()):
+        for file in sorted(THEME_DIR.rglob("*")):
             if file.is_file():
-                zf.write(file, f"youpii-passerelle/{file.name}")
-    print(f"Extension écrite : {target}. Installez-la dans WordPress : Extensions > Ajouter > Téléverser.")
+                zf.write(file, f"youpii/{file.relative_to(THEME_DIR).as_posix()}")
+    print(
+        f"Thème écrit : {target}. Installez-le dans WordPress : Apparence > Thèmes > Ajouter > "
+        "Téléverser un thème, puis activez-le."
+    )
 
 
 def cmd_publier(args) -> None:
@@ -281,9 +248,10 @@ def cmd_publier(args) -> None:
     elif others:
         print("Ces pages publiées ne font pas partie du site généré : " + ", ".join(s for _, s in others))
         print("Pour les retirer (en brouillon), relancez avec --retirer-anciennes.")
-    if not result.extension_active:
-        print("Attention : l'extension Youpii Passerelle n'est pas active sur ce site. Sans elle, pas de "
-              "formulaire de contact ni de mise en forme. Créez-la avec « youpii extension » et installez-la.")
+    if not result.theme_active:
+        print("Attention : le thème Youpii n'est pas actif sur ce site. Sans lui, pas d'en-tête, de pied de page, "
+              "de formulaire ni de mise en forme Youpii. Créez-le avec « youpii theme », installez-le et activez-le "
+              "(Apparence > Thèmes > Ajouter > Téléverser), puis publiez à nouveau.")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -318,9 +286,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--dossier", default="apercu")
     p.set_defaults(func=cmd_apercu)
 
-    p = sub.add_parser("extension", help="Écrire le zip de l'extension WordPress Youpii Passerelle")
-    p.add_argument("--sortie", default="youpii-passerelle.zip")
-    p.set_defaults(func=cmd_extension)
+    p = sub.add_parser("theme", aliases=["extension"], help="Écrire le zip du thème WordPress Youpii")
+    p.add_argument("--sortie", default="youpii-theme.zip")
+    p.set_defaults(func=cmd_theme)
 
     p = sub.add_parser("publier", help="Publier la dernière version sur WordPress")
     p.add_argument("site")
