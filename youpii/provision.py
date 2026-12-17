@@ -149,6 +149,35 @@ class Cloudflare:
         records = self._call("GET", f"/zones/{self.zone}/dns_records", params={"name": name})["result"]
         return records[0] if records else None
 
+    def zone_for(self, domain: str) -> "Cloudflare | None":
+        """La zone Cloudflare du compte qui gère ce domaine (domaine propre d'un client), sinon None."""
+        try:
+            zones = self._call("GET", "/zones", params={"name": domain})["result"]
+        except ProvisionError:
+            return None
+        if not zones:
+            return None
+        other = Cloudflare.__new__(Cloudflare)
+        other.zone, other.http, other.headers = zones[0]["id"], self.http, self.headers
+        return other
+
+    def delete_record(self, name: str) -> bool:
+        record = self.find_record(name)
+        if not record:
+            return False
+        self._call("DELETE", f"/zones/{self.zone}/dns_records/{record['id']}")
+        return True
+
+    def ensure_record(self, kind: str, name: str, content: str, priority: int | None = None) -> None:
+        """Enregistrement non proxifié (MX, TXT...) ; créé s'il n'existe pas déjà avec ce contenu."""
+        records = self._call("GET", f"/zones/{self.zone}/dns_records", params={"name": name, "type": kind})["result"]
+        if any(r.get("content") == content for r in records):
+            return
+        body = {"type": kind, "name": name, "content": content, "ttl": 1, "comment": "Youpii"}
+        if priority is not None:
+            body["priority"] = priority
+        self._call("POST", f"/zones/{self.zone}/dns_records", json=body)
+
     def ensure_a_record(self, name: str, ip: str) -> str:
         """Crée (ou corrige) l'enregistrement A, proxifié par Cloudflare. Renvoie son identifiant."""
         body = {"type": "A", "name": name, "content": ip, "proxied": True, "ttl": 1, "comment": "Youpii"}
@@ -570,18 +599,7 @@ class Provisioner:
 
     def _make_room(self, client_id: int) -> None:
         """Augmente de 1 les limites de sites et de bases d'un client existant (sauf illimité)."""
-        record = self.ispc.call("client_get", client_id=client_id)
-        changes = {}
-        for key in ("limit_web_domain", "limit_database"):
-            value = int(record.get(key, 0) or 0)
-            if value >= 0:
-                changes[key] = value + 1
-        if not changes:
-            return
-        params = {k: v for k, v in record.items() if k != "password"}  # sinon le mot de passe serait re-haché
-        params.update(changes)
-        self.ispc.call("client_update", client_id=client_id,
-                       reseller_id=int(record.get("parent_client_id") or 0), params=params)
+        self.raise_limits(client_id, {"limit_web_domain": 1, "limit_database": 1})
 
     def web(self, site: OnlineSite) -> dict:
         self.progress(f"Site web {site.domain} dans ISPConfig...")
@@ -653,6 +671,32 @@ class Provisioner:
                 "(ex. apt install php8.2-mysql) ou indiquez le PHP à utiliser dans YOUPII_WP_PHP."
             ) from err
 
+    def wp_command(self, shell: Shell, web: dict) -> str:
+        """Commande WP-CLI lancée en tant qu'utilisateur du site."""
+        q = shlex.quote
+        docroot = web["document_root"].rstrip("/") + "/web"
+        # HOME et cache de WP-CLI dans le dossier tmp du site (créé par ISPConfig, propre à
+        # l'utilisateur du site) plutôt que /tmp partagé entre tous les sites.
+        home = web["document_root"].rstrip("/") + "/tmp"
+        php = self.cfg.wp_php or self._find_php(shell)
+        return (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
+                f"{q(php)} /usr/local/bin/wp --path={q(docroot)}")
+
+    def raise_limits(self, client_id: int, deltas: dict) -> None:
+        """Augmente des limites d'un client ISPConfig (sauf illimitées, -1)."""
+        record = self.ispc.call("client_get", client_id=client_id)
+        changes = {}
+        for key, delta in deltas.items():
+            value = int(record.get(key, 0) or 0)
+            if value >= 0:
+                changes[key] = value + delta
+        if not changes:
+            return
+        params = {k: v for k, v in record.items() if k != "password"}  # sinon le mot de passe serait re-haché
+        params.update(changes)
+        self.ispc.call("client_update", client_id=client_id,
+                       reseller_id=int(record.get("parent_client_id") or 0), params=params)
+
     def wordpress(self, site: OnlineSite, web: dict, title: str, admin_email: str, theme_zip: str,
                   lang: str = "fr") -> None:
         self.progress("Installation de WordPress sur le serveur..." if "wordpress" not in site.etapes
@@ -661,12 +705,8 @@ class Provisioner:
         docroot = web["document_root"].rstrip("/") + "/web"
         owner = f"{web['system_user']}:{web['system_group']}"
         q = shlex.quote
-        # HOME et cache de WP-CLI dans le dossier tmp du site (créé par ISPConfig, propre à
-        # l'utilisateur du site) plutôt que /tmp partagé entre tous les sites.
         home = web["document_root"].rstrip("/") + "/tmp"
-        php = self.cfg.wp_php or self._find_php(shell)
-        wp = (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
-              f"{q(php)} /usr/local/bin/wp --path={q(docroot)}")
+        wp = self.wp_command(shell, web)
         try:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
@@ -751,7 +791,8 @@ class Provisioner:
         try:
             if "dns" not in site.etapes:
                 self.dns(site)
-            self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
+            if site.domain.endswith("." + self.cfg.domaine):
+                self.ssl_rule(site)  # à chaque fois : la règle a pu être ajoutée après coup
             if "client" not in site.etapes:
                 self.client(site, brief)
             web = self.web(site) if "web" not in site.etapes else self.ispc.call(

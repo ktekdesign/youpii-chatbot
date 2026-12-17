@@ -64,12 +64,24 @@ def add_site(email: str, site_id: str, ispc_username: str = "") -> None:
             account["sites"].append(site_id)
         if ispc_username and not account.get("ispc"):
             account["ispc"] = ispc_username
-        path = accounts_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        tmp.replace(path)
+        _save(data)
+
+
+def remove_site(email: str, site_id: str) -> None:
+    with _lock:
+        data = _load()
+        if email in data and site_id in data[email].get("sites", []):
+            data[email]["sites"].remove(site_id)
+            _save(data)
+
+
+def _save(data: dict) -> None:
+    path = accounts_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
 
 
 # --- Codes de vérification -----------------------------------------------------------------
@@ -146,6 +158,13 @@ CODE_MAIL = {
 
 def send_code_email(email: str, code: str, lang: str = "fr") -> None:
     """Envoie le code par SMTP (réglages YOUPII_SMTP_*)."""
+    subject, body = CODE_MAIL.get(lang, CODE_MAIL["fr"])
+    send_mail(email, subject.format(code=code), body.format(code=code, minutes=CODE_TTL // 60))
+    log.warning("code envoyé à %s", email)
+
+
+def send_mail(email: str, subject: str, body: str) -> None:
+    """E-mail texte par SMTP (réglages YOUPII_SMTP_*)."""
     host = os.environ["YOUPII_SMTP_HOST"]
     tls = os.environ.get("YOUPII_SMTP_TLS", "starttls").lower()  # starttls, ssl ou aucun
     port = int(os.environ.get("YOUPII_SMTP_PORT") or {"ssl": 465, "aucun": 25}.get(tls, 587))
@@ -155,9 +174,8 @@ def send_code_email(email: str, code: str, lang: str = "fr") -> None:
     msg = EmailMessage()
     msg["From"] = os.environ["YOUPII_SMTP_FROM"]
     msg["To"] = email
-    subject, body = CODE_MAIL.get(lang, CODE_MAIL["fr"])
-    msg["Subject"] = subject.format(code=code)
-    msg.set_content(body.format(code=code, minutes=CODE_TTL // 60))
+    msg["Subject"] = subject
+    msg.set_content(body)
     smtp_class = smtplib.SMTP_SSL if tls == "ssl" else smtplib.SMTP
     with smtp_class(host, port, timeout=20) as smtp:
         if tls == "starttls":
@@ -167,4 +185,12 @@ def send_code_email(email: str, code: str, lang: str = "fr") -> None:
         refused = smtp.send_message(msg)
     if refused:
         raise RuntimeError(f"adresse refusée par le serveur d'e-mail : {refused}")
-    log.warning("code envoyé à %s via %s:%s (%s)", email, host, port, tls)
+    log.info("e-mail « %s » envoyé à %s via %s:%s (%s)", subject, email, host, port, tls)
+
+
+def account_of(site_id: str) -> str | None:
+    """E-mail du compte qui contient ce site."""
+    for email, account in _load().items():
+        if site_id in account.get("sites", []):
+            return email
+    return None

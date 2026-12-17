@@ -11,7 +11,7 @@ import json
 
 from . import config, parcours
 
-GRATUIT, PAYANT = "gratuit", "payant"
+GRATUIT, PAYANT, SUPPRIME = "gratuit", "payant", "supprime"
 
 
 def _path(site_id: str):
@@ -46,7 +46,9 @@ def record_free(site_id: str) -> str:
 
 
 def set_formule(site_id: str, formule: str, fin: str = "") -> dict:
-    """Passe un site en payant (paiement reçu) ou le remet en gratuit. fin par défaut : dans 1 an."""
+    """Passe un site en payant (paiement reçu) ou le remet en gratuit.
+    fin par défaut : dans YOUPII_PRO_MOIS mois, à partir de la fin en cours si elle est plus tard
+    (renouvellement anticipé)."""
     if formule not in (GRATUIT, PAYANT):
         raise ValueError(f"formule inconnue : {formule}")
     if fin:
@@ -54,12 +56,30 @@ def set_formule(site_id: str, formule: str, fin: str = "") -> dict:
     data = read(site_id)
     data["formule"] = formule
     if formule == PAYANT:
-        data["fin"] = fin or _plus_months(datetime.date.today(), 12).isoformat()
+        start = datetime.date.today()
+        if data.get("formule") == PAYANT and data.get("fin") and data["fin"] > start.isoformat():
+            start = datetime.date.fromisoformat(data["fin"])
+        data["fin"] = fin or _plus_months(start, config.PRO_MOIS).isoformat()
+        data["rappels"] = []
         data["paye_le"] = datetime.date.today().isoformat()
     elif fin:
         data["fin"] = fin
     _write(site_id, data)
     return data
+
+
+def update(site_id: str, **changes) -> dict:
+    data = read(site_id)
+    data.update(changes)
+    _write(site_id, data)
+    return data
+
+
+def all_sites() -> list[str]:
+    from pathlib import Path
+
+    root = Path(config.VERSIONS_DIR)
+    return sorted(p.parent.name for p in root.glob("*/offre.json")) if root.is_dir() else []
 
 
 def is_online(site_id: str) -> bool:

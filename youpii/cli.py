@@ -254,6 +254,48 @@ def cmd_offre(args) -> None:
     print("Modifiable avec le chat : " + ("oui" if offre.chat_editable(args.site) else "non (administration WordPress)"))
 
 
+def cmd_pro(args) -> None:
+    """Paiement reçu : offre Pro, domaine propre, messagerie, e-mail de confirmation."""
+    from . import comptes, offre, pro
+    from .provision import ProvisionError
+
+    if not _store(args.site).latest():
+        sys.exit(f"Aucune version pour « {args.site} ».")
+    if not pro.extension_allowed(args.domaine):
+        sys.exit(f"Extension non proposée dans l'offre Pro (YOUPII_PRO_EXTENSIONS) : {args.domaine}")
+    data = offre.read(args.site)
+    if data.get("formule") != offre.PAYANT or args.renouveler:
+        data = offre.set_formule(args.site, offre.PAYANT, args.fin or "")
+        print(f"Offre Pro enregistrée jusqu'au {data['fin']}.")
+    try:
+        result = pro.activate(args.site, args.domaine, force_dns=args.forcer_dns)
+    except ProvisionError as err:
+        sys.exit(f"Passage sur {args.domaine} impossible : {err}")
+    if result.dns_a_faire:
+        print(f"{args.domaine} ne pointe pas encore vers le serveur. Enregistrements DNS à créer :")
+        print("\n".join("  " + r for r in result.dns_a_faire))
+        print(f"Puis relancez : youpii pro {args.site} --domaine {args.domaine}")
+    else:
+        print(f"Site en ligne sur {result.url}, messagerie @{args.domaine} prête.")
+    if args.sans_email:
+        return
+    if not comptes.mail_ready():
+        print("E-mail de confirmation non envoyé : YOUPII_SMTP_* non réglés.")
+        return
+    to = pro.send_confirmation(args.site, result, args.domaine, args.email or "")
+    print(f"Confirmation envoyée à {to}." if to else "Aucun compte pour ce site : utilisez --email.")
+
+
+def cmd_expiration(args) -> None:
+    from . import expiration
+
+    actions = expiration.run(apply=args.appliquer)
+    if not actions:
+        print("Rien à faire aujourd'hui.")
+    elif not args.appliquer:
+        print("Rien n'a été fait. Relancez avec --appliquer pour envoyer les rappels et supprimer.")
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=os.environ.get("YOUPII_LOG", "WARNING"))
     parser = argparse.ArgumentParser(prog="youpii", description="Prototype Youpii")
@@ -326,6 +368,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("formule", nargs="?", choices=["gratuit", "payant"])
     p.add_argument("--fin", help="Date de fin AAAA-MM-JJ (payant : dans 1 an par défaut)")
     p.set_defaults(func=cmd_offre)
+
+    p = sub.add_parser("pro", help="Paiement reçu : offre Pro, domaine propre, messagerie, e-mail de confirmation")
+    p.add_argument("site")
+    p.add_argument("--domaine", required=True, help="Domaine propre du client, ex. atelier-ama.com")
+    p.add_argument("--fin", help="Date de fin AAAA-MM-JJ (par défaut : YOUPII_PRO_MOIS mois)")
+    p.add_argument("--renouveler", action="store_true", help="Site déjà Pro : ajoute une période payée")
+    p.add_argument("--forcer-dns", action="store_true", help="Basculer même si le domaine ne pointe pas vers le VPS")
+    p.add_argument("--email", help="Envoyer la confirmation à cette adresse plutôt qu'au compte du site")
+    p.add_argument("--sans-email", action="store_true")
+    p.set_defaults(func=cmd_pro)
+
+    p = sub.add_parser("expiration", help="Rappels de fin de période et suppression des sites gratuits expirés")
+    p.add_argument("--appliquer", action="store_true", help="Sans cette option, liste seulement")
+    p.set_defaults(func=cmd_expiration)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
     p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")

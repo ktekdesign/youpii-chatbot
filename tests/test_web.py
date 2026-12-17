@@ -621,3 +621,70 @@ def test_offre_cli(tmp_path, monkeypatch, plan, capsys):
     parcours.store("s").save(plan)
     cli.main(["offre", "s", "payant", "--fin", "2027-12-31"])
     assert offre.read("s")["fin"] == "2027-12-31" and "payant" in capsys.readouterr().out
+
+
+def test_pro_client_manages_emails_in_chat(web_comptes, mails, plan, brief, monkeypatch):
+    import json
+
+    from youpii import comptes, langues, offre, pro
+
+    parcours.store("studio").save(plan)
+    (parcours.store("studio").dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    (parcours.store("studio").dir / "en_ligne.json").write_text(json.dumps(
+        {"url": "https://atelier.com", "etapes": ["wordpress"]}))
+    offre.set_formule("studio", "payant")
+    offre.update("studio", domaine="atelier.com", mail_domain_id=9)
+    comptes.add_site("ama@exemple.bj", "studio")
+    boxes = {}
+
+    def create(site_id, local, **k):
+        if local == "x y":
+            raise pro.MailboxError("invalide")
+        boxes[f"{local}@atelier.com"] = 1
+        offre.update(site_id, emails=dict(boxes))
+        return f"{local}@atelier.com", "MotDePasse123"
+
+    def delete(site_id, email, **k):
+        boxes.pop(email)
+        offre.update(site_id, emails=dict(boxes))
+
+    monkeypatch.setattr(pro, "create_mailbox", create)
+    monkeypatch.setattr(pro, "delete_mailbox", delete)
+    monkeypatch.setattr(pro, "reset_mailbox_password", lambda site_id, email, **k: "Nouveau456")
+    fr = langues.CHAT["fr"]
+
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, fr["oui"])
+    say(web_comptes, sid, "ama@exemple.bj")
+    data = say(web_comptes, sid, mails[-1][1])
+    data = say(web_comptes, sid, data["messages"][-1]["choix"]["options"][0])
+    assert data["etat"] == "apercu" and fr["btn_emails"] in data["messages"][-1]["choix"]["options"]
+    data = say(web_comptes, sid, fr["btn_emails"])
+    assert data["etat"] == "emails" and "0/5" in data["messages"][-1]["texte"]
+    say(web_comptes, sid, fr["btn_email_creer"])
+    data = say(web_comptes, sid, "x y")
+    assert "pas valide" in data["messages"][-1]["texte"]
+    data = say(web_comptes, sid, "contact")
+    assert any("MotDePasse123" in m["texte"] for m in data["messages"]) and "1/5" in data["messages"][-1]["texte"]
+    say(web_comptes, sid, fr["btn_email_mdp"])
+    data = say(web_comptes, sid, "contact@atelier.com")
+    assert any("Nouveau456" in m["texte"] for m in data["messages"])
+    say(web_comptes, sid, fr["btn_email_suppr"])
+    say(web_comptes, sid, "contact@atelier.com")
+    data = say(web_comptes, sid, fr["oui"])
+    assert not boxes and "0/5" in data["messages"][-1]["texte"]
+    data = say(web_comptes, sid, fr["btn_retour_site"])
+    assert data["etat"] == "apercu"
+
+
+def test_free_site_asking_for_emails_gets_pro_offer(web, monkeypatch):
+    from youpii import ai
+
+    monkeypatch.setattr(ai, "classify_request", lambda text, offer, client=None: ai.Intent(
+        intention="emails", reponse=""))
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    say(web, sid, "go")
+    data = say(web, sid, "je veux une adresse e-mail")
+    assert data["etat"] == "apercu" and "Offre Pro" in data["messages"][-1]["texte"]

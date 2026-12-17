@@ -133,7 +133,7 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
 ### Offre et publication
 
 L'accueil affiche l'offre : site gratuit `YOUPII_MOIS_GRATUITS` mois (12) sur
-`<nom>.<YOUPII_DOMAINE>`, puis `YOUPII_PRIX_AN` par an (30 000 FCFA) avec domaine propre et
+`<nom>.<YOUPII_DOMAINE>`, puis l'offre Pro à `YOUPII_PRO_PRIX` par an (30 000 FCFA) avec domaine propre et
 e-mails pros, paiement Mobile Money (`YOUPII_PAIEMENT_INFO`), sans paiement en ligne.
 
 « Mettre mon site en ligne » (ou « je veux publier » écrit dans le chat) ouvre un
@@ -147,7 +147,7 @@ et la façon de revenir modifier le site.
 
 Un site **gratuit** déjà en ligne ne se modifie plus avec le chat : le client qui le
 rouvre est renvoyé vers l'administration WordPress et Youpii lui propose l'**offre Pro**
-(`YOUPII_PRIX_AN`/an : modifications avec Youpii, domaine propre, e-mails pros). Quand le
+(`YOUPII_PRO_PRIX`/an : modifications avec Youpii, domaine propre, e-mails pros). Quand le
 paiement est reçu, passez le site en Pro :
 
 ```bash
@@ -155,6 +155,43 @@ docker compose exec youpii youpii offre <site> payant          # 1 an à partir 
 docker compose exec youpii youpii offre <site> payant --fin 2027-12-31
 docker compose exec youpii youpii offre <site>                 # voir la formule
 ```
+
+### Offre Pro : domaine propre et e-mails
+
+Quand un client a payé :
+
+```bash
+docker compose exec youpii youpii pro <site> --domaine atelier-ama.com
+```
+
+- l'offre est enregistrée pour `YOUPII_PRO_MOIS` mois (`--renouveler` ajoute une période,
+  `--fin AAAA-MM-JJ` fixe la date) ; l'extension doit être dans `YOUPII_PRO_EXTENSIONS` ;
+- si le domaine est dans votre compte Cloudflare : enregistrements A (domaine et www), SSL,
+  MX et SPF créés tout seuls, et le site bascule aussitôt ;
+- sinon, Youpii vérifie que le domaine pointe vers le VPS. Tant que ce n'est pas le cas, rien
+  ne change : la commande (et l'e-mail au client) donne les enregistrements DNS à créer, puis
+  on relance la même commande. Le certificat est alors fait par Let's Encrypt (ISPConfig) ;
+- ISPConfig : le site web prend le domaine propre, l'ancienne adresse
+  `<site>.<YOUPII_DOMAINE>` redirige (301), WordPress change toutes ses adresses
+  (`wp search-replace`), domaine de messagerie créé avec la place pour `YOUPII_PRO_EMAILS`
+  boîtes de `YOUPII_PRO_EMAIL_GO` Go ;
+- le client reçoit un e-mail de confirmation avec la date d'expiration (`--email` pour une
+  autre adresse, `--sans-email` pour ne rien envoyer).
+
+Dans le chat, un site Pro propose « Gérer mes e-mails » (ou le client l'écrit) : créer une
+adresse, voir la liste, changer un mot de passe, supprimer une adresse (avec confirmation).
+Les mots de passe sont affichés une seule fois, avec `YOUPII_WEBMAIL_URL` et
+`YOUPII_MAIL_HOTE`.
+
+### Fin des périodes
+
+`youpii expiration` liste ce qui est dû ; `youpii expiration --appliquer` le fait :
+rappels par e-mail `YOUPII_RAPPELS_JOURS` jours avant la fin (gratuit et Pro, une fois
+chacun), et **suppression des sites gratuits expirés** depuis plus de
+`YOUPII_GRATUIT_GRACE_JOURS` jours : base, utilisateur de base, site ISPConfig,
+enregistrement Cloudflare, puis e-mail au client. Les versions Youpii restent dans
+`versions/`. Les sites Pro ne sont jamais supprimés automatiquement. Avec
+`YOUPII_EXPIRATION_AUTO=1`, le chat le fait une fois par jour.
 
 Pendant l'aperçu, chaque message est d'abord classé par un petit appel Haiku : question
 sur le prix, le paiement, l'aide ou demande de publication reçoivent une réponse directe ;

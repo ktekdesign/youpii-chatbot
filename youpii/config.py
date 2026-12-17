@@ -14,9 +14,25 @@ VERSIONS_DIR = os.environ.get("YOUPII_VERSIONS_DIR", "versions")
 PHOTO_MODEL = os.environ.get("YOUPII_PHOTO_MODEL", "claude-haiku-5-5")
 
 # Offre commerciale affichée aux clients (accueil, chat, publication).
-PRIX_AN = os.environ.get("YOUPII_PRIX_AN", "30 000 FCFA")  # formule domaine propre + e-mails
+# Prix de l'offre Pro (domaine propre, e-mails, modifications avec Youpii). YOUPII_PRIX_AN reste accepté.
+PRIX_AN = os.environ.get("YOUPII_PRO_PRIX") or os.environ.get("YOUPII_PRIX_AN", "30 000 FCFA")
 MOIS_GRATUITS = int(os.environ.get("YOUPII_MOIS_GRATUITS", "12"))  # durée gratuite sur sous-domaine
 # Numéro WhatsApp de l'équipe (chiffres, indicatif compris), pour l'aide et le paiement.
 WHATSAPP_SUPPORT = "".join(c for c in os.environ.get("YOUPII_WHATSAPP_SUPPORT", "") if c.isdigit())
 # Instructions de paiement Mobile Money (texte libre), ex. « MTN MoMo 01 00 00 00 00 (Ktekdesign) ».
 PAIEMENT_INFO = os.environ.get("YOUPII_PAIEMENT_INFO", "")
+
+# Offre Pro
+PRO_MOIS = int(os.environ.get("YOUPII_PRO_MOIS", "12"))  # durée payée
+PRO_EMAILS = int(os.environ.get("YOUPII_PRO_EMAILS", "5"))  # boîtes e-mail par site
+# Extensions de domaine acceptées pour l'offre Pro, ex. « com,net,org,bj,africa ». Vide = toutes.
+PRO_EXTENSIONS = [x.strip().lower().lstrip(".") for x in os.environ.get("YOUPII_PRO_EXTENSIONS", "").split(",") if x.strip()]
+PRO_EMAIL_GO = float(os.environ.get("YOUPII_PRO_EMAIL_GO", "5"))  # taille maximale d'une boîte, en Go
+# Serveur de messagerie des clients (IMAP/SMTP, enregistrement MX) et adresse du webmail.
+MAIL_HOTE = os.environ.get("YOUPII_MAIL_HOTE", "")
+WEBMAIL_URL = os.environ.get("YOUPII_WEBMAIL_URL", "")
+
+# Expiration : rappels par e-mail N jours avant la fin, suppression des sites gratuits expirés.
+RAPPELS_JOURS = [int(x) for x in os.environ.get("YOUPII_RAPPELS_JOURS", "30,7,1").split(",") if x.strip()]
+GRACE_JOURS = int(os.environ.get("YOUPII_GRATUIT_GRACE_JOURS", "0"))  # délai après la fin avant suppression
+EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche quotidienne dans le chat

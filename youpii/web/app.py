@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import comptes, config, langues, offre, parcours
+from .. import comptes, config, langues, offre, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -76,6 +76,8 @@ class ChatSession:
     etat: str = "entretien"  # compte, entretien, apercu, publication, verification, en_ligne
     adresse: str = ""  # début de l'adresse du site (<adresse>.<domaine>) choisie pour la publication
     publication_etape: str = ""  # recap ou adresse
+    emails_etape: str = ""  # menu, nom, mdp, suppr, confirmer (gestion des e-mails Pro)
+    email_cible: str = ""
     langue: str = "fr"  # fr, en ou pt : langue du navigateur ou choisie sur l'accueil
     occupe: bool = False
     messages: list[dict] = field(default_factory=list)
@@ -244,11 +246,17 @@ def contact_text(lang: str) -> str:
             if config.WHATSAPP_SUPPORT else langues.chat_text(lang, "contact_email"))
 
 
+def extensions_text(lang: str) -> str:
+    if not config.PRO_EXTENSIONS:
+        return ""
+    return langues.chat_text(lang, "extensions", liste=", ".join("." + e for e in config.PRO_EXTENSIONS))
+
+
 def offer_text(lang: str) -> str:
     contact = contact_text(lang)
     return langues.chat_text(lang, "offre", mois=config.MOIS_GRATUITS, domaine=base_domain(), prix=config.PRIX_AN,
                              paiement=config.PAIEMENT_INFO or langues.chat_text(lang, "paiement_defaut"),
-                             contact=contact)
+                             contact=contact) + ("\n- " + extensions_text(lang) if config.PRO_EXTENSIONS else "")
 
 
 def client_ispc(email: str) -> str:
@@ -376,6 +384,20 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
     threading.Thread(target=purge_loop, daemon=True).start()
 
+    def expiration_loop() -> None:
+        """Rappels et suppression des sites gratuits expirés, une fois par jour (YOUPII_EXPIRATION_AUTO=1)."""
+        from .. import expiration
+
+        while True:
+            try:
+                expiration.run(apply=True, progress=log.warning)
+            except Exception:
+                log.exception("tâche d'expiration en échec")
+            time.sleep(24 * 3600)
+
+    if config.EXPIRATION_AUTO:
+        threading.Thread(target=expiration_loop, daemon=True).start()
+
     def get(sid: str) -> ChatSession:
         s = sessions.get(sid)
         if not s:
@@ -422,9 +444,78 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
     def say_pro_offer(s: ChatSession, **extra) -> None:
         """Offre Pro : seule façon de modifier avec le chat un site déjà en ligne."""
-        s.say("youpii", t(s, "offre_pro", prix=config.PRIX_AN, contact=contact_text(s.langue),
-                          paiement=config.PAIEMENT_INFO or t(s, "paiement_defaut")),
+        text = t(s, "offre_pro", prix=config.PRIX_AN, contact=contact_text(s.langue),
+                 paiement=config.PAIEMENT_INFO or t(s, "paiement_defaut"))
+        if config.PRO_EXTENSIONS:
+            text += "\n\n" + extensions_text(s.langue)
+        s.say("youpii", text,
               aide=bool(support_whatsapp), **extra)
+
+    def emails_menu(s: ChatSession) -> None:
+        """Boîtes e-mail du domaine propre (offre Pro) : liste et actions possibles."""
+        domain = pro.mail_domain(s.site_id)
+        if not domain:
+            s.etat, s.emails_etape = "apercu", ""
+            if offre.read(s.site_id).get("formule") == offre.PAYANT:
+                s.say("youpii", t(s, "email_pas_encore"))
+            else:
+                say_pro_offer(s)
+            return
+        s.etat, s.emails_etape = "emails", "menu"
+        boxes = pro.mailboxes(s.site_id)
+        keys = ["btn_email_creer"] if len(boxes) < config.PRO_EMAILS else []
+        keys += ["btn_email_mdp", "btn_email_suppr"] if boxes else []
+        s.say("youpii", t(s, "emails_menu", domaine=domain, n=len(boxes), max=config.PRO_EMAILS,
+                          go=f"{config.PRO_EMAIL_GO:g}",
+                          liste="\n".join(f"- {b}" for b in boxes) or t(s, "emails_aucune")),
+              choix=radio(s, *keys, "btn_retour_site"))
+
+    def mail_access(s: ChatSession) -> str:
+        lines = []
+        if config.WEBMAIL_URL:
+            lines.append(t(s, "email_acces_webmail", url=config.WEBMAIL_URL))
+        if config.MAIL_HOTE:
+            lines.append(t(s, "email_acces_hote", hote=config.MAIL_HOTE))
+        return "\n".join(lines)
+
+    def emails_step(s: ChatSession, texte: str) -> None:
+        from ..provision import ProvisionError
+
+        choice = langues.answer_key(texte, "btn_email_creer", "btn_email_mdp", "btn_email_suppr",
+                                    "btn_retour_site", "oui", "non")
+        boxes = pro.mailboxes(s.site_id)
+        if choice == "btn_retour_site":
+            s.etat, s.emails_etape = "apercu", ""
+            s.say("youpii", t(s, "voici_site", site=site_label(s.site_id)), apercu=True)
+            return
+        if choice == "btn_email_creer":
+            s.emails_etape = "nom"
+            s.say("youpii", t(s, "email_quel_nom", domaine=pro.mail_domain(s.site_id)))
+            return
+        if choice in ("btn_email_mdp", "btn_email_suppr"):
+            s.emails_etape = "mdp" if choice == "btn_email_mdp" else "suppr"
+            s.say("youpii", t(s, "email_choisir"), choix={"options": boxes, "multiple": False, "autre": False})
+            return
+        try:
+            if s.emails_etape == "nom":
+                email, pwd = pro.create_mailbox(s.site_id, texte)
+                s.say("youpii", t(s, "email_cree", email=email, mdp=pwd, acces=mail_access(s)))
+            elif s.emails_etape == "mdp" and texte in boxes:
+                s.say("youpii", t(s, "email_mdp_ok", email=texte, mdp=pro.reset_mailbox_password(s.site_id, texte)))
+            elif s.emails_etape == "suppr" and texte in boxes:
+                s.email_cible, s.emails_etape = texte, "confirmer"
+                s.say("youpii", t(s, "email_suppr_confirmer", email=texte), choix=radio(s, "oui", "non"))
+                return
+            elif s.emails_etape == "confirmer" and choice == "oui":
+                pro.delete_mailbox(s.site_id, s.email_cible)
+                s.say("youpii", t(s, "email_supprimee", email=s.email_cible))
+        except pro.MailboxError as err:
+            s.say("youpii", t(s, f"email_err_{err}", max=config.PRO_EMAILS))
+            if str(err) in ("invalide", "existe"):
+                return  # le client propose un autre nom
+        except ProvisionError as err:
+            s.say("youpii", t(s, "email_err_serveur", err=err))
+        emails_menu(s)
 
     def begin_interview(s: ChatSession) -> None:
         s.etat, s.compte_etape = "entretien", ""
@@ -454,7 +545,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         state = parcours.store(site_id).dir / "en_ligne.json"
         if state.exists():
             message += t(s, "site_en_ligne_maj", url=json.loads(state.read_text(encoding="utf-8")).get("url", ""))
-        s.say("youpii", message, apercu=True)
+        if offre.read(site_id).get("formule") == offre.PAYANT:
+            s.say("youpii", message, apercu=True, choix=radio(s, "btn_emails"))
+        else:
+            s.say("youpii", message, apercu=True)
 
     def account_step(s: ChatSession, texte: str) -> None:
         """Vérification du compte avant l'entretien : question, e-mail, code, choix du site."""
@@ -703,6 +797,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 account_step(s, texte)
             elif s.etat == "verification":
                 verification_step(s, texte)
+            elif s.etat == "emails":
+                emails_step(s, texte)
             elif s.etat == "entretien":
                 turn = s.interview.send(texte)
                 say_turn(s, turn)
@@ -719,7 +815,13 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 if langues.answer_key(texte, "btn_offre_pro"):
                     say_pro_offer(s)
                     return
+                if langues.answer_key(texte, "btn_emails"):
+                    emails_menu(s)
+                    return
                 intent = classify(texte, offer_text(s.langue))
+                if intent.intention == "emails":
+                    emails_menu(s)
+                    return
                 if intent.intention == "publication":
                     if not parcours.online_ready():
                         s.say("youpii", t(s, "pas_configure"))
