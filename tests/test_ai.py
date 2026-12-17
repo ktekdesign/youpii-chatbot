@@ -125,14 +125,51 @@ def test_refusal_becomes_friendly_error(brief):
         ai.generate_plan(brief, client=client)
 
 
-def test_edit_sends_current_plan_and_request(plan):
+def test_edit_returns_only_changes(plan):
+    import json
+
+    ops = {"operations": [
+        {"op": "replace", "path": "/style/couleur_principale", "value": "#1F7A4D"},
+        {"op": "remove", "path": "/pages/0/sections/1"},
+        {"op": "replace", "path": "/slogan", "value": "Nouveau slogan"},
+    ]}
+    client = FakeClient(beta_responses=[text_response(json.dumps(ops))])
+    result = ai.edit_plan(plan, "Mets du vert", client=client)
+    assert result.style.couleur_principale == "#1F7A4D" and result.slogan == "Nouveau slogan"
+    assert len(result.pages[0].sections) == len(plan.pages[0].sections) - 1
+    assert plan.style.couleur_principale != "#1F7A4D"  # l'original n'est pas modifié
+    call = client.beta.messages.calls[0]
+    assert "Mets du vert" in call["messages"][0]["content"] and plan.nom in call["messages"][0]["content"]
+    assert call["max_tokens"] <= 8000 and call["output_config"]["effort"] == "low"
+    assert len(client.beta.messages.calls) == 1
+
+
+def test_edit_falls_back_to_full_plan_when_changes_do_not_apply(plan):
+    import json
+
     edited = plan.model_copy(deep=True)
     edited.style.couleur_principale = "#1F7A4D"
-    client = FakeClient(beta_responses=[text_response(edited.model_dump_json())])
+    bad = {"operations": [{"op": "replace", "path": "/pages/9/titre", "value": "x"}]}
+    client = FakeClient(beta_responses=[text_response(json.dumps(bad)), text_response(edited.model_dump_json())])
     result = ai.edit_plan(plan, "Mets du vert", client=client)
-    assert result.style.couleur_principale == "#1F7A4D"
-    prompt = client.beta.messages.calls[0]["messages"][0]["content"]
-    assert "Mets du vert" in prompt and plan.nom in prompt
+    assert result.style.couleur_principale == "#1F7A4D" and len(client.beta.messages.calls) == 2
+
+
+def test_apply_operations_add_at_end_and_invalid_ops():
+    data = {"a": [1, 2], "b": {"c": 1}}
+    assert ai.apply_operations(data, [{"op": "add", "path": "/a/-", "value": 3}])["a"] == [1, 2, 3]
+    assert ai.apply_operations(data, [{"op": "add", "path": "/a/0", "value": 0}])["a"] == [0, 1, 2]
+    assert data == {"a": [1, 2], "b": {"c": 1}}
+    with pytest.raises(ValueError):
+        ai.apply_operations(data, [{"op": "move", "path": "/a"}])
+    with pytest.raises(ValueError):
+        ai.apply_operations(data, [{"op": "replace", "path": "/b/zz", "value": 1}])
+
+
+def test_interview_caches_the_conversation():
+    client = FakeClient(responses=[text_response("Bonjour !")])
+    ai.Interview(client=client).send("Bonjour")
+    assert client.messages.calls[0]["cache_control"] == {"type": "ephemeral"}
 
 
 def test_donations_removed_for_a_company():

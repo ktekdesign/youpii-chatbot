@@ -157,6 +157,21 @@ Tu reçois maintenant le plan actuel du site et une demande de modification du c
 Renvoie le plan complet mis à jour. Ne change QUE ce que la demande concerne : \
 garde à l'identique tout le reste, mot pour mot."""
 
+# Corrections : le modèle ne renvoie que les changements (quelques centaines de jetons)
+# au lieu de réécrire tout le plan (plusieurs milliers) : environ 10 fois moins cher et
+# bien plus rapide. Repli sur le plan complet si les changements ne s'appliquent pas.
+PATCH_SYSTEM = BUILD_SYSTEM + """
+
+Tu reçois maintenant le plan actuel du site (JSON) et une demande de modification du client.
+Ne renvoie PAS le plan complet : renvoie seulement les changements, sous la forme d'un objet JSON
+{"operations": [...]}, sans texte avant ni après. Chaque opération est l'une de :
+- {"op": "replace", "path": "/style/couleur_principale", "value": "#1F7A4D"}
+- {"op": "add", "path": "/pages/1/sections/2", "value": {...}}  (insère à cet index ; "/-" à la fin d'une liste)
+- {"op": "remove", "path": "/pages/0/sections/3"}
+Les chemins suivent le JSON reçu (index de liste à partir de 0, appliqués dans l'ordre). \
+Les valeurs respectent le schéma ci-dessous. Ne change QUE ce que la demande concerne. \
+Si la demande ne peut pas être faite, renvoie {"operations": []}."""
+
 
 def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
@@ -242,6 +257,8 @@ class Interview:
                 system=[{"type": "text", "text": INTERVIEW_SYSTEM, "cache_control": {"type": "ephemeral"}}],
                 tools=[self.TOOL, CHOICE_TOOL],
                 output_config={"effort": "low"},
+                # Cache automatique : la conversation déjà envoyée est relue au tarif réduit.
+                cache_control={"type": "ephemeral"},
                 messages=self.messages,
             )
             _check_stop(response)
@@ -382,7 +399,8 @@ def _web_fetch_notes(url: str, client: anthropic.Anthropic) -> str:
                 model=config.BUILD_MODEL,
                 max_tokens=2000,
                 system=WEB_FETCH_SYSTEM,
-                tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 2}],
+                tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 2,
+                        "max_content_tokens": 15000}],  # page lue plafonnée : coût borné
                 output_config={"effort": "low"},
                 messages=messages,
             )
@@ -490,13 +508,74 @@ def remove_off_topic(plan: SitePlan, brief: Brief) -> SitePlan:
 
 
 def edit_plan(plan: SitePlan, request: str, client: anthropic.Anthropic | None = None) -> SitePlan:
+    client = client or _client()
     prompt = (
         "Plan actuel du site, au format JSON :\n\n"
-        + plan.model_dump_json(indent=2)
+        + plan.model_dump_json()
         + "\n\nDemande du client :\n"
         + request
     )
-    return _plan_call(client or _client(), EDIT_SYSTEM, prompt)
+    try:
+        return _patch_call(client, plan, prompt)
+    except (ValueError, ValidationError, YoupiiError) as err:
+        log.warning("correction par changements impossible (%s) : plan complet", err)
+    return _plan_call(client, EDIT_SYSTEM, prompt, effort="low")
+
+
+def apply_operations(data: dict, operations: list) -> dict:
+    """Applique des opérations add / replace / remove (chemins JSON Pointer) sur une copie."""
+    import copy
+
+    data = copy.deepcopy(data)
+    for op in operations:
+        if not isinstance(op, dict) or op.get("op") not in ("add", "replace", "remove"):
+            raise ValueError(f"opération inconnue : {op!r}")
+        path = op.get("path", "")
+        if not path.startswith("/"):
+            raise ValueError(f"chemin invalide : {path!r}")
+        parts = [p.replace("~1", "/").replace("~0", "~") for p in path[1:].split("/")]
+        parent = data
+        for key in parts[:-1]:
+            parent = parent[int(key)] if isinstance(parent, list) else parent[key]
+        last = parts[-1]
+        if isinstance(parent, list):
+            if op["op"] == "add":
+                parent.insert(len(parent) if last == "-" else int(last), op["value"])
+            elif op["op"] == "replace":
+                parent[int(last)] = op["value"]
+            else:
+                del parent[int(last)]
+        else:
+            if op["op"] == "remove":
+                del parent[last]
+            else:
+                if op["op"] == "replace" and last not in parent:
+                    raise ValueError(f"champ inexistant : {path}")
+                parent[last] = op["value"]
+    return data
+
+
+def _patch_call(client: anthropic.Anthropic, plan: SitePlan, prompt: str) -> SitePlan:
+    response = client.beta.messages.create(
+        model=config.BUILD_MODEL,
+        max_tokens=8000,
+        betas=[FALLBACK_BETA],
+        fallbacks="default",
+        system=[{"type": "text", "text": PATCH_SYSTEM + SCHEMA_INSTRUCTIONS_PATCH, "cache_control": {"type": "ephemeral"}}],
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": prompt}],
+    )
+    _check_stop(response)
+    log.info("correction %s", usage_summary(response))
+    text = "".join(b.text for b in response.content if b.type == "text")
+    operations = json.loads(extract_json(text)).get("operations")
+    if not isinstance(operations, list):
+        raise ValueError("pas de liste d'opérations")
+    try:
+        data = apply_operations(plan.model_dump(), operations)
+    except (KeyError, IndexError, TypeError) as err:
+        raise ValueError(f"opération inapplicable : {err!r}") from err
+    return SitePlan.model_validate(data)
 
 
 # Le schéma complet (12 types de sections) est trop gros pour la sortie structurée
@@ -509,6 +588,10 @@ SCHEMA_INSTRUCTIONS = (
     "vide ou une liste vide quand une information manque.\n\n"
     + json.dumps(SitePlan.model_json_schema(), ensure_ascii=False, separators=(",", ":"))
 )
+SCHEMA_INSTRUCTIONS_PATCH = (
+    "\n\nSchéma JSON du plan (pour les valeurs des opérations) :\n"
+    + json.dumps(SitePlan.model_json_schema(), ensure_ascii=False, separators=(",", ":"))
+)
 
 
 def extract_json(text: str) -> str:
@@ -519,7 +602,8 @@ def extract_json(text: str) -> str:
     return text[start : end + 1]
 
 
-def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: int = 3) -> SitePlan:
+def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: int = 3,
+               effort: str = "medium") -> SitePlan:
     messages: list = [{"role": "user", "content": prompt}]
     for attempt in range(attempts):
         response = client.beta.messages.create(
@@ -528,7 +612,7 @@ def _plan_call(client: anthropic.Anthropic, system: str, prompt: str, attempts: 
             betas=[FALLBACK_BETA],
             fallbacks="default",
             system=[{"type": "text", "text": system + SCHEMA_INSTRUCTIONS, "cache_control": {"type": "ephemeral"}}],
-            output_config={"effort": "medium"},
+            output_config={"effort": effort},
             messages=messages,
         )
         _check_stop(response)
