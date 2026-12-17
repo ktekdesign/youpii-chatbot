@@ -162,8 +162,8 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
         site = None  # essai précédent avec un mauvais domaine, rien n'a été créé : on repart de zéro
     if not site:
         site = new_site(slugify(sous_domaine or site_id), cfg.domaine)
-        if client_ispc:
-            site.ispc_username = client_ispc
+        if client_ispc:  # client du compte vérifié : seul cas où l'on range chez un client existant
+            site.ispc_username, site.client_existant = client_ispc, True
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:

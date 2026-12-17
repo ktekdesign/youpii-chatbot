@@ -445,6 +445,8 @@ class OnlineSite:
     wp_admin_user: str = ""
     wp_admin_password: str = ""
     wp_app_password: str = ""
+    # True seulement quand le client ISPConfig est celui du compte vérifié du même client Youpii.
+    client_existant: bool = False
     etapes: list[str] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
@@ -527,6 +529,10 @@ class Provisioner:
     # 1. DNS
     def dns(self, site: OnlineSite) -> None:
         self.progress(f"Sous-domaine {site.domain} sur Cloudflare...")
+        existing = self.cf.find_record(site.domain)
+        if existing and existing.get("comment") != "Youpii":
+            # Adresse déjà utilisée hors de Youpii : on ne la détourne jamais.
+            raise ProvisionError(f"L'adresse {site.domain} est déjà utilisée. Choisissez-en une autre.")
         self.cf.ensure_a_record(site.domain, self.cfg.vps_ip)
         site.etapes.append("dns")
 
@@ -542,6 +548,16 @@ class Provisioner:
     def client(self, site: OnlineSite, brief) -> None:
         self.progress("Client dans ISPConfig...")
         existing = self.ispc.client_by_username(site.ispc_username)
+        if existing and not site.client_existant:
+            # Ce nom de client appartient à quelqu'un d'autre : jamais de site chez un autre client.
+            base = site.ispc_username[:17]
+            for i in range(2, 100):
+                candidate = f"{base}{i}"
+                if not self.ispc.client_by_username(candidate):
+                    site.ispc_username, existing = candidate, None
+                    break
+            else:
+                raise ProvisionError("Impossible de trouver un identifiant client libre dans ISPConfig.")
         if existing:
             # Client qui a déjà un site (même compte Youpii) : un site et une base de plus.
             site.ispc_client_id = int(existing["client_id"])
@@ -604,6 +620,9 @@ class Provisioner:
     def web(self, site: OnlineSite) -> dict:
         self.progress(f"Site web {site.domain} dans ISPConfig...")
         existing = self.ispc.web_domain_by_name(site.domain)
+        if existing and int(existing["domain_id"]) != site.ispc_domain_id:
+            # Site web d'un autre client ou créé hors de Youpii : on n'y touche pas.
+            raise ProvisionError(f"Le site {site.domain} existe déjà dans ISPConfig. Choisissez une autre adresse.")
         if existing:
             site.ispc_domain_id = int(existing["domain_id"])
         else:

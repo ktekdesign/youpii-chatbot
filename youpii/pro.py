@@ -79,6 +79,9 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
     result = ProResult(site.url, site.domain, data.get("fin", ""))
     if site.domain == domain:
         result.bascule = True
+    for other in offre.all_sites():
+        if other != site_id and domain in (offre.read(other).get("domaine"), offre.read(other).get("domaine_en_attente")):
+            raise ProvisionError(f"Le domaine {domain} est déjà attribué au site « {other} ».")
     try:
         # 1. DNS : automatique si le domaine est dans le compte Cloudflare, sinon chez le client.
         zone = None if result.bascule else prov.cf.zone_for(domain)
@@ -96,6 +99,10 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             return result
 
         # 2. ISPConfig : le site web prend le nom de domaine propre, l'ancienne adresse redirige.
+        if not result.bascule:
+            taken = prov.ispc.web_domain_by_name(domain)
+            if taken and int(taken["domain_id"]) != site.ispc_domain_id:
+                raise ProvisionError(f"Le domaine {domain} existe déjà dans ISPConfig (autre client).")
         old_domain, old_url = site.domain, site.url
         if not result.bascule:
             progress(f"Site web {domain} dans ISPConfig...")

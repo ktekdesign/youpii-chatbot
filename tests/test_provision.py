@@ -239,6 +239,7 @@ def test_existing_client_and_wordpress_are_reused(tmp_path):
     ispc.clients["studiolagune"] = 9
     site = new_site("studio-lagune", "youpii.africa")
     site.wp_admin_user = "admin-abc"
+    site.client_existant = True  # client du compte vérifié
     zip_path = tmp_path / "theme.zip"
     zip_path.write_bytes(b"zip")
     provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
@@ -385,3 +386,27 @@ def test_wordpress_is_downloaded_in_the_site_language(tmp_path):
     joined = "\n".join(shell.commands)
     assert "https://br.wordpress.org/latest-pt_BR.tar.gz" in joined and "--locale=pt_BR" in joined
     assert "fr_FR" not in joined
+
+
+def test_never_reuses_another_clients_ispconfig_account(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    ispc.clients["studiolagune"] = 9  # autre client, même nom
+    site = new_site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    assert site.ispc_username == "studiolagune2" and "client_add" in ispc.names()
+    assert "client_update" not in ispc.names()
+
+
+def test_never_takes_over_existing_site_or_dns(tmp_path):
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    cf.records["studio-lagune.youpii.africa"] = {"id": "x", "name": "studio-lagune.youpii.africa", "content": "1.2.3.4"}
+    with pytest.raises(ProvisionError, match="déjà utilisée"):
+        provisioner(ispc, cf, shell).run(brief(), new_site("studio-lagune", "youpii.africa"), str(zip_path))
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    ispc.domains["studio-lagune.youpii.africa"] = 55
+    with pytest.raises(ProvisionError, match="existe déjà"):
+        provisioner(ispc, cf, shell).run(brief(), new_site("studio-lagune", "youpii.africa"), str(zip_path))

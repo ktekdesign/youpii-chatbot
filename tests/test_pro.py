@@ -41,6 +41,11 @@ class FakeISPC:
     def logout(self):
         pass
 
+    taken = {}
+
+    def web_domain_by_name(self, domain):
+        return {"domain_id": self.taken[domain]} if domain in self.taken else None
+
     def names(self):
         return [m for m, _ in self.calls]
 
@@ -230,3 +235,16 @@ def test_pro_renewal_extends_from_current_end(site):
     first = offre.set_formule(site, "payant")["fin"]
     second = offre.set_formule(site, "payant")["fin"]
     assert second > first
+
+
+def test_domain_of_another_client_is_refused(site, plan):
+    offre.set_formule(site, "payant")
+    parcours.store("autre").save(plan)
+    offre.update("autre", formule="payant", domaine="atelier.com")
+    with pytest.raises(ProvisionError, match="déjà attribué"):
+        pro.activate(site, "atelier.com", prov=provisioner(FakeZone())[0])
+    prov, shell = provisioner(FakeZone())
+    prov.ispc.taken = {"boutique.com": 99}
+    with pytest.raises(ProvisionError, match="autre client"):
+        pro.activate(site, "boutique.com", prov=prov)
+    assert "sites_web_domain_update" not in prov.ispc.names() and not shell.commands
