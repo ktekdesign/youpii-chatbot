@@ -37,6 +37,14 @@ PRINCIPAL = "youpii-principal"
 SECONDAIRE = "youpii-secondaire"
 CLAIR = "youpii-clair"
 SOMBRE = "youpii-sombre"
+DOUX = "youpii-doux"  # teinte très claire de la couleur principale, pour les fonds alternés
+
+
+def tint(hex_color: str, amount: float = 0.9) -> str:
+    """Mélange une couleur avec du blanc (amount = part de blanc)."""
+    r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
+    mix = [round(c + (255 - c) * amount) for c in (r, g, b)]
+    return "#" + "".join(f"{c:02X}" for c in mix)
 
 FONTS = {
     "moderne": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
@@ -67,10 +75,14 @@ def _attrs(attrs: dict | None) -> str:
 
 
 def _style_attr(style: dict | None) -> str:
+    """Reproduit le style en ligne que l'éditeur écrit pour ces attributs (même ordre)."""
     if not style:
         return ""
-    padding = style.get("spacing", {}).get("padding", {})
     rules = []
+    radius = style.get("border", {}).get("radius")
+    if radius:
+        rules.append(f"border-radius:{radius}")
+    padding = style.get("spacing", {}).get("padding", {})
     for side, value in padding.items():
         css = re.sub(r"^var:preset\|spacing\|(\w+)$", r"var(--wp--preset--spacing--\1)", value)
         rules.append(f"padding-{side}:{css}")
@@ -147,9 +159,16 @@ def bullet_list(items: list[str]) -> str:
     return f'<!-- wp:list -->\n<ul class="wp-block-list">{inner}</ul>\n<!-- /wp:list -->'
 
 
-def group(children: list[str], background: str | None = None, text: str | None = None) -> str:
-    """Section pleine largeur, contenu centré, avec marges haute et basse."""
-    attrs: dict = {"align": "full", "style": SECTION_PADDING}
+def group(
+    children: list[str],
+    background: str | None = None,
+    text: str | None = None,
+    style: dict | None = None,
+    full: bool = True,
+) -> str:
+    """Section pleine largeur (ou carte si full=False), contenu centré, avec marges."""
+    style = style or SECTION_PADDING
+    attrs: dict = {"align": "full", "style": style} if full else {"style": style}
     color_classes: list[str] = []
     if text:
         attrs["textColor"] = text
@@ -162,11 +181,11 @@ def group(children: list[str], background: str | None = None, text: str | None =
     if background:
         color_classes.append("has-background")
     attrs["layout"] = {"type": "constrained"}
-    classes = " ".join(["wp-block-group", "alignfull", *color_classes])
+    classes = " ".join(["wp-block-group", *(["alignfull"] if full else []), *color_classes])
     body = "\n\n".join(c for c in children if c)
     return (
         f"<!-- wp:group{_attrs(attrs)} -->\n"
-        f'<div class="{classes}"{_style_attr(SECTION_PADDING)}>{body}</div>\n'
+        f'<div class="{classes}"{_style_attr(style)}>{body}</div>\n'
         "<!-- /wp:group -->"
     )
 
@@ -189,35 +208,93 @@ def _chunks(items: list, size: int) -> list[list]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+CARD_STYLE = {
+    "border": {"radius": "16px"},
+    "spacing": {
+        "padding": {
+            "top": "var:preset|spacing|40",
+            "right": "var:preset|spacing|40",
+            "bottom": "var:preset|spacing|40",
+            "left": "var:preset|spacing|40",
+        }
+    },
+}
+
+HERO_PADDING = {
+    "spacing": {"padding": {"top": "var:preset|spacing|80", "bottom": "var:preset|spacing|80"}}
+}
+
+
+def card(children: list[str], background: str) -> str:
+    return group(children, background=background, style=CARD_STYLE, full=False)
+
+
+def cover(img: Image, children: list[str]) -> str:
+    """Bannière plein écran : photo de fond assombrie, texte blanc par-dessus."""
+    attrs = {
+        "url": img.url,
+        "alt": img.alt,
+        "dimRatio": 60,
+        "overlayColor": SOMBRE,
+        "isUserOverlayColor": True,
+        "minHeight": 75,
+        "minHeightUnit": "vh",
+        "align": "full",
+        "layout": {"type": "constrained"},
+    }
+    inner = "\n\n".join(c for c in children if c)
+    return (
+        f"<!-- wp:cover{_attrs(attrs)} -->\n"
+        '<div class="wp-block-cover alignfull" style="min-height:75vh">'
+        f'<span aria-hidden="true" class="wp-block-cover__background has-{SOMBRE}-background-color '
+        'has-background-dim-60 has-background-dim"></span>'
+        f'<img class="wp-block-cover__image-background" alt="{attr(img.alt)}" src="{attr(img.url)}" '
+        'data-object-fit="cover"/>'
+        f'<div class="wp-block-cover__inner-container">{inner}</div></div>\n'
+        "<!-- /wp:cover -->"
+    )
+
+
 # --- Sections -----------------------------------------------------------------
 
 
-def render_accroche(s: Accroche) -> str:
+def render_accroche(s: Accroche, tinted: bool = False) -> str:
     texte = [heading(s.titre, level=1), paragraph(s.sous_titre), buttons(s.bouton)]
-    img = image(s.image)
-    body = columns([texte, [img]], center=True) if img else "\n\n".join(texte)
-    return group([body], background=PRINCIPAL, text=CLAIR)
+    if s.image.url:
+        return cover(s.image, texte)
+    return group(texte, background=PRINCIPAL, text=CLAIR, style=HERO_PADDING)
 
 
-def render_a_propos(s: APropos) -> str:
+def _bg(tinted: bool) -> str | None:
+    return DOUX if tinted else None
+
+
+def _card_bg(tinted: bool) -> str:
+    # Les cartes ressortent : blanches sur fond teinté, teintées sur fond blanc.
+    return CLAIR if tinted else DOUX
+
+
+def render_a_propos(s: APropos, tinted: bool = False) -> str:
     texte = [heading(s.titre), *[paragraph(p) for p in s.paragraphes]]
     img = image(s.image)
     if not img:
-        return group(texte)
+        return group(texte, background=_bg(tinted))
     cols = [texte, [img]] if s.image_a_droite else [[img], texte]
-    return group([columns(cols, center=True)])
+    return group([columns(cols, center=True)], background=_bg(tinted))
 
 
-def render_services(s: Services) -> str:
+def render_services(s: Services, tinted: bool = False) -> str:
     rows = [
-        columns([[heading(e.titre, level=3), paragraph(e.description)] for e in row])
+        columns(
+            [[card([heading(e.titre, level=3), paragraph(e.description)], _card_bg(tinted))] for e in row]
+        )
         for row in _chunks(s.elements, 3)
     ]
     intro = paragraph(s.introduction, center=True) if s.introduction else ""
-    return group([heading(s.titre, center=True), intro, *rows])
+    return group([heading(s.titre, center=True), intro, *rows], background=_bg(tinted))
 
 
-def render_chiffres(s: Chiffres) -> str:
+def render_chiffres(s: Chiffres, tinted: bool = False) -> str:
     rows = [
         columns([[heading(e.titre, level=3, center=True), paragraph(e.description, center=True)] for e in row])
         for row in _chunks(s.elements, 4)
@@ -225,25 +302,33 @@ def render_chiffres(s: Chiffres) -> str:
     return group([heading(s.titre, center=True), *rows], background=SECONDAIRE, text=SOMBRE)
 
 
-def render_equipe(s: Equipe) -> str:
+def render_equipe(s: Equipe, tinted: bool = False) -> str:
     rows = [
-        columns([[image(m.image), heading(m.nom, level=3), paragraph(m.role)] for m in row])
+        columns(
+            [[card([image(m.image), heading(m.nom, level=3), paragraph(m.role)], _card_bg(tinted))] for m in row]
+        )
         for row in _chunks(s.membres, 3)
     ]
-    return group([heading(s.titre, center=True), *rows])
+    return group([heading(s.titre, center=True), *rows], background=_bg(tinted))
 
 
-def render_temoignages(s: Temoignages) -> str:
+def render_temoignages(s: Temoignages, tinted: bool = False) -> str:
     quotes = [
-        "<!-- wp:quote -->\n"
-        f'<blockquote class="wp-block-quote">{paragraph(t.citation)}<cite>{escape(t.auteur)}</cite></blockquote>\n'
-        "<!-- /wp:quote -->"
+        card(
+            [
+                "<!-- wp:quote -->\n"
+                f'<blockquote class="wp-block-quote">{paragraph(t.citation)}<cite>{escape(t.auteur)}</cite></blockquote>\n'
+                "<!-- /wp:quote -->"
+            ],
+            _card_bg(tinted),
+        )
         for t in s.elements
     ]
-    return group([heading(s.titre, center=True), *quotes])
+    rows = [columns([[q] for q in row]) for row in _chunks(quotes, 2)]
+    return group([heading(s.titre, center=True), *rows], background=_bg(tinted))
 
 
-def render_galerie(s: Galerie) -> str:
+def render_galerie(s: Galerie, tinted: bool = False) -> str:
     imgs = [image(i) for i in s.images]
     imgs = [i for i in imgs if i]
     if not imgs:
@@ -254,20 +339,20 @@ def render_galerie(s: Galerie) -> str:
         + "\n\n".join(imgs)
         + "</figure>\n<!-- /wp:gallery -->"
     )
-    return group([heading(s.titre, center=True), gallery])
+    return group([heading(s.titre, center=True), gallery], background=_bg(tinted))
 
 
-def render_faq(s: Faq) -> str:
+def render_faq(s: Faq, tinted: bool = False) -> str:
     items = [
         "<!-- wp:details -->\n"
         f'<details class="wp-block-details"><summary>{escape(q.question)}</summary>{paragraph(q.reponse)}</details>\n'
         "<!-- /wp:details -->"
         for q in s.elements
     ]
-    return group([heading(s.titre), *items])
+    return group([heading(s.titre), *items], background=_bg(tinted))
 
 
-def render_appel_action(s: AppelAction) -> str:
+def render_appel_action(s: AppelAction, tinted: bool = False) -> str:
     return group(
         [heading(s.titre, center=True), paragraph(s.texte, center=True), buttons(s.bouton, center=True, on_secondary=True)],
         background=SECONDAIRE,
@@ -275,7 +360,7 @@ def render_appel_action(s: AppelAction) -> str:
     )
 
 
-def render_contact(s: Contact) -> str:
+def render_contact(s: Contact, tinted: bool = False) -> str:
     lignes = []
     if s.adresse:
         lignes.append(f"Adresse : {s.adresse}")
@@ -283,14 +368,16 @@ def render_contact(s: Contact) -> str:
         lignes.append(f"Téléphone : {s.telephone}")
     if s.email:
         lignes.append(f"E-mail : {s.email}")
-    gauche = [heading(s.titre), bullet_list(lignes) if lignes else ""]
+    gauche = [heading("Coordonnées", level=3), bullet_list(lignes) if lignes else ""]
     if s.whatsapp:
         gauche.append(buttons(Bouton(libelle="Écrire sur WhatsApp", cible="whatsapp", valeur=s.whatsapp)))
-    droite = [heading("Horaires", level=3), bullet_list(s.horaires)] if s.horaires else []
-    return group([columns([gauche, droite]) if droite else "\n\n".join(b for b in gauche if b)])
+    cols = [[card(gauche, _card_bg(tinted))]]
+    if s.horaires:
+        cols.append([card([heading("Horaires", level=3), bullet_list(s.horaires)], _card_bg(tinted))])
+    return group([heading(s.titre, center=True), columns(cols)], background=_bg(tinted))
 
 
-def render_don(s: Don) -> str:
+def render_don(s: Don, tinted: bool = False) -> str:
     return group(
         [
             heading(s.titre, center=True),
@@ -302,9 +389,9 @@ def render_don(s: Don) -> str:
     )
 
 
-def render_actualites(s: Actualites) -> str:
+def render_actualites(s: Actualites, tinted: bool = False) -> str:
     latest = f'<!-- wp:latest-posts {{"postsToShow":{s.nombre},"displayPostDate":true}} /-->'
-    return group([heading(s.titre), latest])
+    return group([heading(s.titre), latest], background=_bg(tinted))
 
 
 RENDERERS = {
@@ -323,8 +410,20 @@ RENDERERS = {
 }
 
 
+# Sections qui ont déjà leur propre fond coloré : elles ne comptent pas dans l'alternance.
+COLORED = {"accroche", "chiffres", "appel_action", "don"}
+
+
 def render_page(page: Page) -> str:
-    blocks = [RENDERERS[section.type](section) for section in page.sections]
+    """Rend une page. Les sections neutres alternent fond blanc et fond teinté."""
+    blocks = []
+    neutral_index = 0
+    for section in page.sections:
+        tinted = False
+        if section.type not in COLORED:
+            tinted = neutral_index % 2 == 1
+            neutral_index += 1
+        blocks.append(RENDERERS[section.type](section, tinted=tinted))
     return "\n\n".join(b for b in blocks if b)
 
 
@@ -344,6 +443,7 @@ def global_styles(plan: SitePlan) -> dict:
                         {"slug": SECONDAIRE, "name": "Secondaire", "color": plan.style.couleur_secondaire},
                         {"slug": CLAIR, "name": "Clair", "color": "#FFFFFF"},
                         {"slug": SOMBRE, "name": "Sombre", "color": "#1A1A1A"},
+                        {"slug": DOUX, "name": "Fond doux", "color": tint(plan.style.couleur_principale)},
                     ]
                 }
             }
@@ -351,7 +451,12 @@ def global_styles(plan: SitePlan) -> dict:
         "styles": {
             "typography": {"fontFamily": FONTS[plan.style.ambiance]},
             "elements": {
+                "h1": {"typography": {"fontSize": "clamp(2.2rem, 5vw, 3.6rem)", "fontWeight": "800", "lineHeight": "1.1"}},
+                "h2": {"typography": {"fontSize": "clamp(1.6rem, 3.5vw, 2.4rem)", "fontWeight": "700", "lineHeight": "1.2"}},
+                "h3": {"typography": {"fontSize": "1.25rem", "fontWeight": "700"}},
                 "button": {
+                    "border": {"radius": "999px"},
+                    "typography": {"fontWeight": "700"},
                     "color": {
                         "background": f"var(--wp--preset--color--{SECONDAIRE})",
                         "text": f"var(--wp--preset--color--{SOMBRE})",

@@ -65,3 +65,33 @@ def test_global_styles_use_client_colors(plan):
 def test_button_on_secondary_background_uses_main_color(plan):
     home = render_site(plan)["accueil"]
     assert '<!-- wp:button {"backgroundColor":"youpii-principal","textColor":"youpii-clair"} -->' in home
+
+
+def test_hero_with_photo_is_full_screen_cover(plan):
+    plan.pages[0].sections[0].image.url = "https://images.test/hero.jpg"
+    home = render_site(plan)["accueil"]
+    assert home.startswith("<!-- wp:cover ")
+    assert 'class="wp-block-cover__image-background" alt="Enfants en classe" src="https://images.test/hero.jpg"' in home
+
+
+def test_hero_without_photo_stays_colored_band(plan):
+    assert render_site(plan)["accueil"].startswith("<!-- wp:group ")
+
+
+def test_service_cards_are_rounded_and_not_full_width(plan):
+    home = render_site(plan)["accueil"]
+    card = re.search(r'<div class="wp-block-group has-youpii-doux-background-color has-background" style="([^"]+)"', home)
+    assert card and card.group(1).startswith("border-radius:16px;padding-top:var(--wp--preset--spacing--40)")
+
+
+def test_neutral_sections_alternate_backgrounds(plan):
+    page = render_site(plan)["nos-programmes"]  # a_propos (blanc) puis faq (teinté)
+    sections = re.findall(r'<div class="(wp-block-group alignfull[^"]*)"', page)
+    assert "youpii-doux" not in sections[0] and "youpii-doux" in sections[1]
+
+
+def test_tint_mixes_with_white():
+    from youpii.render import tint
+
+    assert tint("#000000") == "#E6E6E6"
+    assert tint("#1D4E89", 0) == "#1D4E89"

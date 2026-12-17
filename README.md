@@ -18,7 +18,10 @@ sur WordPress. Il n'a pas encore d'interface web : tout se teste en ligne de com
    structurée stricte de l'API) ; Pydantic valide la réponse et les règles métier
    (slugs, couleurs, page d'accueil en premier), avec jusqu'à 2 relances en cas d'erreur.
 3. **Rendu** (`render.py`) : chaque section devient des blocs Gutenberg natifs,
-   avec le balisage exact de l'éditeur. L'IA n'écrit jamais de HTML.
+   avec le balisage exact de l'éditeur. L'IA n'écrit jamais de HTML. L'accroche
+   devient une bannière plein écran sur photo assombrie (bloc Couverture), les
+   services, l'équipe, les avis et les coordonnées sont des cartes arrondies, et les
+   sections alternent fond blanc et fond teinté de la couleur principale.
 4. **Publication** (`wordpress.py`) : pages créées ou mises à jour par slug, page
    d'accueil, titre et slogan du site, couleurs et police dans les styles globaux.
 5. **Versions** (`versions.py`) : chaque plan est gardé, le retour arrière republie
@@ -35,7 +38,8 @@ pip install -e '.[dev]'
 ant auth login   # ou définir ANTHROPIC_API_KEY
 ```
 
-Optionnel : `PEXELS_API_KEY` (clé gratuite sur pexels.com) pour ajouter des photos.
+Recommandé : `PEXELS_API_KEY` (clé gratuite sur pexels.com/api). Avec elle, `generer`
+ajoute automatiquement des photos ; sans elle, le site n'a pas de photos.
 
 ## Essai complet
 
