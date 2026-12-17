@@ -14,7 +14,7 @@ RUN if [ "$CAPTURES" = "1" ]; then \
       ( pip install "playwright>=1.45" && playwright install --with-deps chromium \
         && chmod -R a+rX /opt/playwright ) \
       || (echo "Captures d'écran indisponibles : Youpii lira seulement le code du site exemple." \
-          && pip uninstall -y playwright); \
+          && (pip uninstall -y playwright || true)); \
       rm -rf /var/lib/apt/lists/*; \
     fi
 
