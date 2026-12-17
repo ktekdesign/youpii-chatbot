@@ -328,6 +328,7 @@ class SSHShell:
 
 
 WP_CLI_URL = "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
+WP_TARBALL = "https://fr.wordpress.org/latest-fr_FR.tar.gz"
 
 # Derrière le proxy Cloudflare, WordPress doit savoir que le visiteur est en HTTPS.
 WP_CONFIG_EXTRA = (
@@ -576,8 +577,12 @@ class Provisioner:
             if not installed:
                 # Page par défaut d'ISPConfig à retirer avant de télécharger WordPress.
                 shell.run(f"rm -f {q(docroot)}/index.html {q(docroot)}/standard_index.html")
-                # Archive .tar.gz (sans --skip-content, qui exige l'extension PHP zip en ligne de commande).
-                shell.run(f"{wp} core download --locale=fr_FR --force", timeout=600)
+                # Archive .tar.gz officielle extraite avec tar : pas besoin de l'extension PHP zip.
+                user = q(web["system_user"])
+                shell.run(
+                    f"sudo -u {user} -- sh -c {q(f'curl -fsSL {WP_TARBALL} | tar -xz -C {q(docroot)} --strip-components=1')}",
+                    timeout=600,
+                )
                 shell.run(
                     f"printf '%s\\n' {q(WP_CONFIG_EXTRA)} | {wp} config create --dbname={q(site.db_name)} "
                     f"--dbuser={q(site.db_user)} --dbpass={q(site.db_password)} --dbhost=localhost "

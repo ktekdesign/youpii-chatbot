@@ -172,7 +172,7 @@ def test_full_provisioning(tmp_path):
     # Serveur : WordPress installé avec le thème, en tant qu'utilisateur du site
     joined = "\n".join(shell.commands)
     assert "sudo -u web12" in joined and "--path=/var/www/clients/client7/web12/web" in joined
-    assert "core download --locale=fr_FR" in joined
+    assert "latest-fr_FR.tar.gz | tar -xz -C /var/www/clients/client7/web12/web" in joined
     assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined
     assert "core install --url=https://studio-lagune.youpii.africa" in joined
     assert "theme install" in joined and "--activate" in joined and shell.uploads
@@ -210,7 +210,7 @@ def test_existing_client_and_wordpress_are_reused(tmp_path):
     provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
     assert "client_add" not in ispc.names() and site.ispc_client_id == 9
     joined = "\n".join(shell.commands)
-    assert "core download" not in joined and "theme install" in joined
+    assert "tar -xz" not in joined and "theme install" in joined
 
 
 def test_ispconfig_error_is_readable():
