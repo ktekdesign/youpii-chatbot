@@ -174,6 +174,7 @@ def test_full_provisioning(tmp_path):
     # Serveur : WordPress installé avec le thème, en tant qu'utilisateur du site
     joined = "\n".join(shell.commands)
     assert "/usr/bin/php8.2 /usr/local/bin/wp" in joined
+    assert "web/.htaccess" in joined and "RewriteRule . /index.php" in joined
     assert "sudo -u web12" in joined and "--path=/var/www/clients/client7/web12/web" in joined
     assert "latest-fr_FR.tar.gz | tar -xz -C /var/www/clients/client7/web12/web" in joined
     assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined

@@ -91,16 +91,18 @@ def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, S
 
 def wait_online(url: str, attempts: int = 30, delay: float = 10) -> None:
     """Attend que le nouveau site réponde (DNS Cloudflare et tâches ISPConfig)."""
+    last = ""
     for i in range(attempts):
         try:
             r = httpx.get(url.rstrip("/") + "/wp-json/", timeout=20, follow_redirects=True)
             if r.status_code == 200:
                 return
-        except httpx.HTTPError:
-            pass
+            last = f"HTTP {r.status_code} sur {r.url}"
+        except httpx.HTTPError as err:
+            last = f"{type(err).__name__} : {err}"
         if i < attempts - 1:
             time.sleep(delay)
-    raise ValueError(f"le site {url} ne répond pas encore. Réessayez dans quelques minutes.")
+    raise ValueError(f"le site {url} ne répond pas encore (dernière réponse : {last}). Réessayez dans quelques minutes.")
 
 
 def online_ready() -> bool:

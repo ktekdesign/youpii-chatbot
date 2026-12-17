@@ -330,6 +330,18 @@ class SSHShell:
 
 
 WP_CLI_URL = "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
+HTACCESS = """# BEGIN WordPress
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteBase /
+RewriteRule ^index\\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]
+</IfModule>
+# END WordPress
+"""
 WP_TARBALL = "https://fr.wordpress.org/latest-fr_FR.tar.gz"
 
 # Derrière le proxy Cloudflare, WordPress doit savoir que le visiteur est en HTTPS.
@@ -620,6 +632,9 @@ class Provisioner:
                 # Extensions d'exemple livrées avec WordPress, inutiles ici.
                 shell.run(f"{wp} plugin delete akismet hello || true")
                 shell.run(f"{wp} option update blog_public 1")
+            # WP-CLI n'écrit pas le .htaccess : sans lui, Apache renvoie 404 sur les pages et l'API.
+            htaccess = q(docroot + "/.htaccess")
+            shell.run(f"sudo -u {q(web['system_user'])} -- sh -c {q(f'test -f {htaccess} || printf %s {q(HTACCESS)} > {htaccess}')}")
             remote_zip = f"/tmp/youpii-theme-{secrets.token_hex(4)}.zip"
             shell.upload(theme_zip, remote_zip)
             shell.run(f"chown {q(owner)} {remote_zip} && {wp} theme install {remote_zip} --force --activate; rm -f {remote_zip}")
