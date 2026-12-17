@@ -131,6 +131,14 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
   (les sites générés restent dans `versions/`).
 - Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, avec le code d'accès.
 
+### Anti-robots
+
+Avec `YOUPII_TURNSTILE_SITE` et `YOUPII_TURNSTILE_SECRET` (Cloudflare Turnstile,
+gratuit), l'écran d'accueil vérifie que le visiteur est humain avant d'ouvrir une
+conversation ; le plus souvent la vérification est invisible. Le serveur contrôle
+le jeton auprès de Cloudflare. En plus, chaque adresse IP ouvre au plus
+`YOUPII_CONVERSATIONS_PAR_HEURE` conversations par heure (20 par défaut).
+
 ### Comptes clients
 
 Quand l'envoi d'e-mails est réglé (`YOUPII_SMTP_HOST`, `YOUPII_SMTP_FROM`, voir

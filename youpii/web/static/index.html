@@ -34,6 +34,7 @@ a{color:var(--a)}
 .panel{display:flex;flex-direction:column;min-height:0;padding:16px;gap:12px}
 
 /* Accueil */
+.welcome #robot{margin:0 0 1rem}
 .welcome{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 28px;gap:18px}
 .welcome h1{font-size:32px;line-height:1.15;margin:0;letter-spacing:-.02em;font-weight:800}
 .welcome h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -151,6 +152,7 @@ a{color:var(--a)}
         <li><b>3</b><span>Mettez-le en ligne en un clic</span></li>
       </ul>
       <input class="field hidden" id="code" placeholder="Code d'accès" autocomplete="off">
+      <div id="robot" class="hidden"></div>
       <button class="btn" id="go">Commencer</button>
       <div class="note" id="note"></div>
     </div>
@@ -342,11 +344,32 @@ function reset() {
 async function start() {
   $('note').textContent = ''; $('go').disabled = true;
   try {
-    sid = (await api('/api/sessions', {code: $('code').value})).id;
+    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken})).id;
     localStorage.setItem('youpii_sid', sid);
     showChat(); render(); poll();
   } catch (e) { $('note').textContent = e.message; }
-  $('go').disabled = false;
+  // Un jeton anti-robot ne sert qu'une fois : on en redemande un.
+  if (robotWidget !== null) { robotToken = ''; window.turnstile.reset(robotWidget); }
+  $('go').disabled = robotWidget !== null && !robotToken;
+}
+
+// Vérification anti-robot Cloudflare Turnstile (le plus souvent invisible pour le client).
+let robotToken = '', robotWidget = null;
+function setupRobot(siteKey) {
+  $('robot').classList.remove('hidden');
+  $('go').disabled = true;
+  window.onTurnstileLoad = () => {
+    robotWidget = window.turnstile.render('#robot', {
+      sitekey: siteKey, language: 'fr', action: 'chat',
+      callback: t => { robotToken = t; $('go').disabled = false; },
+      'expired-callback': () => { robotToken = ''; $('go').disabled = true; },
+      'error-callback': () => { $('note').textContent = 'Vérification anti-robot impossible. Rechargez la page.'; },
+    });
+  };
+  const sc = document.createElement('script');
+  sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit';
+  sc.async = true;
+  document.head.appendChild(sc);
 }
 
 async function act(path, body) {
@@ -393,6 +416,7 @@ $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) tab(b.da
 (async () => {
   const cfg = await api('/api/config').catch(() => ({}));
   $('code').classList.toggle('hidden', !cfg.code_requis);
+  if (cfg.anti_robot && !sid) setupRobot(cfg.anti_robot);
   if (sid) { showChat(); poll(); }
 })();
 </script>

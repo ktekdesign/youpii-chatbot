@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -32,6 +32,39 @@ STATIC = Path(__file__).resolve().parent / "static"
 MAX_TEXT = 2000  # caractères par message
 MAX_TURNS = 80  # messages du client par session (le coût de l'API reste borné)
 SESSION_TTL = 24 * 3600
+TURNSTILE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+
+def turnstile_check(secret: str, token: str, ip: str) -> bool:
+    """Vérifie auprès de Cloudflare que le jeton vient d'un humain."""
+    import httpx
+
+    if not token:
+        return False
+    try:
+        r = httpx.post(TURNSTILE_VERIFY, data={"secret": secret, "response": token, "remoteip": ip}, timeout=10)
+        return bool(r.json().get("success"))
+    except (httpx.HTTPError, ValueError) as err:
+        log.warning("vérification anti-robot impossible : %s", err)
+        return False
+
+
+class IpLimiter:
+    """Au plus `limit` nouvelles conversations par adresse IP et par heure."""
+
+    def __init__(self, limit: int):
+        self.limit, self.seen = limit, {}
+        self.lock = threading.Lock()
+
+    def allow(self, ip: str) -> bool:
+        now = time.time()
+        with self.lock:
+            if len(self.seen) > 10_000:  # ménage
+                self.seen = {k: v for k, v in self.seen.items() if v and now - v[-1] < 3600}
+            recent = [t for t in self.seen.get(ip, []) if now - t < 3600]
+            ok = len(recent) < self.limit
+            self.seen[ip] = recent + [now] if ok else recent
+            return ok
 
 
 @dataclass
@@ -71,6 +104,7 @@ class ChatSession:
 
 class Start(BaseModel):
     code: str = ""
+    robot: str = Field(default="", max_length=2048)  # jeton Cloudflare Turnstile
 
 
 class Say(BaseModel):
@@ -141,8 +175,10 @@ def site_label(site_id: str) -> str:
 
 
 def create_app(interview_factory: Callable[[], object] | None = None,
-               send_code: Callable[[str, str], None] | None = None) -> FastAPI:
-    """`interview_factory` et `send_code` permettent aux tests de simuler l'entretien et l'e-mail."""
+               send_code: Callable[[str, str], None] | None = None,
+               check_robot: Callable[[str, str, str], bool] | None = None) -> FastAPI:
+    """`interview_factory`, `send_code` et `check_robot` permettent aux tests de simuler
+    l'entretien, l'e-mail et la vérification anti-robot."""
     from ..ai import Interview
 
     make_interview = interview_factory or Interview
@@ -151,6 +187,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     limiter = comptes.CodeLimiter()
     sessions: dict[str, ChatSession] = {}
     access_code = os.environ.get("YOUPII_WEB_CODE", "")
+    robot_site_key = os.environ.get("YOUPII_TURNSTILE_SITE", "")
+    robot_secret = os.environ.get("YOUPII_TURNSTILE_SECRET", "")
+    is_human = check_robot or turnstile_check
+    per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
     app = FastAPI(title="Youpii", docs_url=None, redoc_url=None)
 
     def get(sid: str) -> ChatSession:
@@ -273,14 +313,21 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
     @app.get("/api/config")
     def web_config():
-        return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready()}
+        return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready(),
+                "anti_robot": robot_site_key if robot_secret else ""}
 
     # --- Conversation ----------------------------------------------------------------------
 
     @app.post("/api/sessions")
-    def start(body: Start):
+    def start(body: Start, request: Request):
+        # Derrière Cloudflare, la vraie adresse du visiteur est dans CF-Connecting-IP.
+        ip = (request.headers.get("cf-connecting-ip") or (request.client.host if request.client else ""))[:64]
         if access_code and not secrets.compare_digest(body.code.strip(), access_code):
             raise HTTPException(403, "Code d'accès incorrect.")
+        if robot_secret and not is_human(robot_secret, body.robot, ip):
+            raise HTTPException(403, "La vérification anti-robot a échoué. Réessayez.")
+        if not per_ip.allow(ip):
+            raise HTTPException(429, "Trop de conversations ouvertes depuis votre connexion. Réessayez dans une heure.")
         now = time.time()
         for sid in [k for k, v in sessions.items() if now - v.vu > SESSION_TTL and not v.occupe]:
             sessions.pop(sid, None)

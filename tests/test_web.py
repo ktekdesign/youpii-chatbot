@@ -56,7 +56,7 @@ def web(tmp_path, monkeypatch, brief, plan):
 def test_home_page(web):
     r = web.get("/")
     assert r.status_code == 200 and "Youpii" in r.text
-    assert web.get("/api/config").json() == {"code_requis": False, "mise_en_ligne_possible": False}
+    assert web.get("/api/config").json() == {"code_requis": False, "mise_en_ligne_possible": False, "anti_robot": ""}
 
 
 def test_full_conversation(web, brief):
@@ -328,3 +328,50 @@ def test_verified_account_new_site_goes_to_same_ispconfig_client(web_comptes, ma
     assert seen["client_ispc"] == "premier"
     account = comptes.find("ama@exemple.bj")
     assert account["sites"] == ["premier", data["site"]] and account["ispc"] == "premier"
+
+
+def test_robots_are_blocked_at_start(tmp_path, monkeypatch, brief):
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_WEB_CODE", raising=False)
+    monkeypatch.setenv("YOUPII_TURNSTILE_SITE", "0xSITE")
+    monkeypatch.setenv("YOUPII_TURNSTILE_SECRET", "0xSECRET")
+    checks = []
+
+    def check(secret, token, ip):
+        checks.append((secret, token, ip))
+        return token == "humain"
+
+    web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief), check_robot=check))
+    assert web.get("/api/config").json()["anti_robot"] == "0xSITE"
+    r = web.post("/api/sessions", json={})
+    assert r.status_code == 403 and "anti-robot" in r.json()["detail"]
+    assert web.post("/api/sessions", json={"robot": "robot"}).status_code == 403
+    assert web.post("/api/sessions", json={"robot": "humain"}).status_code == 200
+    assert checks[-1] == ("0xSECRET", "humain", "testclient")
+
+
+def test_conversations_per_ip_are_limited(tmp_path, monkeypatch, brief):
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_WEB_CODE", raising=False)
+    monkeypatch.delenv("YOUPII_TURNSTILE_SECRET", raising=False)
+    monkeypatch.setenv("YOUPII_CONVERSATIONS_PAR_HEURE", "2")
+    web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief)))
+    assert [web.post("/api/sessions", json={}).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_turnstile_check_calls_cloudflare(monkeypatch):
+    import httpx
+
+    from youpii.web import app as webapp
+
+    sent = {}
+
+    def fake_post(url, data, timeout):
+        sent.update(url=url, **data)
+        return httpx.Response(200, json={"success": data["response"] == "ok"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert webapp.turnstile_check("s", "ok", "1.2.3.4") and sent["remoteip"] == "1.2.3.4"
+    assert sent["url"] == webapp.TURNSTILE_VERIFY
+    assert not webapp.turnstile_check("s", "faux", "1.2.3.4")
+    assert not webapp.turnstile_check("s", "", "1.2.3.4")
