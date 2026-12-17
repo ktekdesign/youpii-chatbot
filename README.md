@@ -90,6 +90,25 @@ exactement le même en-tête, pied de page et style que le site publié.
 Une page « don » n'est jamais créée pour une entreprise : le code la retire
 si le brief n'est pas celui d'une ONG.
 
+## Interface web du chat
+
+```bash
+youpii web                     # puis ouvrir http://127.0.0.1:8000
+youpii web --hote 0.0.0.0      # accessible depuis les autres machines du réseau
+```
+
+Le client discute avec Youpii à gauche et voit l'aperçu de son site à droite (sur téléphone,
+deux onglets « Discussion » et « Mon site »). Après l'entretien, il peut demander des
+changements dans le chat, annuler le dernier, puis cliquer sur « Mettre mon site en ligne ».
+Ce bouton n'est actif que si les réglages de mise en ligne (ci-dessous) sont présents. À la
+fin, le chat affiche l'adresse du site et les identifiants de l'administration WordPress.
+
+- `YOUPII_WEB_CODE` : code d'accès demandé avant de commencer (conseillé dès que la page
+  est accessible depuis Internet, chaque conversation consomme des crédits API).
+- Les conversations en cours sont gardées en mémoire : un redémarrage du serveur les ferme
+  (les sites générés restent dans `versions/`).
+- Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, avec le code d'accès.
+
 ## Mise en ligne automatique (ISPConfig 3 + Cloudflare)
 
 À la fin du parcours, Youpii met le site en ligne sur notre VPS et donne son adresse :
@@ -173,4 +192,4 @@ modèle dans le même appel. Il suffit de retirer `fallbacks` et `betas` dans
 - Le menu du site s'appuie sur la navigation par défaut du thème.
 - La page Boutique présente les offres avec commande par WhatsApp ; le paiement en ligne (WooCommerce) viendra plus tard.
 - La mise en ligne n'a pas encore été essayée sur un vrai ISPConfig ni un vrai compte Cloudflare.
-- À venir : interface de chat web, quotas, paiement Mobile Money.
+- À venir : comptes clients, quotas, paiement Mobile Money.

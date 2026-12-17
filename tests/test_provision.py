@@ -233,7 +233,7 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
     """La commande enchaîne mise en ligne puis publication, et garde l'état pour reprendre."""
     import shutil
 
-    from youpii import cli, config, provision, wordpress
+    from youpii import cli, config, parcours, provision, wordpress
     from youpii.plan import SitePlan
     from youpii.versions import VersionStore
 
@@ -268,7 +268,7 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(provision.Provisioner, "run", fake_run)
     monkeypatch.setattr(wordpress, "WordPressClient", FakeWP)
-    monkeypatch.setattr(cli, "_wait_online", lambda url: None)
+    monkeypatch.setattr(parcours, "wait_online", lambda url: None)
 
     cli.main(["mettre-en-ligne", "studio"])
     out = capsys.readouterr().out
