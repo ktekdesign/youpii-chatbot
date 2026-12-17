@@ -141,7 +141,10 @@ def go_online(site_id: str, progress: Progress = print, sous_domaine: str | None
     cfg = ProvisionConfig.from_env()
 
     state_path = st.dir / "en_ligne.json"
-    site = OnlineSite.load(state_path) or new_site(slugify(sous_domaine or site_id), cfg.domaine)
+    site = OnlineSite.load(state_path)
+    if site and not site.etapes and not site.domain.endswith("." + cfg.domaine):
+        site = None  # essai précédent avec un mauvais domaine, rien n'a été créé : on repart de zéro
+    site = site or new_site(slugify(sous_domaine or site_id), cfg.domaine)
     with tempfile.TemporaryDirectory() as tmp:
         theme_zip = write_theme_zip(Path(tmp) / "youpii-theme.zip")
         try:

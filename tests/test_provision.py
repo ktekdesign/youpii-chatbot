@@ -276,3 +276,12 @@ def test_cli_mettre_en_ligne(tmp_path, monkeypatch, capsys):
     assert published["auth"] == ("https://studio.youpii.africa", "admin-x", "app pw")
     assert published["retiree"] == 2
     assert OnlineSite.load(store.dir / "en_ligne.json").etapes[-1] == "wordpress"
+
+
+def test_domain_given_as_url_is_cleaned():
+    from youpii.provision import clean_domain
+
+    assert ProvisionConfig.from_env({**ENV, "YOUPII_DOMAINE": "https://Youpii.KtekHosting.com/"}).domaine == "youpii.ktekhosting.com"
+    assert clean_domain("ktekhosting.com") == "ktekhosting.com"
+    with pytest.raises(ProvisionError, match="YOUPII_DOMAINE"):
+        clean_domain("pas un domaine")

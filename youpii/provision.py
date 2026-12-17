@@ -72,7 +72,8 @@ class ProvisionConfig:
         missing = [name for name in cls.REQUIRED if not env.get(name)]
         if missing:
             raise ProvisionError("Réglages manquants pour la mise en ligne : " + ", ".join(missing) + " (voir README).")
-        values = {attr: env[name] for name, attr in cls.REQUIRED.items()}
+        values = {attr: env[name].strip() for name, attr in cls.REQUIRED.items()}
+        values["domaine"] = clean_domain(values["domaine"])
         return cls(
             **values,
             ssh_host=env.get("YOUPII_SSH_HOST") or values["vps_ip"],
@@ -96,6 +97,14 @@ def slugify(text: str, max_len: int = 30) -> str:
     text = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     text = re.sub(r"-(sarl|sa|sas|ets|ong|asbl)$", "", text)  # formes juridiques
     return (text[:max_len].rstrip("-")) or "site"
+
+
+def clean_domain(value: str) -> str:
+    """« https://youpii.ktekhosting.com/ » -> « youpii.ktekhosting.com ». Refuse le reste."""
+    domain = re.sub(r"^[a-z]+://", "", value.strip().lower()).split("/")[0].strip(".")
+    if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}", domain):
+        raise ProvisionError(f"YOUPII_DOMAINE invalide : « {value} ». Exemple attendu : ktekhosting.com")
+    return domain
 
 
 def redact(command: str) -> str:
