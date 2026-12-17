@@ -1,0 +1,146 @@
+"""Comptes clients : une adresse e-mail et les sites créés avec elle.
+
+Un client qui revient prouve que l'adresse est à lui avec un code à 6 chiffres envoyé
+par e-mail, puis retrouve ses sites pour les modifier.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import smtplib
+import threading
+import time
+from dataclasses import dataclass, field
+from email.message import EmailMessage
+from pathlib import Path
+
+from . import config
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+CODE_TTL = 15 * 60  # validité d'un code
+MAX_TRIES = 5  # essais par code
+MAX_CODES_PER_HOUR = 3  # envois par adresse
+
+_lock = threading.Lock()
+
+
+def clean_email(text: str) -> str | None:
+    email = text.strip().lower()
+    return email if EMAIL_RE.match(email) and len(email) <= 200 else None
+
+
+def accounts_path() -> Path:
+    custom = os.environ.get("YOUPII_COMPTES")
+    return Path(custom) if custom else Path(config.VERSIONS_DIR).resolve().parent / "comptes.json"
+
+
+def _load() -> dict:
+    path = accounts_path()
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def find(email: str) -> dict | None:
+    return _load().get(email)
+
+
+def add_site(email: str, site_id: str) -> None:
+    """Crée le compte au besoin et y range le site (sans doublon)."""
+    with _lock:
+        data = _load()
+        account = data.setdefault(email, {"cree": time.strftime("%Y-%m-%d"), "sites": []})
+        if site_id not in account["sites"]:
+            account["sites"].append(site_id)
+        path = accounts_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
+
+
+# --- Codes de vérification -----------------------------------------------------------------
+
+def _digest(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+@dataclass
+class PendingCode:
+    email: str
+    digest: str  # vide si l'adresse n'a pas de compte : aucun code ne peut alors convenir
+    expires: float
+    tries: int = 0
+
+    def check(self, text: str) -> bool | None:
+        """True si bon, False si faux, None si le code n'est plus utilisable (expiré, trop d'essais)."""
+        if time.time() > self.expires or self.tries >= MAX_TRIES:
+            return None
+        self.tries += 1
+        code = re.sub(r"\D", "", text)
+        return bool(self.digest) and hmac.compare_digest(_digest(code), self.digest)
+
+
+@dataclass
+class CodeLimiter:
+    """Limite les envois par adresse (évite d'inonder une boîte mail)."""
+    sent: dict[str, list[float]] = field(default_factory=dict)
+
+    def allow(self, email: str) -> bool:
+        now = time.time()
+        with _lock:
+            recent = [t for t in self.sent.get(email, []) if now - t < 3600]
+            if len(recent) >= MAX_CODES_PER_HOUR:
+                self.sent[email] = recent
+                return False
+            self.sent[email] = recent + [now]
+            return True
+
+
+def new_code(email: str, exists: bool, send) -> PendingCode:
+    """Envoie un code si le compte existe. Sans compte, rien n'est envoyé mais la réponse
+    au client est la même : on ne révèle pas quelles adresses sont clientes."""
+    if not exists:
+        return PendingCode(email, "", time.time() + CODE_TTL)
+    code = f"{secrets.randbelow(10**6):06d}"
+    send(email, code)
+    return PendingCode(email, _digest(code), time.time() + CODE_TTL)
+
+
+# --- Envoi des e-mails ---------------------------------------------------------------------
+
+def mail_ready() -> bool:
+    return bool(os.environ.get("YOUPII_SMTP_HOST") and os.environ.get("YOUPII_SMTP_FROM"))
+
+
+def send_code_email(email: str, code: str) -> None:
+    """Envoie le code par SMTP (réglages YOUPII_SMTP_*)."""
+    host = os.environ["YOUPII_SMTP_HOST"]
+    tls = os.environ.get("YOUPII_SMTP_TLS", "starttls").lower()  # starttls, ssl ou aucun
+    port = int(os.environ.get("YOUPII_SMTP_PORT") or {"ssl": 465, "aucun": 25}.get(tls, 587))
+    user = os.environ.get("YOUPII_SMTP_USER", "")
+    password = os.environ.get("YOUPII_SMTP_PASSWORD", "")
+
+    msg = EmailMessage()
+    msg["From"] = os.environ["YOUPII_SMTP_FROM"]
+    msg["To"] = email
+    msg["Subject"] = f"Votre code Youpii : {code}"
+    msg.set_content(
+        f"Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpii : {code}\n\n"
+        f"Il est valable {CODE_TTL // 60} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\n"
+        "L'équipe Youpii\n"
+    )
+    smtp_class = smtplib.SMTP_SSL if tls == "ssl" else smtplib.SMTP
+    with smtp_class(host, port, timeout=20) as smtp:
+        if tls == "starttls":
+            smtp.starttls()
+        if user:
+            smtp.login(user, password)
+        smtp.send_message(msg)

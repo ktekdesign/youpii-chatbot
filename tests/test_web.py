@@ -151,3 +151,147 @@ def test_choice_question_is_sent_to_the_page(web):
     web.post(f"/api/sessions/{sid}/messages", json={"texte": "choix"})
     msg = wait(web, sid)["messages"][-1]
     assert msg["choix"] == {"options": ["Accueil", "Contact"], "multiple": True, "autre": True}
+
+
+# --- Comptes : vérification par code envoyé par e-mail ---------------------------------------
+
+@pytest.fixture
+def mails():
+    return []
+
+
+@pytest.fixture
+def web_comptes(web, mails, brief, tmp_path, monkeypatch):
+    monkeypatch.setenv("YOUPII_COMPTES", str(tmp_path / "comptes.json"))
+    return TestClient(create_app(interview_factory=lambda: FakeInterview(brief),
+                                 send_code=lambda email, code: mails.append((email, code))))
+
+
+def say(client, sid, texte):
+    client.post(f"/api/sessions/{sid}/messages", json={"texte": texte})
+    return wait(client, sid)
+
+
+def test_new_client_skips_account_and_gets_one_when_online(web_comptes, brief, monkeypatch, plan):
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    data = wait(web_comptes, sid)
+    assert data["etat"] == "compte" and data["messages"][0]["choix"]["options"] == [webapp.OUI, webapp.NON]
+    data = say(web_comptes, sid, webapp.NON)
+    assert data["etat"] == "entretien" and data["messages"][-1]["texte"].startswith("Bonjour !")
+
+    # Mise en ligne : le site est rangé dans le compte de l'e-mail du brief
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress: parcours.OnlineResult(
+        "https://x.ktekhosting.com", 1, "a", "p", parcours.store(site_id).dir))
+    data = say(web_comptes, sid, "go")
+    (parcours.store(data["site"]).dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    web_comptes.post(f"/api/sessions/{sid}/mettre-en-ligne")
+    wait(web_comptes, sid)
+    assert comptes.find(brief.coordonnees.email.lower())["sites"] == [data["site"]]
+
+
+def test_returning_client_verifies_code_then_edits_site(web_comptes, mails, plan, brief):
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    parcours.store("studio").save(plan)
+    (parcours.store("studio").dir / "brief.json").write_text(brief.model_dump_json(), encoding="utf-8")
+    comptes.add_site("ama@exemple.bj", "studio")
+
+    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    data = say(web_comptes, sid, "pas-une-adresse")
+    assert "pas valide" in data["messages"][-1]["texte"]
+    data = say(web_comptes, sid, " Ama@Exemple.bj ")
+    assert mails and mails[-1][0] == "ama@exemple.bj"
+    code = mails[-1][1]
+    assert code not in str(data)  # le code n'apparaît jamais dans la conversation
+
+    wrong = "000000" if code != "000000" else "111111"
+    data = say(web_comptes, sid, wrong)
+    assert "ne correspond pas" in data["messages"][-1]["texte"] and not data["compte"]
+    data = say(web_comptes, sid, code)
+    assert data["compte"] == "ama@exemple.bj"
+    options = data["messages"][-1]["choix"]["options"]
+    assert options == [f"Modifier {brief.nom}", webapp.NOUVEAU_SITE]
+
+    data = say(web_comptes, sid, options[0])
+    assert data["etat"] == "apercu" and data["site"] == "studio" and data["version"] == 1
+    assert web_comptes.get(f"/apercu/{sid}/accueil").status_code == 200
+    assert say(web_comptes, sid, "Changez le nom")["version"] == 2
+
+
+def test_unknown_email_gets_same_answer_and_no_mail(web_comptes, mails):
+    from youpii.web import app as webapp
+
+    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    data = say(web_comptes, sid, "inconnu@exemple.bj")
+    assert not mails and "Si un compte existe" in data["messages"][-1]["texte"]
+    data = say(web_comptes, sid, "123456")
+    assert "ne correspond pas" in data["messages"][-1]["texte"]
+    data = say(web_comptes, sid, webapp.SANS_COMPTE)
+    assert data["etat"] == "entretien" and not data["compte"]
+
+
+def test_code_attempts_and_sending_are_limited(web_comptes, mails):
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    comptes.add_site("ama@exemple.bj", "studio")
+    sid = web_comptes.post("/api/sessions", json={}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.OUI)
+    say(web_comptes, sid, "ama@exemple.bj")
+    code = mails[-1][1]
+    for _ in range(comptes.MAX_TRIES):
+        say(web_comptes, sid, "999999" if code != "999999" else "888888")
+    data = say(web_comptes, sid, code)  # même le bon code est refusé après trop d'essais
+    assert "plus valable" in data["messages"][-1]["texte"] and not data["compte"]
+    say(web_comptes, sid, webapp.RENVOYER)
+    data = say(web_comptes, sid, webapp.RENVOYER)
+    assert len(mails) == comptes.MAX_CODES_PER_HOUR
+    say(web_comptes, sid, webapp.RENVOYER)
+    data = wait(web_comptes, sid)
+    assert "Trop de codes" in data["messages"][-1]["texte"] and len(mails) == comptes.MAX_CODES_PER_HOUR
+
+
+def test_code_email_goes_through_smtp(monkeypatch):
+    from youpii import comptes
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            sent.append(("connect", host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self):
+            sent.append(("starttls",))
+
+        def login(self, user, password):
+            sent.append(("login", user))
+
+        def send_message(self, msg):
+            sent.append(("send", msg["To"], msg["Subject"], msg.get_content()))
+
+    monkeypatch.setattr(comptes.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("YOUPII_SMTP_HOST", "mail.exemple.bj")
+    monkeypatch.setenv("YOUPII_SMTP_FROM", "Youpii <no-reply@exemple.bj>")
+    monkeypatch.setenv("YOUPII_SMTP_USER", "u")
+    monkeypatch.delenv("YOUPII_SMTP_TLS", raising=False)
+    monkeypatch.delenv("YOUPII_SMTP_PORT", raising=False)
+    assert comptes.mail_ready()
+    comptes.send_code_email("ama@exemple.bj", "123456")
+    assert sent[0] == ("connect", "mail.exemple.bj", 587) and sent[1] == ("starttls",)
+    assert sent[-1][1] == "ama@exemple.bj" and "123456" in sent[-1][2] and "123456" in sent[-1][3]

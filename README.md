@@ -131,6 +131,19 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
   (les sites générés restent dans `versions/`).
 - Pour l'ouvrir au public : derrière Nginx/Apache en HTTPS, avec le code d'accès.
 
+### Comptes clients
+
+Quand l'envoi d'e-mails est réglé (`YOUPII_SMTP_HOST`, `YOUPII_SMTP_FROM`, voir
+`deploy/youpii.env.exemple`), le chat commence par « Avez-vous déjà un compte ? ».
+Si oui, le client donne son e-mail et reçoit un code à 6 chiffres (valable 15 minutes,
+5 essais, 3 envois par heure et par adresse). Une fois vérifié, il choisit l'un de ses
+sites pour le modifier, puis le remet en ligne, ou en crée un nouveau. La réponse est
+la même que l'adresse ait un compte ou non, et aucun e-mail n'est envoyé sans compte.
+
+Le compte est créé à la première mise en ligne, avec l'e-mail vérifié ou, à défaut,
+celui donné pendant l'entretien. Les comptes sont dans `comptes.json`, à côté du
+dossier des versions (ou `YOUPII_COMPTES`).
+
 ## Mise en production (VPS ISPConfig)
 
 Le chat tourne sur le même VPS qu'ISPConfig : un service `youpii` écoute sur
@@ -280,4 +293,4 @@ modèle dans le même appel. Il suffit de retirer `fallbacks` et `betas` dans
 - Le menu du site s'appuie sur la navigation par défaut du thème.
 - La page Boutique présente les offres avec commande par WhatsApp ; le paiement en ligne (WooCommerce) viendra plus tard.
 - La mise en ligne n'a pas encore été essayée sur un vrai ISPConfig ni un vrai compte Cloudflare.
-- À venir : comptes clients, quotas, paiement Mobile Money.
+- À venir : quotas, paiement Mobile Money, regrouper les sites d'un compte sous un même client ISPConfig.
