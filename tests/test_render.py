@@ -154,3 +154,19 @@ def test_tint_mixes_with_white():
 
     assert tint("#000000") == "#E6E6E6"
     assert tint("#1D4E89", 0) == "#1D4E89"
+
+
+def test_light_header_and_square_corners(plan):
+    from youpii.render import render_footer, render_header
+
+    plan.style.entete = "clair"
+    plan.style.coins = "droits"
+    assert '"className":"yp-header yp-header--clair"' in render_header(plan)
+    assert "yp-footer--clair" in render_footer(plan, 2026)
+    styles = global_styles(plan)
+    assert "--yp-k:.25" in styles["styles"]["css"]
+    assert styles["styles"]["elements"]["button"]["border"]["radius"] == "6px"
+
+
+def test_old_brief_without_reference_still_loads(brief):
+    assert brief.site_reference == ""

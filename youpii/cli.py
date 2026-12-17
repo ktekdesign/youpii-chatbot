@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import argparse
+
+import httpx
 import logging
 import os
 import sys
@@ -159,7 +161,7 @@ def cmd_apercu(args) -> None:
     from datetime import date
 
     from .plan import is_remote, iter_images
-    from .render import FONTS, GOOGLE_FONTS, render_footer, render_header, render_site, site_whatsapp, soft_background
+    from .render import FONTS, GOOGLE_FONTS, render_footer, render_header, render_site, site_whatsapp, soft_background, style_css
 
     number, plan = _latest(args.site)
     for img in iter_images(plan):  # photos locales : chemin utilisable par le navigateur
@@ -176,7 +178,7 @@ def cmd_apercu(args) -> None:
         "main": plan.style.couleur_principale,
         "second": plan.style.couleur_secondaire,
         "soft": soft_background(plan.style.couleur_principale),
-    } + (THEME_DIR / "assets" / "youpii.css").read_text(encoding="utf-8")
+    } + (THEME_DIR / "assets" / "youpii.css").read_text(encoding="utf-8") + style_css(plan)
     fonts_link = f"https://fonts.googleapis.com/css2?{GOOGLE_FONTS[plan.style.ambiance]}&display=swap"
 
     whatsapp = site_whatsapp(plan)
@@ -306,6 +308,8 @@ def main(argv: list[str] | None = None) -> None:
         args.func(args)
     except (YoupiiError, WordPressError, ValueError, FileNotFoundError) as err:
         sys.exit(f"Erreur : {err}")
+    except httpx.HTTPError as err:
+        sys.exit(f"Erreur : impossible de joindre le site ({err}). Vérifiez l'adresse et que le site est démarré.")
 
 
 if __name__ == "__main__":

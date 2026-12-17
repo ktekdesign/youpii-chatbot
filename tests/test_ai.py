@@ -156,3 +156,28 @@ def test_donations_kept_for_an_ngo(brief, plan):
     from youpii.ai import remove_off_topic
 
     assert "faire-un-don" in [p.slug for p in remove_off_topic(plan, brief).pages]
+
+
+def test_reference_site_is_analyzed_and_guides_generation(brief, plan):
+    brief.site_reference = "www.exemple-agence.bj"
+    client = FakeClient(
+        responses=[text_response("- ambiance : moderne\n- en-tête : sombre\n- coins : arrondis")],
+        beta_responses=[text_response(plan.model_dump_json())],
+    )
+    ai.generate_plan(brief, client=client)
+    analyse = client.messages.calls[0]
+    assert analyse["tools"][0]["type"] == "web_fetch_20260318"
+    assert "https://www.exemple-agence.bj" in analyse["messages"][0]["content"]
+    prompt = client.beta.messages.calls[0]["messages"][0]["content"]
+    assert "Inspiration visuelle" in prompt and "en-tête : sombre" in prompt
+
+
+def test_unreachable_reference_site_is_ignored(brief, plan):
+    brief.site_reference = "https://introuvable.test"
+    client = FakeClient(responses=[text_response("INDISPONIBLE")], beta_responses=[text_response(plan.model_dump_json())])
+    ai.generate_plan(brief, client=client)
+    assert "Inspiration visuelle" not in client.beta.messages.calls[0]["messages"][0]["content"]
+
+
+def test_interview_asks_for_a_reference_site():
+    assert "site web que le client aime" in ai.INTERVIEW_SYSTEM

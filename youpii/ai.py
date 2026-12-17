@@ -51,7 +51,9 @@ Sujets à aborder, dans cet ordre, sans en sauter aucun :
 9. Couleurs souhaitées (par exemple celles du logo)
 10. Pages souhaitées sur le site. Propose des pages adaptées à l'activité ; ne propose une page \
 « Faire un don » qu'à une ONG.
-11. Photos : dis que le client pourra les envoyer plus tard
+11. Un site web que le client aime (son adresse), pour s'inspirer du style. C'est facultatif : \
+explique que cela aide à faire un site à son goût.
+12. Photos : dis que le client pourra les envoyer plus tard
 Le client peut répondre « je ne sais pas » ou « passer » : note alors le champ vide et continue.
 
 Réponses vagues :
@@ -65,7 +67,7 @@ Règles :
 - N'invente jamais une information. N'enregistre que ce que le client a dit ou choisi.
 - Demande les numéros de téléphone avec l'indicatif du pays. Au Bénin, les numéros ont \
 10 chiffres et commencent par 01 (ex. +229 01 97 00 00 00).
-- Appelle l'outil terminer_entretien seulement quand les 11 sujets ont été abordés, \
+- Appelle l'outil terminer_entretien seulement quand les 12 sujets ont été abordés, \
 ou si le client demande à terminer.
 - Si l'outil renvoie une erreur, explique simplement le problème au client et pose la question pour le corriger."""
 
@@ -109,6 +111,9 @@ Mobile Money est connu. Jamais pour une entreprise.
 - Images : utilise d'abord les photos du client (url). Sinon laisse url vide et donne des \
 mots-clés en anglais dans recherche, qui montrent l'Afrique de l'Ouest quand c'est pertinent \
 (ex. « african tailor workshop »).
+- Si une « Inspiration visuelle » est fournie, suis-la pour style.ambiance, style.entete, \
+style.coins, le ton des textes et, si le client n'a pas donné ses couleurs, les couleurs. \
+Ne copie jamais les textes, images ou noms de ce site.
 - Couleurs : celles demandées par le client si possible, sinon des couleurs adaptées au secteur, \
 toujours au format #RRGGBB, avec un bon contraste sur fond blanc."""
 
@@ -215,8 +220,52 @@ def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
 
 
 def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None) -> SitePlan:
+    client = client or _client()
     prompt = "Voici le brief du client, au format JSON :\n\n" + brief.model_dump_json(indent=2)
-    return remove_off_topic(_plan_call(client or _client(), BUILD_SYSTEM, prompt), brief)
+    if brief.site_reference.strip():
+        notes = analyze_reference(brief.site_reference.strip(), client)
+        if notes:
+            prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + notes
+    return remove_off_topic(_plan_call(client, BUILD_SYSTEM, prompt), brief)
+
+
+REFERENCE_SYSTEM = """Tu es directeur artistique. Ouvre le site web indiqué avec l'outil web_fetch \
+et décris son style visuel en 6 lignes courtes maximum, en français :
+- ambiance : moderne, classique ou chaleureux
+- en-tête : sombre ou clair
+- coins : arrondis ou droits
+- couleurs dominantes (codes #RRGGBB si visibles)
+- type de bannière d'accueil (grande photo, couleur unie, dégradé...)
+- ton des textes (sobre, dynamique, institutionnel...)
+Ne recopie aucun texte du site. Si le site ne s'ouvre pas, réponds seulement : INDISPONIBLE."""
+
+
+def analyze_reference(url: str, client: anthropic.Anthropic) -> str:
+    """Résume le style d'un site que le client aime. Chaîne vide si le site est inaccessible."""
+    if not re.match(r"^https?://", url):
+        url = "https://" + url
+    messages: list = [{"role": "user", "content": f"Site à analyser : {url}"}]
+    try:
+        for _ in range(3):  # l'outil serveur peut demander de poursuivre (pause_turn)
+            response = client.messages.create(
+                model=config.BUILD_MODEL,
+                max_tokens=2000,
+                system=REFERENCE_SYSTEM,
+                tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 2}],
+                output_config={"effort": "low"},
+                messages=messages,
+            )
+            if response.stop_reason != "pause_turn":
+                break
+            messages = [*messages, {"role": "assistant", "content": response.content}]
+    except anthropic.APIError as err:
+        log.warning("analyse du site de référence impossible : %s", err)
+        return ""
+    if response.stop_reason in ("refusal", "pause_turn"):
+        return ""
+    text = "".join(b.text for b in response.content if b.type == "text").strip()
+    log.info("reference %s", usage_summary(response))
+    return "" if not text or "INDISPONIBLE" in text else text
 
 
 DON_WORDS = re.compile(r"\b(dons?|donner|donation|soutenir|soutenez)\b", re.IGNORECASE)

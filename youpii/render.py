@@ -603,10 +603,10 @@ def render_header(plan: SitePlan) -> str:
     ]
     return group(
         [group(inner, full=False, class_name="yp-header-in", layout={"type": "flex", "flexWrap": "nowrap"})],
-        background=SOMBRE,
-        text=CLAIR,
+        background=SOMBRE if plan.style.entete == "sombre" else CLAIR,
+        text=CLAIR if plan.style.entete == "sombre" else SOMBRE,
         style={},
-        class_name="yp-header",
+        class_name="yp-header" if plan.style.entete == "sombre" else "yp-header yp-header--clair",
     )
 
 
@@ -632,9 +632,9 @@ def render_footer(plan: SitePlan, year: int) -> str:
             columns(cols, class_name="yp-footer-cols"),
             paragraph(f"© {year} {plan.nom}. Tous droits réservés.", class_name="yp-footer-bas"),
         ],
-        background=SOMBRE,
+        background=SOMBRE if plan.style.entete == "sombre" else DOUX,
         style={},
-        class_name="yp-footer",
+        class_name="yp-footer" if plan.style.entete == "sombre" else "yp-footer yp-footer--clair",
     )
 
 
@@ -693,6 +693,11 @@ def site_whatsapp(plan: SitePlan) -> str:
     return ""
 
 
+def style_css(plan: SitePlan) -> str:
+    """CSS propre au site, ajouté aux styles globaux (et à l'aperçu)."""
+    return ":root{--yp-k:.25;--yp-round:6px}" if plan.style.coins == "droits" else ""
+
+
 def global_styles(plan: SitePlan) -> dict:
     """Styles globaux à envoyer à WordPress : palette du client et polices."""
     fonts = FONTS[plan.style.ambiance]
@@ -713,13 +718,14 @@ def global_styles(plan: SitePlan) -> dict:
         "styles": {
             "color": {"text": "#3A4252", "background": "#FFFFFF"},
             "typography": {"fontFamily": fonts["texte"], "fontSize": "1.0625rem", "lineHeight": "1.65"},
+            "css": style_css(plan),
             "elements": {
                 "heading": {"typography": {"fontFamily": fonts["titres"]}, "color": {"text": f"var(--wp--preset--color--{SOMBRE})"}},
                 "h1": {"typography": {"fontSize": "clamp(2.4rem, 5.5vw, 3.8rem)", "fontWeight": "800", "lineHeight": "1.08", "letterSpacing": "-0.02em"}},
                 "h2": {"typography": {"fontSize": "clamp(1.8rem, 3.6vw, 2.6rem)", "fontWeight": "800", "lineHeight": "1.15", "letterSpacing": "-0.01em"}},
                 "h3": {"typography": {"fontSize": "1.25rem", "fontWeight": "700"}},
                 "button": {
-                    "border": {"radius": "999px"},
+                    "border": {"radius": "6px" if plan.style.coins == "droits" else "999px"},
                     "typography": {"fontWeight": "700"},
                     "color": {
                         "background": f"var(--wp--preset--color--{SECONDAIRE})",

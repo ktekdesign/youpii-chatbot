@@ -257,6 +257,8 @@ class Style(BaseModel):
     couleur_principale: str = Field(description="Couleur hexadécimale, ex. « #1F7A4D ».")
     couleur_secondaire: str = Field(description="Couleur hexadécimale, ex. « #F2B705 ».")
     ambiance: Literal["moderne", "classique", "chaleureux"]
+    entete: Literal["sombre", "clair"] = Field(default="sombre", description="En-tête et pied de page sombres ou clairs.")
+    coins: Literal["arrondis", "droits"] = Field(default="arrondis", description="Cartes et boutons arrondis ou droits.")
 
     @field_validator("couleur_principale", "couleur_secondaire")
     @classmethod
@@ -330,4 +332,5 @@ class Brief(BaseModel):
     langue: Literal["fr", "en"]
     pages_souhaitees: list[str]
     photos: list[str] = Field(description="URL des photos envoyées par le client.")
+    site_reference: str = Field(default="", description="Adresse d'un site web que le client aime, pour s'inspirer du style.")
     autres_informations: str
