@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.0');
+define('YOUPII_THEME_VERSION', '0.4.1');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -64,8 +64,8 @@ add_action('init', function () {
     // pour ne rien perdre si l'e-mail ne part pas.
     register_post_type('youpii_message', [
         'labels' => [
-            'name' => __('Messages reçus', 'youpii'),
-            'singular_name' => __('Message reçu', 'youpii'),
+            'name' => youpii_theme_t('messages'),
+            'singular_name' => youpii_theme_t('message'),
         ],
         'public' => false,
         'show_ui' => true,
@@ -88,6 +88,21 @@ add_action('enqueue_block_assets', function () {
     wp_enqueue_style('youpii', get_theme_file_uri('assets/youpii.css'), [], YOUPII_THEME_VERSION);
 });
 
+// Textes du thème dans la langue du site (français, anglais, portugais).
+function youpii_theme_t($key) {
+    static $texts = [
+        'fr' => ['messages' => 'Messages reçus', 'message' => 'Message reçu', 'whatsapp' => 'Écrire sur WhatsApp',
+                 'sujet' => '[%s] Nouveau message de %s', 'nom' => 'Nom', 'tel' => 'Téléphone', 'email' => 'E-mail'],
+        'en' => ['messages' => 'Messages received', 'message' => 'Message received', 'whatsapp' => 'Chat on WhatsApp',
+                 'sujet' => '[%s] New message from %s', 'nom' => 'Name', 'tel' => 'Phone', 'email' => 'Email'],
+        'pt' => ['messages' => 'Mensagens recebidas', 'message' => 'Mensagem recebida', 'whatsapp' => 'Escrever no WhatsApp',
+                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail'],
+    ];
+    $lang = substr(function_exists('get_locale') ? get_locale() : 'fr_FR', 0, 2);
+    $set = isset($texts[$lang]) ? $texts[$lang] : $texts['fr'];
+    return $set[$key];
+}
+
 // Bouton WhatsApp flottant, sur toutes les pages.
 add_action('wp_footer', function () {
     $number = get_option('youpii_whatsapp', '');
@@ -97,7 +112,7 @@ add_action('wp_footer', function () {
     printf(
         '<a class="yp-wa" href="%s" target="_blank" rel="noopener" aria-label="%s">%s</a>',
         esc_url('https://wa.me/' . $number),
-        esc_attr__('Écrire sur WhatsApp', 'youpii'),
+        esc_attr(youpii_theme_t('whatsapp')),
         youpii_theme_chat_icon()
     );
 });
@@ -148,8 +163,9 @@ function youpii_theme_contact(WP_REST_Request $request) {
     set_transient($key, $count + 1, HOUR_IN_SECONDS);
 
     $site = wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES);
-    $subject = sprintf('[%s] Nouveau message de %s', $site, $nom);
-    $body = "Nom : $nom\nTéléphone : $tel\nE-mail : $email\n\n$message\n";
+    $subject = sprintf(youpii_theme_t('sujet'), $site, $nom);
+    $body = youpii_theme_t('nom') . " : $nom\n" . youpii_theme_t('tel') . " : $tel\n"
+        . youpii_theme_t('email') . " : $email\n\n$message\n";
 
     wp_insert_post([
         'post_type' => 'youpii_message',

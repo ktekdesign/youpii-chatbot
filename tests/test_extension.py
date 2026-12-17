@@ -36,3 +36,15 @@ def test_every_icon_has_css():
     css = (HERE.parent / "youpii" / "wordpress_theme" / "youpii" / "assets" / "youpii.css").read_text(encoding="utf-8")
     for name in ICONES:
         assert f".yp-i-{name}," in css
+
+
+@pytest.mark.skipif(not shutil.which("php"), reason="PHP absent")
+def test_theme_texts_follow_wordpress_language():
+    def run(locale):
+        return subprocess.run(["php", str(HERE / "php" / "locale_stub.php"), locale],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    assert run("en_US") == "Chat on WhatsApp|Messages received"
+    assert run("pt_PT") == "Escrever no WhatsApp|Mensagens recebidas"
+    assert run("fr_FR") == "Écrire sur WhatsApp|Messages reçus"
+    assert run("de_DE") == "Écrire sur WhatsApp|Messages reçus"
