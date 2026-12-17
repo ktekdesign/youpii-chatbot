@@ -1,6 +1,6 @@
 [project]
 name = "youpii"
-version = "0.5.0"
+version = "0.6.0"
 description = "Prototype de Youpii : création de sites WordPress par conversation"
 requires-python = ">=3.10"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+captures = ["playwright>=1.45"]
 
 [project.scripts]
 youpii = "youpii.cli:main"

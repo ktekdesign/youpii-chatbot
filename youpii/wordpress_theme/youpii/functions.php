@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.3.3');
+define('YOUPII_THEME_VERSION', '0.4.0');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -43,6 +43,16 @@ add_action('init', function () {
             return array_key_exists($value, YOUPII_THEME_FONTS) ? $value : 'moderne';
         },
     ]);
+    // Paramètres du lien Google Fonts choisis par Youpii (ex. family=Lora:wght@400;700&family=Inter:wght@400;600).
+    register_setting('general', 'youpii_fonts', [
+        'type' => 'string',
+        'default' => '',
+        'show_in_rest' => true,
+        'sanitize_callback' => function ($value) {
+            $value = (string) $value;
+            return preg_match('/^[A-Za-z0-9+:;@&=,.]{0,300}$/', $value) ? $value : '';
+        },
+    ]);
     register_setting('general', 'youpii_email_contact', [
         'type' => 'string',
         'default' => '',
@@ -69,8 +79,11 @@ add_action('init', function () {
 
 // Feuille de style Youpii et polices, sur le site et dans l'éditeur.
 add_action('enqueue_block_assets', function () {
-    $ambiance = get_option('youpii_ambiance', 'moderne');
-    $family = YOUPII_THEME_FONTS[$ambiance] ?? YOUPII_THEME_FONTS['moderne'];
+    $family = get_option('youpii_fonts', '');
+    if ($family === '') {
+        $ambiance = get_option('youpii_ambiance', 'moderne');
+        $family = YOUPII_THEME_FONTS[$ambiance] ?? YOUPII_THEME_FONTS['moderne'];
+    }
     wp_enqueue_style('youpii-fonts', 'https://fonts.googleapis.com/css2?' . $family . '&display=swap', [], null);
     wp_enqueue_style('youpii', get_theme_file_uri('assets/youpii.css'), [], YOUPII_THEME_VERSION);
 });

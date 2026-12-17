@@ -253,12 +253,45 @@ SECTION_TYPES = [
 # --- Plan complet ------------------------------------------------------------
 
 
+# Polices proposées (Google Fonts). Titres : caractère ; texte : lisibilité.
+POLICES_TITRES = Literal[
+    "", "Poppins", "Montserrat", "Raleway", "Outfit", "Space Grotesk", "Oswald", "Bebas Neue",
+    "Playfair Display", "DM Serif Display", "Lora", "Merriweather", "Nunito", "Fredoka",
+]
+POLICES_TEXTE = Literal["", "Inter", "Open Sans", "Lato", "Roboto", "DM Sans", "Source Sans 3", "Nunito", "Poppins", "Lora"]
+
+
 class Style(BaseModel):
     couleur_principale: str = Field(description="Couleur hexadécimale, ex. « #1F7A4D ».")
     couleur_secondaire: str = Field(description="Couleur hexadécimale, ex. « #F2B705 ».")
     ambiance: Literal["moderne", "classique", "chaleureux"]
     entete: Literal["sombre", "clair"] = Field(default="sombre", description="En-tête et pied de page sombres ou clairs.")
     coins: Literal["arrondis", "droits"] = Field(default="arrondis", description="Cartes et boutons arrondis ou droits.")
+    couleur_fonce: str = Field(
+        default="#0B0F19",
+        description="Couleur des fonds sombres (en-tête, bannières, pied de page). Très foncée : "
+        "noir bleuté, bleu nuit, vert forêt, bordeaux, brun...",
+    )
+    police_titres: POLICES_TITRES = Field(default="", description="Police des titres. Vide = selon l'ambiance.")
+    police_texte: POLICES_TEXTE = Field(default="", description="Police du texte. Vide = selon l'ambiance.")
+    accroche: Literal["photo", "centre", "partage", "couleur"] = Field(
+        default="photo",
+        description="Bannière d'accueil : photo (grande photo assombrie, texte à gauche), centre (grande "
+        "photo, texte centré), partage (fond clair, texte à gauche et photo à droite), couleur (aplat ou "
+        "dégradé de couleur, sans photo).",
+    )
+    cartes: Literal["ombre", "bordure", "teinte"] = Field(
+        default="ombre", description="Cartes : blanches avec ombre, avec simple bordure, ou sur fond teinté."
+    )
+    boutons: Literal["degrade", "plein"] = Field(default="degrade", description="Boutons en dégradé ou en couleur unie.")
+    titres: Literal["normal", "majuscules"] = Field(default="normal", description="Titres en casse normale ou en majuscules.")
+
+    @field_validator("couleur_fonce")
+    @classmethod
+    def _dark(cls, value: str) -> str:
+        if not HEX_COLOR.match(value):
+            raise ValueError(f"couleur invalide : {value!r} (attendu #RRGGBB)")
+        return value.upper()
 
     @field_validator("couleur_principale", "couleur_secondaire")
     @classmethod

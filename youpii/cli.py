@@ -75,21 +75,19 @@ def cmd_entretien(args) -> bool:
 
 
 def cmd_generer(args) -> None:
-    from .ai import generate_plan
-
+    from .ai import analyze_reference, choose_photo, generate_plan
     from .images import fill_stock_images, provider_name
 
-    from .ai import analyze_reference
-
     brief = Brief.model_validate_json(Path(args.brief).read_text(encoding="utf-8"))
-    notes = ""
+    design = None
     if brief.site_reference.strip():
         print(f"Analyse du style de {brief.site_reference.strip()}...")
-        notes = analyze_reference(brief.site_reference.strip())
-        print("Style du site de référence :\n" + notes if notes else "Site de référence inaccessible : style par défaut.")
-    plan = generate_plan(brief, notes=notes)
+        design = analyze_reference(brief.site_reference.strip())
+        print("Style repris du site de référence :\n" + design.describe() if design
+              else "Site de référence inaccessible : style adapté à l'activité.")
+    plan = generate_plan(brief, design=design)
     store = _store(args.site)
-    found = fill_stock_images(plan, store.dir / "medias")
+    found = fill_stock_images(plan, store.dir / "medias", choose=choose_photo, context=brief.activite)
     if not provider_name():
         print("Attention : aucune clé PIXABAY_API_KEY, le site sera sans photos (voir README).")
     elif found:
@@ -116,11 +114,15 @@ def cmd_retour(args) -> None:
 
 
 def cmd_images(args) -> None:
+    from .ai import choose_photo
     from .images import fill_stock_images
+    from .plan import Brief
 
     _, plan = _latest(args.site)
     store = _store(args.site)
-    found = fill_stock_images(plan, store.dir / "medias")
+    brief_path = store.dir / "brief.json"
+    activity = Brief.model_validate_json(brief_path.read_text(encoding="utf-8")).activite if brief_path.exists() else ""
+    found = fill_stock_images(plan, store.dir / "medias", choose=choose_photo, context=activity)
     if not found:
         print("Aucune image ajoutée (clé PIXABAY_API_KEY absente, ou rien à chercher).")
         return

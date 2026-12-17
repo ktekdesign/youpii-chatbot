@@ -82,10 +82,12 @@ p.yp-eyebrow.has-text-align-center{display:flex;justify-content:center}
 
 /* ---------- Bannière d'accueil ---------- */
 .yp-hero{position:relative;overflow:hidden;isolation:isolate;min-height:min(88vh,860px);display:flex;align-items:center}
-.yp-hero .wp-block-cover__background{background:linear-gradient(100deg,rgba(11,15,25,.94) 0%,rgba(11,15,25,.78) 45%,rgba(11,15,25,.35) 100%)!important;opacity:1!important}
+.yp-hero .wp-block-cover__background{background:linear-gradient(100deg,color-mix(in srgb,var(--yp-dark) 94%,transparent) 0%,color-mix(in srgb,var(--yp-dark) 78%,transparent) 45%,color-mix(in srgb,var(--yp-dark) 35%,transparent) 100%)!important;opacity:1!important}
 .yp-hero .wp-block-cover__inner-container{max-width:1160px;width:100%;margin:0 auto}
 .yp-hero .yp-hero-text{max-width:680px;margin-left:max(0px,calc((100% - 1160px) / 2))!important;margin-right:auto!important}
-.yp-hero--plein .yp-hero-text{margin-left:0!important}
+.yp-hero--plein{flex-direction:column;justify-content:center;align-items:stretch}
+.yp-hero--plein .yp-hero-text{width:100%;max-width:1160px!important;margin-left:auto!important;margin-right:auto!important}
+.yp-hero--plein .yp-hero-text>*{max-width:680px}
 .yp-hero h1{color:#fff!important;font-size:clamp(2.6rem,6vw,4.4rem)!important;line-height:1.05!important;margin:0 0 .4em!important}
 .yp-hero .yp-lead{color:rgba(255,255,255,.82)!important;font-size:clamp(1.1rem,1.8vw,1.3rem)!important}
 .yp-hero .yp-eyebrow{color:var(--yp-second)}
@@ -101,6 +103,24 @@ p.yp-eyebrow.has-text-align-center{display:flex;justify-content:center}
 .yp-chips li::before{width:1.05em;height:1.05em;color:var(--yp-main)}
 .yp-hero .yp-chips li{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(6px)}
 .yp-hero .yp-chips li::before{color:var(--yp-second)}
+
+/* Variantes de la bannière d'accueil (style.accroche) */
+.yp-hero--centre .wp-block-cover__background{background:linear-gradient(180deg,color-mix(in srgb,var(--yp-dark) 55%,transparent),color-mix(in srgb,var(--yp-dark) 80%,transparent))!important}
+.yp-hero--centre .yp-hero-text{max-width:820px;margin-left:auto!important;margin-right:auto!important;text-align:center}
+.yp-hero--centre .yp-eyebrow{justify-content:center}
+.yp-hero--centre .wp-block-buttons,.yp-hero--centre .yp-chips{justify-content:center}
+.yp-hero--couleur{background:radial-gradient(900px 480px at 90% 0%,color-mix(in srgb,var(--yp-second) 40%,transparent),transparent 60%),var(--yp-grad)!important}
+.yp-hero--couleur .yp-eyebrow{color:#fff!important;opacity:.85}
+.yp-hero--couleur .yp-btn-grad .wp-block-button__link{background:#fff!important;color:var(--yp-main-dark)!important}
+.yp-hero--partage{min-height:min(78vh,760px);color:var(--yp-text)}
+.yp-hero--partage h1{color:var(--yp-dark)!important}
+.yp-hero--partage .yp-lead{color:var(--yp-muted)!important}
+.yp-hero--partage .yp-eyebrow{color:var(--yp-main)}
+.yp-hero--partage .yp-hero-text{margin-left:0!important;max-width:620px}
+.yp-hero--partage .is-style-outline .wp-block-button__link{color:var(--yp-dark)!important}
+.yp-hero--partage .yp-chips li{background:#fff;color:var(--yp-dark);border:0;box-shadow:var(--yp-shadow);backdrop-filter:none}
+.yp-hero--partage .yp-chips li::before{color:var(--yp-main)}
+.yp-hero--partage .yp-photo img{aspect-ratio:4/4.2}
 
 /* ---------- Bandeau des pages intérieures ---------- */
 .yp-banner{position:relative;overflow:hidden;isolation:isolate;
@@ -216,7 +236,7 @@ p.yp-eyebrow.has-text-align-center{display:flex;justify-content:center}
 .yp-footer p{margin-top:0!important;margin-bottom:.6rem!important}
 .yp-footer a{color:#D0D5DD!important;text-decoration:none}
 .yp-footer a:hover{color:var(--yp-second)!important}
-.yp-footer .yp-logo{font-size:1.5rem;margin:0 0 .8rem!important}
+.yp-footer .yp-logo{font-size:1.5rem;margin:0 0 .8rem!important;white-space:normal;overflow-wrap:anywhere}
 .yp-footer-links{list-style:none;padding:0!important;margin:0!important}
 .yp-footer-links li{padding:.3rem 0}
 .yp-footer .wp-block-buttons{margin-top:1.2rem!important}

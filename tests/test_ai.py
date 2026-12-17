@@ -158,25 +158,84 @@ def test_donations_kept_for_an_ngo(brief, plan):
     assert "faire-un-don" in [p.slug for p in remove_off_topic(plan, brief).pages]
 
 
-def test_reference_site_is_analyzed_and_guides_generation(brief, plan):
+DESIGN = {
+    "couleur_principale": "#C2410C", "couleur_secondaire": "#FACC15", "couleur_fonce": "#1C1917",
+    "ambiance": "classique", "entete": "clair", "coins": "droits", "police_titres": "Playfair Display",
+    "police_texte": "Lato", "accroche": "partage", "cartes": "bordure", "boutons": "plein",
+    "titres": "majuscules", "notes": "Site sobre et lumineux, beaucoup de blanc.",
+}
+
+
+def test_reference_site_is_analyzed_and_applied(brief, plan, monkeypatch):
+    import json
+
+    from youpii import reference
+
+    facts = reference.ReferenceFacts(url="https://www.exemple-agence.bj", colors=["#C2410C"],
+                                     google_fonts=["Playfair Display"], screenshots=[b"jpeg1", b"jpeg2"])
+    monkeypatch.setattr(reference, "fetch", lambda url: facts)
     brief.site_reference = "www.exemple-agence.bj"
-    client = FakeClient(
-        responses=[text_response("- ambiance : moderne\n- en-tête : sombre\n- coins : arrondis")],
-        beta_responses=[text_response(plan.model_dump_json())],
-    )
-    ai.generate_plan(brief, client=client)
+    brief.couleurs_souhaitees = ""
+    client = FakeClient(responses=[text_response(json.dumps(DESIGN))],
+                        beta_responses=[text_response(plan.model_dump_json())])
+    result = ai.generate_plan(brief, client=client)
+
     analyse = client.messages.calls[0]
-    assert analyse["tools"][0]["type"] == "web_fetch_20260318"
-    assert "https://www.exemple-agence.bj" in analyse["messages"][0]["content"]
+    blocks = analyse["messages"][0]["content"]
+    assert [b["type"] for b in blocks] == ["image", "image", "text"]
+    assert "#C2410C" in blocks[-1]["text"] and "Playfair Display" in blocks[-1]["text"]
+    assert analyse["output_config"]["format"]["type"] == "json_schema"
     prompt = client.beta.messages.calls[0]["messages"][0]["content"]
-    assert "Inspiration visuelle" in prompt and "en-tête : sombre" in prompt
+    assert "Inspiration visuelle" in prompt and "accroche : partage" in prompt
+    # Le style du site aimé est appliqué tel quel, couleurs comprises.
+    st = result.style
+    assert (st.accroche, st.police_titres, st.cartes, st.couleur_principale, st.couleur_fonce) == (
+        "partage", "Playfair Display", "bordure", "#C2410C", "#1C1917")
 
 
-def test_unreachable_reference_site_is_ignored(brief, plan):
+def test_client_colors_win_over_reference(brief, plan, monkeypatch):
+    import json
+
+    from youpii import reference
+
+    monkeypatch.setattr(reference, "fetch", lambda url: reference.ReferenceFacts(url=url, colors=["#C2410C"]))
+    brief.site_reference = "exemple.bj"
+    brief.couleurs_souhaitees = "vert et jaune"
+    client = FakeClient(responses=[text_response(json.dumps(DESIGN))],
+                        beta_responses=[text_response(plan.model_dump_json())])
+    st = ai.generate_plan(brief, client=client).style
+    assert st.couleur_principale == plan.style.couleur_principale and st.police_titres == "Playfair Display"
+
+
+def test_unreachable_reference_site_is_ignored(brief, plan, monkeypatch):
+    from youpii import reference
+
+    monkeypatch.setattr(reference, "fetch", lambda url: None)
     brief.site_reference = "https://introuvable.test"
     client = FakeClient(responses=[text_response("INDISPONIBLE")], beta_responses=[text_response(plan.model_dump_json())])
-    ai.generate_plan(brief, client=client)
+    result = ai.generate_plan(brief, client=client)
+    assert client.messages.calls[0]["tools"][0]["type"] == "web_fetch_20260318"  # repli
     assert "Inspiration visuelle" not in client.beta.messages.calls[0]["messages"][0]["content"]
+    assert result.style == plan.style
+
+
+def test_reference_measures_from_html_and_css():
+    from youpii.reference import extract
+
+    html = """<html><head><title>Agence Lumière</title><meta name="theme-color" content="#0a7">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&amp;family=Open+Sans&display=swap" rel="stylesheet">
+    </head><body><a style="background:#E11D48">x</a></body></html>"""
+    css = [":root{--brand-primary:#E11D48;--accent-color:#FBBF24}.btn{background:#E11D48;border-radius:4px}"
+           "h1{font-family:'Montserrat',sans-serif;text-transform:uppercase}nav{text-transform:uppercase}"
+           ".x{text-transform:uppercase;color:rgb(251,191,36)}header{background:#111827}.card{border-radius:2px}"]
+    facts = extract("https://x.bj", html, css)
+    assert facts.title == "Agence Lumière" and facts.theme_color == "#00AA77"
+    assert facts.google_fonts == ["Montserrat", "Open Sans"]
+    assert facts.colors[0] == "#E11D48" and "#FBBF24" in facts.colors
+    assert "#111827" in facts.dark_colors
+    assert facts.named_colors["--brand-primary"] == "#E11D48"
+    assert facts.radius == "droits" and facts.uppercase_titles
+    assert "Montserrat" in facts.summary()
 
 
 def test_interview_asks_for_a_reference_site():
@@ -223,3 +282,23 @@ def test_bad_choice_is_sent_back_to_the_model():
     assert turn.choix is None and "couleurs" in turn.reply
     assert interview.messages[-2]["content"][0]["is_error"] is True
     assert interview.pending_choice == ""
+
+
+def test_choose_photo_sends_numbered_images():
+    client = FakeClient(responses=[text_response('{"choix": 2, "nouvelle_recherche": ""}')])
+    number, query = ai.choose_photo([b"\x89PNGxxxx", b"\xff\xd8jpeg"], "Activité : boulangerie", client=client)
+    assert (number, query) == (2, "")
+    content = client.messages.calls[0]["messages"][0]["content"]
+    assert [c["text"] for c in content if c["type"] == "text"][:2] == ["Photo 1", "Photo 2"]
+    images = [c for c in content if c["type"] == "image"]
+    assert images[0]["source"]["media_type"] == "image/png" and images[1]["source"]["media_type"] == "image/jpeg"
+    assert client.messages.calls[0]["model"] == ai.config.PHOTO_MODEL
+
+
+def test_choose_photo_can_reject_all_and_survives_errors():
+    client = FakeClient(responses=[text_response('{"choix": 0, "nouvelle_recherche": "bakery bread africa"}')])
+    assert ai.choose_photo([b"a"], "x", client=client) == (0, "bakery bread africa")
+    client = FakeClient(responses=[text_response("pas du json")])
+    assert ai.choose_photo([b"a"], "x", client=client) == (1, "")
+    client = FakeClient(responses=[text_response('{"choix": 9, "nouvelle_recherche": ""}')])
+    assert ai.choose_photo([b"a", b"b"], "x", client=client) == (1, "")

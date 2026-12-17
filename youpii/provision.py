@@ -628,7 +628,8 @@ class Provisioner:
             ) from err
 
     def wordpress(self, site: OnlineSite, web: dict, title: str, admin_email: str, theme_zip: str) -> None:
-        self.progress("Installation de WordPress sur le serveur...")
+        self.progress("Installation de WordPress sur le serveur..." if "wordpress" not in site.etapes
+                      else "Mise à jour du thème du site...")
         shell = self.shell_factory()
         docroot = web["document_root"].rstrip("/") + "/web"
         owner = f"{web['system_user']}:{web['system_group']}"
@@ -644,11 +645,13 @@ class Provisioner:
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
             shell.run(f"mkdir -p {q(home)} && chown {q(owner)} {q(home)}")
             shell.run(f"test -x /usr/local/bin/wp || (curl -fsSL -o /usr/local/bin/wp {WP_CLI_URL} && chmod +x /usr/local/bin/wp)")
-            installed = True
-            try:
-                shell.run(f"{wp} core is-installed", timeout=60)
-            except ProvisionError:
-                installed = False
+            installed = "wordpress" in site.etapes
+            if not installed:
+                try:
+                    shell.run(f"{wp} core is-installed", timeout=60)
+                    installed = True
+                except ProvisionError:
+                    pass
             if not installed:
                 # Page par défaut d'ISPConfig à retirer avant de télécharger WordPress.
                 shell.run(f"rm -f {q(docroot)}/index.html {q(docroot)}/standard_index.html")
@@ -691,7 +694,8 @@ class Provisioner:
             close = getattr(shell, "close", None)
             if close:
                 close()
-        site.etapes.append("wordpress")
+        if "wordpress" not in site.etapes:
+            site.etapes.append("wordpress")
 
     def _retry(self, action: Callable[[], object], message: str, attempts: int = 30, delay: float = 10,
                only_if: str = ""):
@@ -718,9 +722,10 @@ class Provisioner:
                 "sites_web_domain_get", primary_id=site.ispc_domain_id
             )
             self.database(site)
-            if "wordpress" not in site.etapes:
-                email = brief.coordonnees.email or f"contact@{self.cfg.domaine}"
-                self.wordpress(site, web, brief.nom, email, theme_zip)
+            # À chaque fois : WordPress est installé une seule fois, mais le thème Youpii est
+            # remplacé par la version courante pour que les sites existants en profitent.
+            email = brief.coordonnees.email or f"contact@{self.cfg.domaine}"
+            self.wordpress(site, web, brief.nom, email, theme_zip)
         finally:
             try:
                 self.ispc.logout()

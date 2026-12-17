@@ -56,26 +56,28 @@ def write_theme_zip(target: Path) -> Path:
 
 def generate(brief: Brief, site_id: str, progress: Progress = print) -> tuple[int, SitePlan]:
     """Brief -> plan complet avec photos, enregistré comme nouvelle version."""
-    from .ai import analyze_reference, generate_plan
+    from .ai import analyze_reference, choose_photo, generate_plan
     from .images import fill_stock_images, provider_name
 
     st = store(site_id)
     (st.dir / "brief.json").write_text(brief.model_dump_json(indent=2), encoding="utf-8")
-    notes = ""
+    design = None
     if brief.site_reference.strip():
         progress(f"J'étudie le style de {brief.site_reference.strip()}...")
-        notes = analyze_reference(brief.site_reference.strip())
+        design = analyze_reference(brief.site_reference.strip())
+        if design is None:
+            progress("Je n'ai pas pu ouvrir ce site : je compose un style adapté à votre activité.")
     progress("J'écris les textes et je compose vos pages...")
-    plan = generate_plan(brief, notes=notes)
+    plan = generate_plan(brief, design=design)
     if provider_name():
-        progress("Je choisis des photos pour votre site...")
-        fill_stock_images(plan, st.dir / "medias")
+        progress("Je choisis des photos adaptées à chaque section...")
+        fill_stock_images(plan, st.dir / "medias", choose=choose_photo, context=brief.activite)
     return st.save(plan), plan
 
 
 def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, SitePlan]:
     """Applique une demande de correction du client et complète les nouvelles photos."""
-    from .ai import edit_plan
+    from .ai import choose_photo, edit_plan
     from .images import fill_stock_images, provider_name
 
     st = store(site_id)
@@ -85,7 +87,9 @@ def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, S
     progress("Je modifie votre site...")
     plan = edit_plan(latest[1], request)
     if provider_name():
-        fill_stock_images(plan, st.dir / "medias")
+        brief_path = st.dir / "brief.json"
+        activity = Brief.model_validate_json(brief_path.read_text(encoding="utf-8")).activite if brief_path.exists() else ""
+        fill_stock_images(plan, st.dir / "medias", choose=choose_photo, context=activity)
     return st.save(plan), plan
 
 

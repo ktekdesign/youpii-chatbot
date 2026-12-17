@@ -9,3 +9,6 @@ BUILD_MODEL = os.environ.get("YOUPII_BUILD_MODEL", "claude-sonnet-5-5")
 
 # Dossier où sont rangées les versions successives d'un site (retour arrière).
 VERSIONS_DIR = os.environ.get("YOUPII_VERSIONS_DIR", "versions")
+
+# Modèle qui regarde les photos proposées et garde celle qui convient à la section.
+PHOTO_MODEL = os.environ.get("YOUPII_PHOTO_MODEL", "claude-haiku-5-5")

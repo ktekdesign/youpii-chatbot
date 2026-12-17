@@ -222,7 +222,10 @@ def test_rerun_skips_done_steps(tmp_path):
     shell.commands.clear()
     p.run(brief(), again, str(zip_path))
     assert "client_add" not in ispc.names() and "sites_database_add" not in ispc.names()
-    assert not shell.commands  # WordPress déjà fait
+    # WordPress déjà installé : seul le thème est remplacé par la version courante.
+    assert not any("core install" in c or "tar -xz" in c for c in shell.commands)
+    assert any("theme install" in c for c in shell.commands)
+    assert again.etapes.count("wordpress") == 1
 
 
 def test_existing_client_and_wordpress_are_reused(tmp_path):

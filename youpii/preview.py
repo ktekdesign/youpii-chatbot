@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from .plan import SitePlan, is_remote, iter_images
-from .render import FONTS, GOOGLE_FONTS, render_footer, render_header, render_site, site_whatsapp, soft_background, style_css
+from .render import fonts_for, render_footer, render_header, render_site, site_whatsapp, soft_background, style_css
 
 THEME_DIR = Path(__file__).resolve().parent / "wordpress_theme" / "youpii"
 
@@ -20,7 +20,7 @@ THEME_DIR = Path(__file__).resolve().parent / "wordpress_theme" / "youpii"
 # de assets/youpii.css, le même fichier que sur le site publié.
 PREVIEW_BASE_CSS = """
 :root{--wp--preset--color--youpii-principal:%(main)s;--wp--preset--color--youpii-secondaire:%(second)s;
-  --wp--preset--color--youpii-doux:%(soft)s;--wp--preset--color--youpii-sombre:#0B0F19;--wp--preset--color--youpii-clair:#fff;
+  --wp--preset--color--youpii-doux:%(soft)s;--wp--preset--color--youpii-sombre:%(dark)s;--wp--preset--color--youpii-clair:#fff;
   --wp--preset--spacing--40:clamp(1.5rem,3vw,2.2rem);--wp--preset--spacing--60:clamp(2.5rem,6vw,4rem);
   --wp--preset--spacing--70:clamp(3.5rem,8vw,6rem);--wp--preset--spacing--80:clamp(4rem,10vw,7.5rem)}
 *{box-sizing:border-box}
@@ -45,7 +45,7 @@ a{color:%(main)s}
 .has-youpii-principal-background-color{background-color:%(main)s}
 .has-youpii-secondaire-background-color{background-color:%(second)s}
 .has-youpii-doux-background-color{background-color:%(soft)s}
-.has-youpii-sombre-background-color{background-color:#0B0F19}
+.has-youpii-sombre-background-color{background-color:%(dark)s}
 .has-youpii-clair-background-color{background-color:#fff}
 .has-youpii-clair-color{color:#fff}
 img{max-width:100%%;height:auto;display:block}
@@ -73,15 +73,16 @@ def preview_pages(
     for img in iter_images(plan):
         if img.url and not is_remote(img.url) and not img.url.startswith("file:"):
             img.url = image_url(img.url)
-    fonts = FONTS[plan.style.ambiance]
+    fonts = fonts_for(plan.style)
     css = PREVIEW_BASE_CSS % {
         "font": fonts["texte"],
         "font_titles": fonts["titres"],
+        "dark": plan.style.couleur_fonce,
         "main": plan.style.couleur_principale,
         "second": plan.style.couleur_secondaire,
         "soft": soft_background(plan.style.couleur_principale),
     } + (THEME_DIR / "assets" / "youpii.css").read_text(encoding="utf-8") + style_css(plan)
-    fonts_link = f"https://fonts.googleapis.com/css2?{GOOGLE_FONTS[plan.style.ambiance]}&display=swap"
+    fonts_link = f"https://fonts.googleapis.com/css2?{fonts['google']}&display=swap"
 
     whatsapp = site_whatsapp(plan)
     wa_button = ""

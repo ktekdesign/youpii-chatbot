@@ -18,7 +18,7 @@ import httpx
 from .plan import SitePlan, is_remote, iter_images
 from datetime import date
 
-from .render import global_styles, render_footer, render_header, render_site, site_whatsapp
+from .render import fonts_for, global_styles, render_footer, render_header, render_site, site_whatsapp
 
 
 class WordPressError(RuntimeError):
@@ -139,7 +139,11 @@ class WordPressClient:
             page.slug: self.upsert_page(page.slug, page.titre, contents[page.slug], order)
             for order, page in enumerate(plan.pages)
         }
-        extra = {"youpii_whatsapp": site_whatsapp(plan), "youpii_ambiance": plan.style.ambiance}
+        extra = {
+            "youpii_whatsapp": site_whatsapp(plan),
+            "youpii_ambiance": plan.style.ambiance,
+            "youpii_fonts": fonts_for(plan.style)["google"],
+        }
         emails = [s.email for p in plan.pages for s in p.sections if s.type == "contact" and s.email]
         if emails:
             extra["youpii_email_contact"] = emails[0]  # les messages du formulaire y arrivent

@@ -87,6 +87,28 @@ et avoir les mots de passe d'application activés (HTTPS requis).
 `youpii publier` prévient si le thème n'est pas actif. L'aperçu local utilise
 exactement le même en-tête, pied de page et style que le site publié.
 
+### Un style propre à chaque site
+
+Chaque plan porte un style complet : couleurs (principale, accent, foncé), polices
+des titres et du texte (Google Fonts), accroche (`photo`, `centre`, `partage`,
+`couleur`), cartes (`ombre`, `bordure`, `teinte`), boutons (`degrade`, `plein`),
+titres (`normal`, `majuscules`), coins et en-tête. Sans site exemple, l'IA compose
+un style adapté au secteur.
+
+Quand le client donne un site qu'il aime, Youpii le lit lui-même : couleurs,
+polices, arrondis et majuscules mesurés dans le HTML et les CSS, plus deux captures
+d'écran (si Playwright est installé : `pip install .[captures]` puis
+`playwright install chromium` ; l'image Docker l'inclut). Sonnet en tire les
+réglages, appliqués tels quels au site. Les couleurs demandées par le client
+restent prioritaires.
+
+### Photos choisies par l'IA
+
+Pour chaque image, 8 photos Pixabay sont montrées à Claude Haiku avec l'activité du
+client, la page, la section et la légende attendue. Il garde la plus juste, ou
+demande une autre recherche si aucune ne convient. Une photo n'est jamais utilisée
+deux fois sur le même site ; sans photo pertinente, l'image reste vide.
+
 Une page « don » n'est jamais créée pour une entreprise : le code la retire
 si le brief n'est pas celui d'une ONG.
 
@@ -241,6 +263,7 @@ serveur imite WordPress.
 | --- | --- | --- |
 | `YOUPII_INTERVIEW_MODEL` | Modèle de l'entretien | `claude-haiku-5-5` |
 | `YOUPII_BUILD_MODEL` | Modèle de génération et corrections | `claude-sonnet-5-5` |
+| `YOUPII_PHOTO_MODEL` | Modèle qui choisit les photos | `claude-haiku-5-5` |
 | `YOUPII_VERSIONS_DIR` | Dossier des versions | `versions` |
 | `YOUPII_LOG=INFO` | Affiche la consommation de jetons de chaque appel | `WARNING` |
 

@@ -13,10 +13,12 @@ import re
 from dataclasses import dataclass, field
 
 import anthropic
-from pydantic import ValidationError
+from typing import Literal
+
+from pydantic import BaseModel, ValidationError
 
 from . import config, phones
-from .plan import Brief, SitePlan
+from .plan import POLICES_TEXTE, POLICES_TITRES, Brief, SitePlan, Style
 
 # Repli automatique côté serveur si Sonnet 5.5 refuse une demande par sécurité.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -124,11 +126,20 @@ n'existe pas encore : ajoute « Liste des produits et prix » dans a_completer s
 Mobile Money est connu. Jamais pour une entreprise.
 - Boutons : préfère WhatsApp quand le numéro est connu, sinon le téléphone, sinon la page contact.
 - Images : utilise d'abord les photos du client (url). Sinon laisse url vide et donne des \
-mots-clés en anglais dans recherche, qui montrent l'Afrique de l'Ouest quand c'est pertinent \
+mots-clés en anglais dans recherche, qui montrent l'Afrique de l'Ouest quand on voit des personnes \
 (ex. « african tailor workshop »).
-- Si une « Inspiration visuelle » est fournie, suis-la pour style.ambiance, style.entete, \
-style.coins, le ton des textes et, si le client n'a pas donné ses couleurs, les couleurs. \
+- Images : chaque photo doit montrer ce dont parle SA section, dans le métier du client. \
+recherche = 3 à 6 mots anglais concrets et visuels : sujet + action + lieu (ex. pour une section \
+« Nos services » d'un garage : « african mechanic repairing car engine ») ; jamais de mots abstraits \
+(« quality », « success », « business »). Deux photos d'un même site ne cherchent jamais la même chose. \
+alt décrit la photo attendue.
+- Si une « Inspiration visuelle » est fournie, le style du site (couleurs, polices, bannière, formes) \
+sera repris de ce site : adapte surtout le ton et la densité des textes à ses notes. \
 Ne copie jamais les textes, images ou noms de ce site.
+- Sinon, compose un style propre à CE client, pas un modèle par défaut : polices (police_titres, \
+police_texte), bannière (accroche), cartes, boutons, titres, couleur_fonce et entete doivent \
+refléter le secteur (ex. cabinet juridique : serif, en-tête clair, coins droits ; école : arrondi, \
+chaleureux ; restaurant : bannière photo centrée ; startup : géométrique, bannière partagée).
 - Couleurs : celles demandées par le client si possible, sinon des couleurs adaptées au secteur, \
 toujours au format #RRGGBB, avec un bon contraste sur fond blanc."""
 
@@ -297,40 +308,72 @@ def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
 # --- Génération et corrections -----------------------------------------------------
 
 
-def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None, notes: str | None = None) -> SitePlan:
-    """Génère le plan. notes : style du site de référence déjà analysé (None = l'analyser ici)."""
+_AUTO = object()
+
+
+def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None, design=_AUTO) -> SitePlan:
+    """Génère le plan. design : style du site de référence déjà analysé (par défaut : l'analyser ici)."""
     client = client or _client()
     prompt = "Voici le brief du client, au format JSON :\n\n" + brief.model_dump_json(indent=2)
-    if notes is None and brief.site_reference.strip():
-        notes = analyze_reference(brief.site_reference.strip(), client)
-    if notes:
-        prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + notes
-    return remove_off_topic(_plan_call(client, BUILD_SYSTEM, prompt), brief)
+    if design is _AUTO:
+        design = analyze_reference(brief.site_reference.strip(), client) if brief.site_reference.strip() else None
+    if design:
+        prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + design.describe()
+    plan = remove_off_topic(_plan_call(client, BUILD_SYSTEM, prompt), brief)
+    return apply_reference(plan, design, brief) if design else plan
 
 
-REFERENCE_SYSTEM = """Tu es directeur artistique. Ouvre le site web indiqué avec l'outil web_fetch \
-et décris son style visuel en 6 lignes courtes maximum, en français :
-- ambiance : moderne, classique ou chaleureux
-- en-tête : sombre ou clair
-- coins : arrondis ou droits
-- couleurs dominantes (codes #RRGGBB si visibles)
-- type de bannière d'accueil (grande photo, couleur unie, dégradé...)
-- ton des textes (sobre, dynamique, institutionnel...)
-Ne recopie aucun texte du site. Si le site ne s'ouvre pas, réponds seulement : INDISPONIBLE."""
+REFERENCE_SYSTEM = """Tu es directeur artistique. Le client aime le site web décrit ci-dessous \
+(captures d'écran et mesures tirées de son code). Traduis son style en réglages pour son propre site.
+
+- Couleurs : reprends les vraies couleurs du site (mesures et captures), au format #RRGGBB. \
+couleur_principale = la couleur de marque la plus visible (boutons, liens, titres colorés) ; \
+couleur_secondaire = la couleur d'accent ; couleur_fonce = la couleur des fonds sombres \
+(en-tête, bannière, pied de page), ou un noir bleuté si le site n'en a pas.
+- Polices : choisis dans les listes proposées celles qui ressemblent le plus aux polices du site \
+(serif ou sans serif, étroite, arrondie, géométrique...).
+- accroche : photo, centre, partage ou couleur, selon la bannière du haut de la page d'accueil.
+- entete : sombre ou clair selon la barre de menu. coins, cartes, boutons, titres : d'après les captures.
+- notes : 3 à 5 phrases sur ce qui fait le caractère du site (ambiance, densité, ton des textes, \
+type de photos), pour guider la rédaction. Ne recopie aucun texte du site."""
 
 
-def analyze_reference(url: str, client: anthropic.Anthropic | None = None) -> str:
-    """Résume le style d'un site que le client aime. Chaîne vide si le site est inaccessible."""
-    client = client or _client()
-    if not re.match(r"^https?://", url):
-        url = "https://" + url
+class ReferenceDesign(BaseModel):
+    """Style d'un site que le client aime, traduit en réglages Youpii."""
+
+    couleur_principale: str
+    couleur_secondaire: str
+    couleur_fonce: str
+    ambiance: Literal["moderne", "classique", "chaleureux"]
+    entete: Literal["sombre", "clair"]
+    coins: Literal["arrondis", "droits"]
+    police_titres: POLICES_TITRES
+    police_texte: POLICES_TEXTE
+    accroche: Literal["photo", "centre", "partage", "couleur"]
+    cartes: Literal["ombre", "bordure", "teinte"]
+    boutons: Literal["degrade", "plein"]
+    titres: Literal["normal", "majuscules"]
+    notes: str
+
+    def describe(self) -> str:
+        fields = self.model_dump(exclude={"notes"})
+        return "\n".join(f"- {k} : {v}" for k, v in fields.items()) + "\n" + self.notes
+
+
+WEB_FETCH_SYSTEM = """Ouvre le site web indiqué avec l'outil web_fetch et décris son style visuel \
+(couleurs #RRGGBB si visibles, polices, bannière, en-tête, formes, ton) en 8 lignes au plus. \
+Ne recopie aucun texte. Si le site ne s'ouvre pas, réponds seulement : INDISPONIBLE."""
+
+
+def _web_fetch_notes(url: str, client: anthropic.Anthropic) -> str:
+    """Repli quand le site refuse notre téléchargement : l'outil web_fetch de l'API le lit."""
     messages: list = [{"role": "user", "content": f"Site à analyser : {url}"}]
     try:
         for _ in range(3):  # l'outil serveur peut demander de poursuivre (pause_turn)
             response = client.messages.create(
                 model=config.BUILD_MODEL,
                 max_tokens=2000,
-                system=REFERENCE_SYSTEM,
+                system=WEB_FETCH_SYSTEM,
                 tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 2}],
                 output_config={"effort": "low"},
                 messages=messages,
@@ -344,8 +387,66 @@ def analyze_reference(url: str, client: anthropic.Anthropic | None = None) -> st
     if response.stop_reason in ("refusal", "pause_turn"):
         return ""
     text = "".join(b.text for b in response.content if b.type == "text").strip()
-    log.info("reference %s", usage_summary(response))
     return "" if not text or "INDISPONIBLE" in text else text
+
+
+def analyze_reference(url: str, client: anthropic.Anthropic | None = None, facts=None) -> ReferenceDesign | None:
+    """Style d'un site que le client aime, en réglages Youpii. None si le site est inaccessible."""
+    import base64
+
+    from . import reference
+
+    client = client or _client()
+    if not re.match(r"^https?://", url):
+        url = "https://" + url
+    facts = facts if facts is not None else reference.fetch(url)
+    content: list = []
+    if facts is not None and not facts.empty:
+        for shot in facts.screenshots:
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                         "data": base64.b64encode(shot).decode()}})
+        text = "Mesures tirées du code du site :\n" + facts.summary()
+        if facts.screenshots:
+            text = "Captures : haut de la page d'accueil, puis la page entière.\n\n" + text
+    else:
+        notes = _web_fetch_notes(url, client)
+        if not notes:
+            return None
+        text = f"Description du site {url} :\n{notes}"
+    content.append({"type": "text", "text": text})
+    try:
+        response = client.messages.create(
+            model=config.BUILD_MODEL,
+            max_tokens=3000,
+            system=REFERENCE_SYSTEM,
+            output_config={"effort": "low", "format": {"type": "json_schema",
+                                                       "schema": anthropic.transform_schema(ReferenceDesign)}},
+            messages=[{"role": "user", "content": content}],
+        )
+    except anthropic.APIError as err:
+        log.warning("analyse du site de référence impossible : %s", err)
+        return None
+    if response.stop_reason in ("refusal", "max_tokens"):
+        return None
+    log.info("reference %s", usage_summary(response))
+    raw = "".join(b.text for b in response.content if b.type == "text")
+    try:
+        design = ReferenceDesign.model_validate_json(raw)
+        Style(**design.model_dump(exclude={"notes"}))  # couleurs au bon format
+    except ValidationError as err:
+        log.warning("style du site de référence illisible : %s", err)
+        return None
+    return design
+
+
+def apply_reference(plan: SitePlan, design: ReferenceDesign, brief: Brief) -> SitePlan:
+    """Applique le style du site aimé. Les couleurs demandées par le client restent prioritaires."""
+    values = design.model_dump(exclude={"notes"})
+    if brief.couleurs_souhaitees.strip():
+        for key in ("couleur_principale", "couleur_secondaire"):
+            values.pop(key)
+    plan.style = Style(**{**plan.style.model_dump(), **values})
+    return plan
 
 
 DON_WORDS = re.compile(r"\b(dons?|donner|donation|soutenir|soutenez)\b", re.IGNORECASE)
@@ -456,3 +557,61 @@ def usage_summary(response) -> str:
             "sortie": u.output_tokens,
         }
     )
+
+
+PHOTO_SYSTEM = """Tu choisis les photos d'un site web professionnel.
+On te montre des photos numérotées (Photo 1, Photo 2, ...) et l'endroit du site où l'une d'elles sera publiée.
+Garde la photo qui illustre le mieux, de façon concrète et crédible, l'activité du client ET le sujet précis de cette section.
+Refuse (choix 0) toute photo hors sujet : autre métier, autre produit, autre pays manifeste, illustration, montage, texte incrusté, logo, filigrane, image floue ou de mauvaise qualité.
+Quand des personnes sont visibles, préfère des personnes africaines si le client est en Afrique.
+Si aucune photo ne convient, réponds choix 0 et propose dans nouvelle_recherche 2 à 4 mots-clés anglais, concrets et différents, pour une banque d'images (sinon laisse nouvelle_recherche vide)."""
+
+
+class PhotoChoice(BaseModel):
+    choix: int
+    nouvelle_recherche: str
+
+
+def _media_type(data: bytes) -> str:
+    if data[:8].startswith(b"\x89PNG"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:3] == b"GIF":
+        return "image/gif"
+    return "image/jpeg"
+
+
+def choose_photo(previews: list[bytes], description: str,
+                 client: anthropic.Anthropic | None = None) -> tuple[int, str]:
+    """Montre les photos candidates à l'IA. Renvoie (numéro à partir de 1, ou 0 ; nouvelle recherche).
+
+    En cas d'erreur de l'API, on garde la première photo, comme sans IA."""
+    import base64
+
+    client = client or _client()
+    content: list = []
+    for n, data in enumerate(previews, 1):
+        content.append({"type": "text", "text": f"Photo {n}"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": _media_type(data),
+                                                     "data": base64.b64encode(data).decode()}})
+    content.append({"type": "text", "text": description})
+    try:
+        response = client.messages.create(
+            model=config.PHOTO_MODEL,
+            max_tokens=1000,
+            system=PHOTO_SYSTEM,
+            output_config={"effort": "low", "format": {"type": "json_schema",
+                                                       "schema": anthropic.transform_schema(PhotoChoice)}},
+            messages=[{"role": "user", "content": content}],
+        )
+        if response.stop_reason in ("refusal", "max_tokens"):
+            return 1, ""
+        log.info("photo %s", usage_summary(response))
+        raw = "".join(b.text for b in response.content if b.type == "text")
+        choice = PhotoChoice.model_validate_json(raw)
+    except (anthropic.APIError, ValidationError) as err:
+        log.warning("choix de photo impossible : %s", err)
+        return 1, ""
+    number = choice.choix if 0 <= choice.choix <= len(previews) else 1
+    return number, choice.nouvelle_recherche.strip()

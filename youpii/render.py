@@ -65,6 +65,47 @@ FONTS = {
     },
     "chaleureux": {"texte": "Nunito, system-ui, sans-serif", "titres": "Nunito, system-ui, sans-serif"},
 }
+# Polices du style (plan.Style.police_titres / police_texte) : pile CSS et graisses existantes
+# chez Google Fonts (une graisse absente fait échouer tout le lien).
+FONT_SPECS = {
+    "Poppins": ("Poppins, system-ui, sans-serif", "400;600;700;800"),
+    "Montserrat": ("Montserrat, system-ui, sans-serif", "400;600;700;800"),
+    "Raleway": ("Raleway, system-ui, sans-serif", "400;600;700;800"),
+    "Outfit": ("Outfit, system-ui, sans-serif", "400;600;700;800"),
+    "Space Grotesk": ("'Space Grotesk', system-ui, sans-serif", "400;500;600;700"),
+    "Oswald": ("Oswald, 'Arial Narrow', sans-serif", "400;500;600;700"),
+    "Bebas Neue": ("'Bebas Neue', Impact, sans-serif", "400"),
+    "Playfair Display": ("'Playfair Display', Georgia, serif", "400;600;700;800"),
+    "DM Serif Display": ("'DM Serif Display', Georgia, serif", "400"),
+    "Lora": ("Lora, Georgia, serif", "400;600;700"),
+    "Merriweather": ("Merriweather, Georgia, serif", "400;700;900"),
+    "Nunito": ("Nunito, system-ui, sans-serif", "400;600;700;800"),
+    "Fredoka": ("Fredoka, system-ui, sans-serif", "400;500;600;700"),
+    "Inter": ("Inter, system-ui, sans-serif", "400;500;600;700"),
+    "Open Sans": ("'Open Sans', system-ui, sans-serif", "400;600;700"),
+    "Lato": ("Lato, system-ui, sans-serif", "400;700"),
+    "Roboto": ("Roboto, system-ui, sans-serif", "400;500;700"),
+    "DM Sans": ("'DM Sans', system-ui, sans-serif", "400;500;700"),
+    "Source Sans 3": ("'Source Sans 3', system-ui, sans-serif", "400;600;700"),
+}
+AMBIANCE_FONTS = {"moderne": ("Poppins", "Poppins"), "classique": ("Playfair Display", "Source Sans 3"), "chaleureux": ("Nunito", "Nunito")}
+
+
+def font_choice(style) -> tuple[str, str]:
+    """(police des titres, police du texte), d'après le style ou, à défaut, l'ambiance."""
+    titres, texte = AMBIANCE_FONTS[style.ambiance]
+    return (style.police_titres or titres, style.police_texte or texte)
+
+
+def fonts_for(style) -> dict:
+    """Piles CSS des titres et du texte, et paramètres du lien Google Fonts."""
+    titres, texte = font_choice(style)
+    families = []
+    for name in dict.fromkeys([titres, texte]):
+        families.append(f"family={name.replace(' ', '+')}:wght@{FONT_SPECS[name][1]}")
+    return {"titres": FONT_SPECS[titres][0], "texte": FONT_SPECS[texte][0], "google": "&".join(families)}
+
+
 GOOGLE_FONTS = {
     "moderne": "family=Poppins:wght@400;600;700;800",
     "classique": "family=Playfair+Display:wght@600;700;800&family=Source+Sans+3:wght@400;600;700",
@@ -310,7 +351,7 @@ def html_block(markup: str) -> str:
     return f"<!-- wp:html -->\n{markup}\n<!-- /wp:html -->"
 
 
-def cover(img: Image, children: list[str]) -> str:
+def cover(img: Image, children: list[str], class_name: str = "yp-hero") -> str:
     """Bannière plein écran : photo de fond assombrie par un dégradé (CSS), texte blanc par-dessus."""
     attrs = {
         "url": img.url,
@@ -319,13 +360,13 @@ def cover(img: Image, children: list[str]) -> str:
         "overlayColor": SOMBRE,
         "isUserOverlayColor": True,
         "align": "full",
-        "className": "yp-hero",
+        "className": class_name,
         "layout": {"type": "constrained"},
     }
     inner = "\n\n".join(c for c in children if c)
     return (
         f"<!-- wp:cover{_attrs(attrs)} -->\n"
-        '<div class="wp-block-cover alignfull yp-hero">'
+        f'<div class="wp-block-cover alignfull {class_name}">'
         f'<span aria-hidden="true" class="wp-block-cover__background has-{SOMBRE}-background-color '
         'has-background-dim-80 has-background-dim"></span>'
         f'<img class="wp-block-cover__image-background" alt="{attr(img.alt)}" src="{attr(img.url)}" '
@@ -345,13 +386,17 @@ def _hero_buttons(s: Accroche) -> str:
     return buttons(*items)
 
 
-def render_accroche(s: Accroche, tinted: bool = False, **_) -> str:
-    """Grande bannière sombre : photo assombrie en fond (ou dégradé), texte blanc à gauche."""
+def render_accroche(s: Accroche, tinted: bool = False, style=None, **_) -> str:
+    """Bannière d'accueil, selon style.accroche :
+    photo (photo assombrie, texte à gauche), centre (photo, texte centré),
+    partage (fond clair, texte et photo côte à côte), couleur (aplat de couleur)."""
+    variant = getattr(style, "accroche", "photo")
+    centered = variant == "centre"
     texte = group(
         [
-            paragraph(s.surtitre, class_name="yp-eyebrow") if s.surtitre else "",
-            heading(s.titre, level=1),
-            paragraph(s.sous_titre, class_name="yp-lead"),
+            paragraph(s.surtitre, center=centered, class_name="yp-eyebrow") if s.surtitre else "",
+            heading(s.titre, level=1, center=centered),
+            paragraph(s.sous_titre, center=centered, class_name="yp-lead"),
             _hero_buttons(s),
             bullet_list(s.atouts, class_name="yp-chips") if s.atouts else "",
         ],
@@ -359,9 +404,14 @@ def render_accroche(s: Accroche, tinted: bool = False, **_) -> str:
         class_name="yp-hero-text",
         layout={"type": "default"},
     )
-    if s.image.url:
-        return cover(s.image, [texte])
-    return group([texte], background=SOMBRE, text=CLAIR, style=HERO_PADDING, class_name="yp-hero yp-hero--plein")
+    if variant == "partage" and s.image.url:
+        photo = image(s.image, class_name="yp-photo")
+        return group([columns([[texte], [photo]], center=True, class_name="yp-split")],
+                     background=DOUX, style=HERO_PADDING, class_name="yp-hero yp-hero--partage")
+    if variant == "couleur" or not s.image.url:
+        extra = " yp-hero--couleur" if variant == "couleur" else ""
+        return group([texte], background=SOMBRE, text=CLAIR, style=HERO_PADDING, class_name=f"yp-hero yp-hero--plein{extra}")
+    return cover(s.image, [texte], class_name="yp-hero yp-hero--centre" if centered else "yp-hero")
 
 
 def page_banner(page: Page) -> str:
@@ -659,7 +709,7 @@ RENDERERS = {
 COLORED = {"accroche", "chiffres", "appel_action", "don"}
 
 
-def render_page(page: Page) -> str:
+def render_page(page: Page, style=None) -> str:
     """Rend une page. Les sections neutres alternent fond blanc et fond teinté."""
     blocks = []
     if page.slug != "accueil" and (not page.sections or page.sections[0].type != "accroche"):
@@ -670,13 +720,13 @@ def render_page(page: Page) -> str:
         if section.type not in COLORED:
             tinted = neutral_index % 2 == 1
             neutral_index += 1
-        blocks.append(RENDERERS[section.type](section, tinted=tinted, slug=page.slug))
+        blocks.append(RENDERERS[section.type](section, tinted=tinted, slug=page.slug, style=style))
     return "\n\n".join(b for b in blocks if b)
 
 
 def render_site(plan: SitePlan) -> dict[str, str]:
     """Renvoie le contenu de chaque page, indexé par slug."""
-    return {page.slug: render_page(page) for page in plan.pages}
+    return {page.slug: render_page(page, plan.style) for page in plan.pages}
 
 
 def site_whatsapp(plan: SitePlan) -> str:
@@ -694,13 +744,28 @@ def site_whatsapp(plan: SitePlan) -> str:
 
 
 def style_css(plan: SitePlan) -> str:
-    """CSS propre au site, ajouté aux styles globaux (et à l'aperçu)."""
-    return ":root{--yp-k:.25;--yp-round:6px}" if plan.style.coins == "droits" else ""
+    """CSS propre au site, ajouté aux styles globaux (et à l'aperçu) : variantes du style."""
+    st, css = plan.style, []
+    if st.coins == "droits":
+        css.append(":root{--yp-k:.25;--yp-round:6px}")
+    if st.boutons == "plein":
+        css.append(":root{--yp-grad:linear-gradient(var(--yp-main),var(--yp-main))}")
+    if st.cartes == "bordure":
+        css.append(".yp-card{box-shadow:none!important;border:1.5px solid color-mix(in srgb,var(--yp-main) 22%,transparent)!important}"
+                   ".yp-card:hover{border-color:var(--yp-main)!important}")
+    elif st.cartes == "teinte":
+        css.append(".yp-card{background:var(--yp-soft)!important;box-shadow:none!important;border:0!important}"
+                   ".has-youpii-doux-background-color .yp-card{background:#fff!important}")
+    if st.titres == "majuscules":
+        css.append("h1,h2,h3,.yp-logo{text-transform:uppercase;letter-spacing:.03em!important}")
+    if font_choice(st)[0] in ("Bebas Neue", "Oswald"):  # polices étroites : un peu plus grandes
+        css.append("h1,h2{letter-spacing:.01em!important;font-weight:400!important}h2{font-size:clamp(2.1rem,4vw,3rem)!important}")
+    return "".join(css)
 
 
 def global_styles(plan: SitePlan) -> dict:
     """Styles globaux à envoyer à WordPress : palette du client et polices."""
-    fonts = FONTS[plan.style.ambiance]
+    fonts = fonts_for(plan.style)
     return {
         "settings": {
             "color": {
@@ -709,7 +774,7 @@ def global_styles(plan: SitePlan) -> dict:
                         {"slug": PRINCIPAL, "name": "Principale", "color": plan.style.couleur_principale},
                         {"slug": SECONDAIRE, "name": "Secondaire", "color": plan.style.couleur_secondaire},
                         {"slug": CLAIR, "name": "Clair", "color": "#FFFFFF"},
-                        {"slug": SOMBRE, "name": "Sombre", "color": "#0B0F19"},
+                        {"slug": SOMBRE, "name": "Sombre", "color": plan.style.couleur_fonce},
                         {"slug": DOUX, "name": "Fond doux", "color": soft_background(plan.style.couleur_principale)},
                     ]
                 }
