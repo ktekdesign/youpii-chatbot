@@ -135,7 +135,7 @@ a{color:var(--a)}
 <header class="top">
   <a class="logo" href="/"><span class="logo-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Zm-4 7.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm8 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm-7.6 4.2h7.2a3.8 3.8 0 0 1-7.2 0Z"/></svg></span>Youpii</a>
   <small data-t="tagline">Votre site web en discutant</small>
-  <select class="lang" id="lang" aria-label="Langue"><option value="fr">FR</option><option value="en">EN</option><option value="pt">PT</option></select>
+  <select class="lang" id="lang" aria-label="Langue"><option value="fr">FR</option><option value="en">EN</option><option value="pt">PT</option><option value="pt-BR">BR</option></select>
   <button class="new hidden" id="new" data-t="new">Nouveau site</button>
 </header>
 
@@ -236,8 +236,26 @@ const I18N = {
     ph_answer:'A sua resposta...', not_configured:'A publicação online não está configurada neste servidor.', version:'Versão',
     robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
     confirm_publish:'Pôr o seu site online agora? Demora alguns minutos.', send:'Enviar', error:'Erro'},
+  'pt-BR': {tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
+    h1a:'Seu site,', h1b:'criado conversando.',
+    intro:'Responda algumas perguntas sobre o seu negócio. O Youpii escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
+    s1:'Conte sobre o seu negócio (10 minutos)', s2:'Veja seu site e peça mudanças', s3:'Coloque no ar com um clique',
+    code:'Código de acesso', go:'Começar', desktop:'Computador', mobile:'Celular', open:'Abrir em outra aba ↗',
+    undo:'Desfazer', undo_long:' a última mudança', publish:'Colocar meu site no ar',
+    c1t:'A gente conversa', c1:'Seu negócio, seus serviços, suas cores.', c2t:'O Youpii cria', c2:'Textos, fotos e páginas, prontos para vender.',
+    c3t:'Você publica', c3:'Seu site no ar, com seu endereço.', empty:'A pré-visualização do seu site vai aparecer aqui.',
+    see:'Ver meu site', see_online:'Ver meu site no ar', admin:'Administração', user:'Usuário', password:'Senha',
+    keep_safe:'Guarde essas informações em um lugar seguro.', pick_many:'Marque uma ou mais respostas', pick_one:'Escolha uma resposta',
+    other:'Outro', other_ph:'Digite sua resposta...', ok:'Confirmar', ph_done:'Seu site está no ar!', ph_edit:'O que você quer mudar?',
+    ph_answer:'Sua resposta...', not_configured:'A publicação não está configurada neste servidor.', version:'Versão',
+    robot_err:'Verificação anti-robô indisponível. Recarregue a página.', confirm_new:'Começar um novo site? A conversa atual será fechada.',
+    confirm_publish:'Colocar seu site no ar agora? Leva alguns minutos.', send:'Enviar', error:'Erro'},
 };
-function pickLang(code) { code = (code || '').slice(0, 2).toLowerCase(); return I18N[code] ? code : 'fr'; }
+function pickLang(code) {
+  code = (code || '').replace('_', '-').toLowerCase();
+  if (code.startsWith('pt-br')) return 'pt-BR';
+  code = code.slice(0, 2); return I18N[code] ? code : 'fr';
+}
 let lang = pickLang(localStorage.getItem('youpii_lang') || navigator.language);
 function T(key) { return (I18N[lang] || I18N.fr)[key] || I18N.fr[key] || key; }
 function setLang(code) {
@@ -422,7 +440,7 @@ function setupRobot(siteKey) {
   $('go').disabled = true;
   window.onTurnstileLoad = () => {
     robotWidget = window.turnstile.render('#robot', {
-      sitekey: siteKey, language: lang, action: 'chat',
+      sitekey: siteKey, language: lang.toLowerCase(), action: 'chat',
       callback: t => { robotToken = t; $('go').disabled = false; },
       'expired-callback': () => { robotToken = ''; $('go').disabled = true; },
       'error-callback': () => { $('note').textContent = T('robot_err'); },

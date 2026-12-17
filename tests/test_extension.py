@@ -46,5 +46,6 @@ def test_theme_texts_follow_wordpress_language():
 
     assert run("en_US") == "Chat on WhatsApp|Messages received"
     assert run("pt_PT") == "Escrever no WhatsApp|Mensagens recebidas"
+    assert run("pt_BR") == "Fale no WhatsApp|Mensagens recebidas"
     assert run("fr_FR") == "Écrire sur WhatsApp|Messages reçus"
     assert run("de_DE") == "Écrire sur WhatsApp|Messages reçus"

@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import re
 
-LANGUES = ("fr", "en", "pt")
-LOCALES_WP = {"fr": "fr_FR", "en": "en_US", "pt": "pt_PT"}
+# pt = portugais du Portugal (Afrique lusophone), pt-BR = portugais du Brésil.
+LANGUES = ("fr", "en", "pt", "pt-BR")
+LOCALES_WP = {"fr": "fr_FR", "en": "en_US", "pt": "pt_PT", "pt-BR": "pt_BR"}
 
 
 def langue(code: str | None) -> str:
-    """« pt-BR », « en_US »... -> « pt », « en » ; français par défaut."""
-    base = (code or "").strip().lower()[:2]
-    return base if base in LANGUAGES_SET else "fr"
-
-
-LANGUAGES_SET = set(LANGUES)
+    """« pt-BR », « pt_br » -> « pt-BR » ; « pt-PT », « en_US »... -> « pt », « en » ; français par défaut."""
+    code = (code or "").strip().replace("_", "-").lower()
+    if code.startswith("pt-br"):
+        return "pt-BR"
+    base = code[:2]
+    return base if base in LANGUES else "fr"
 
 
 # --- Site généré ---------------------------------------------------------------------------
@@ -79,6 +80,25 @@ SITE = {
         "form_email": "E-mail",
         "form_message": "A sua mensagem",
         "form_placeholder": "Descreva em poucas palavras o que precisa",
+        "form_envoyer": "Enviar mensagem",
+    },
+    "pt-BR": {
+        "accueil": "Início",
+        "pages": "Páginas",
+        "contact": "Contato",
+        "horaires": "Horário",
+        "droits": "Todos os direitos reservados.",
+        "coordonnees": "Nossos contatos",
+        "ecrire_whatsapp": "Fale no WhatsApp",
+        "envoyez_message": "Envie uma mensagem",
+        "nous_ecrire": "Fale com a gente",
+        "form_ok": "Obrigado! Sua mensagem chegou. Responderemos em breve.",
+        "form_err": "A mensagem não foi enviada. Confira seu nome, a mensagem e um contato.",
+        "form_nom": "Seu nome",
+        "form_tel": "Telefone ou WhatsApp",
+        "form_email": "E-mail",
+        "form_message": "Sua mensagem",
+        "form_placeholder": "Conte em poucas palavras o que você precisa",
         "form_envoyer": "Enviar mensagem",
     },
 }
@@ -217,6 +237,48 @@ CHAT = {
         "pas_pret": "O seu site ainda não está pronto.",
         "pas_configure": "A publicação online ainda não está configurada neste servidor.",
     },
+    "pt-BR": {
+        "hello_interview": "Olá, quero criar meu site. Fale comigo em português do Brasil, por favor.",
+        "email_hint": " Meu e-mail: {email}.",
+        "compte_question": "Olá, eu sou o Youpii! Você já tem uma conta com a gente?",
+        "oui": "Sim, já tenho uma conta",
+        "non": "Não, é minha primeira vez",
+        "renvoyer": "Reenviar o código",
+        "autre_email": "Usar outro e-mail",
+        "sans_compte": "Continuar sem conta",
+        "nouveau_site": "Criar um novo site",
+        "modifier": "Editar {site}",
+        "trop_codes": "Muitos códigos pedidos para este e-mail. Tente de novo em uma hora, ou continue sem conta.",
+        "code_envoye": "Se existir uma conta para **{email}**, acabei de enviar um código de 6 dígitos "
+                       "(veja também o spam). Digite aqui. Ele vale por {minutes} minutos.",
+        "quel_email": "Qual é o e-mail da sua conta?",
+        "email_invalide": "Esse e-mail não parece válido. Pode digitar de novo?",
+        "code_expire": "Esse código não vale mais. Posso enviar um novo.",
+        "code_faux": "Esse código não confere. Verifique e digite de novo.",
+        "compte_ok": "Obrigado, sua conta foi verificada!",
+        "compte_ok_choix": "Obrigado, sua conta foi verificada! O que você quer fazer?",
+        "voici_site": "Aqui está \u201c{site}\u201d. Me diga o que você quer mudar.",
+        "site_en_ligne_maj": " O site no ar ({url}) será atualizado quando você clicar em \u201cColocar meu site no ar\u201d.",
+        "site_pret": "Aqui está seu site! Veja na pré-visualização. Me diga o que você quer mudar "
+                     "(uma cor, um texto, uma foto, uma página...), ou coloque no ar quando quiser.",
+        "a_completer": "Para você completar:",
+        "modif_faite": "Pronto (versão {version}). Mais alguma mudança?",
+        "annule": "Voltei para a versão anterior do seu site.",
+        "je_publie": "Vou colocar meu site no ar!",
+        "prepare": "Estou preparando sua hospedagem, leva alguns minutos...",
+        "bravo": "Parabéns, seu site está no ar!",
+        "erreur": "Desculpe, deu um problema: {err}. Você pode tentar de novo.",
+        "occupe": "O Youpii ainda está trabalhando, aguarde um instante.",
+        "introuvable": "Conversa não encontrada. Comece de novo.",
+        "code_acces": "Código de acesso incorreto.",
+        "robot": "A verificação anti-robô falhou. Tente de novo.",
+        "trop_conversations": "Muitas conversas abertas a partir da sua conexão. Tente de novo em uma hora.",
+        "deja_en_ligne": "Seu site está no ar. Abra uma nova conversa para outro site.",
+        "limite": "Esta conversa atingiu o limite de mensagens.",
+        "rien_annuler": "Nada para desfazer por enquanto.",
+        "pas_pret": "Seu site ainda não está pronto.",
+        "pas_configure": "A publicação ainda não está configurada neste servidor.",
+    },
 }
 
 
@@ -235,27 +297,27 @@ def answer_key(text: str, *keys: str) -> str | None:
 
 # --- Étapes affichées pendant la génération et la mise en ligne ----------------------------
 
-# Motif français -> traductions ; {x} reprend la partie variable.
+# Motif français -> traductions (en, pt, pt-BR) ; {x} reprend la partie variable.
 STEPS = [
-    (r"J'étudie le style de (.+)\.\.\.", "I'm studying the style of {0}...", "Estou a estudar o estilo de {0}..."),
+    (r"J'étudie le style de (.+)\.\.\.", "I'm studying the style of {0}...", "Estou a estudar o estilo de {0}...", 'Estou estudando o estilo de {0}...'),
     (r"Je n'ai pas pu ouvrir ce site : je compose un style adapté à votre activité\.",
      "I couldn't open that website: I'm designing a style suited to your business.",
-     "Não consegui abrir esse site: vou criar um estilo adequado à sua atividade."),
+     "Não consegui abrir esse site: vou criar um estilo adequado à sua atividade.", 'Não consegui abrir esse site: vou criar um estilo adequado ao seu negócio.'),
     (r"J'écris les textes et je compose vos pages\.\.\.", "I'm writing the texts and laying out your pages...",
-     "Estou a escrever os textos e a compor as suas páginas..."),
+     "Estou a escrever os textos e a compor as suas páginas...", 'Estou escrevendo os textos e montando suas páginas...'),
     (r"Je choisis des photos adaptées à chaque section\.\.\.", "I'm choosing photos for each section...",
-     "Estou a escolher fotos para cada secção..."),
-    (r"Je modifie votre site\.\.\.", "I'm updating your website...", "Estou a alterar o seu site..."),
+     "Estou a escolher fotos para cada secção...", 'Estou escolhendo fotos para cada seção...'),
+    (r"Je modifie votre site\.\.\.", "I'm updating your website...", "Estou a alterar o seu site...", 'Estou alterando seu site...'),
     (r"J'attends que votre site réponde sur Internet\.\.\.", "Waiting for your website to come online...",
-     "À espera que o seu site responda na Internet..."),
-    (r"Je publie vos pages\.\.\.", "Publishing your pages...", "A publicar as suas páginas..."),
-    (r"Sous-domaine (.+) sur Cloudflare\.\.\.", "Subdomain {0} on Cloudflare...", "Subdomínio {0} na Cloudflare..."),
-    (r"Client dans ISPConfig\.\.\.", "Creating your hosting account...", "A criar a sua conta de alojamento..."),
-    (r"Site web (.+) dans ISPConfig\.\.\.", "Website {0} on the server...", "Site {0} no servidor..."),
-    (r"Base de données MySQL\.\.\.", "Database...", "Base de dados..."),
+     "À espera que o seu site responda na Internet...", 'Aguardando seu site responder na internet...'),
+    (r"Je publie vos pages\.\.\.", "Publishing your pages...", "A publicar as suas páginas...", 'Publicando suas páginas...'),
+    (r"Sous-domaine (.+) sur Cloudflare\.\.\.", "Subdomain {0} on Cloudflare...", "Subdomínio {0} na Cloudflare...", 'Subdomínio {0} na Cloudflare...'),
+    (r"Client dans ISPConfig\.\.\.", "Creating your hosting account...", "A criar a sua conta de alojamento...", 'Criando sua conta de hospedagem...'),
+    (r"Site web (.+) dans ISPConfig\.\.\.", "Website {0} on the server...", "Site {0} no servidor...", 'Site {0} no servidor...'),
+    (r"Base de données MySQL\.\.\.", "Database...", "Base de dados...", 'Banco de dados...'),
     (r"Installation de WordPress sur le serveur\.\.\.", "Installing WordPress on the server...",
-     "A instalar o WordPress no servidor..."),
-    (r"Mise à jour du thème du site\.\.\.", "Updating the website theme...", "A atualizar o tema do site..."),
+     "A instalar o WordPress no servidor...", 'Instalando o WordPress no servidor...'),
+    (r"Mise à jour du thème du site\.\.\.", "Updating the website theme...", "A atualizar o tema do site...", 'Atualizando o tema do site...'),
 ]
 
 
@@ -263,8 +325,8 @@ def translate_step(lang: str, text: str) -> str:
     """Traduit une étape connue ; les autres (rares, techniques) restent en français."""
     if lang == "fr":
         return text
-    for pattern, en, pt in STEPS:
+    for pattern, en, pt, br in STEPS:
         m = re.fullmatch(pattern, text)
         if m:
-            return (en if lang == "en" else pt).format(*m.groups())
+            return {"en": en, "pt": pt, "pt-BR": br}.get(lang, text).format(*m.groups())
     return text

@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.1');
+define('YOUPII_THEME_VERSION', '0.4.2');
 
 // L'ancienne extension « Youpii Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -97,8 +97,11 @@ function youpii_theme_t($key) {
                  'sujet' => '[%s] New message from %s', 'nom' => 'Name', 'tel' => 'Phone', 'email' => 'Email'],
         'pt' => ['messages' => 'Mensagens recebidas', 'message' => 'Mensagem recebida', 'whatsapp' => 'Escrever no WhatsApp',
                  'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail'],
+        'pt_BR' => ['messages' => 'Mensagens recebidas', 'message' => 'Mensagem recebida', 'whatsapp' => 'Fale no WhatsApp',
+                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail'],
     ];
-    $lang = substr(function_exists('get_locale') ? get_locale() : 'fr_FR', 0, 2);
+    $locale = function_exists('get_locale') ? get_locale() : 'fr_FR';
+    $lang = $locale === 'pt_BR' ? 'pt_BR' : substr($locale, 0, 2);
     $set = isset($texts[$lang]) ? $texts[$lang] : $texts['fr'];
     return $set[$key];
 }

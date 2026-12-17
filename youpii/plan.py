@@ -317,7 +317,7 @@ class Page(BaseModel):
 class SitePlan(BaseModel):
     nom: str
     slogan: str
-    langue: Literal["fr", "en", "pt"]
+    langue: Literal["fr", "en", "pt", "pt-BR"]
     style: Style
     pages: list[Page]
     a_completer: list[str] = Field(
@@ -362,7 +362,7 @@ class Brief(BaseModel):
     coordonnees: Coordonnees
     horaires: list[str]
     couleurs_souhaitees: str
-    langue: Literal["fr", "en", "pt"]
+    langue: Literal["fr", "en", "pt", "pt-BR"]
     pages_souhaitees: list[str]
     photos: list[str] = Field(description="URL des photos envoyées par le client.")
     site_reference: str = Field(default="", description="Adresse d'un site web que le client aime, pour s'inspirer du style.")

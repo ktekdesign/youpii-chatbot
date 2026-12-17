@@ -191,4 +191,13 @@ def test_translate_step():
     assert translate_step("pt", "Je publie vos pages...") == "A publicar as suas páginas..."
     assert translate_step("fr", "Je publie vos pages...") == "Je publie vos pages..."
     assert translate_step("en", "Étape inconnue") == "Étape inconnue"
-    assert (langue("pt-BR"), langue("en_US"), langue(""), langue("de")) == ("pt", "en", "fr", "fr")
+    assert (langue("pt-BR"), langue("en_US"), langue(""), langue("de")) == ("pt-BR", "en", "fr", "fr")
+    assert langue("pt-PT") == "pt" and translate_step("pt-BR", "Je publie vos pages...") == "Publicando suas páginas..."
+
+
+def test_brazilian_portuguese_site(plan):
+    from youpii.render import render_footer, render_site
+
+    plan.langue = "pt-BR"
+    joined = "\n".join(render_site(plan).values())
+    assert "Envie uma mensagem" in joined and "Contato" in render_footer(plan, 2026)

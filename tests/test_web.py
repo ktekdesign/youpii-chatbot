@@ -382,7 +382,7 @@ def test_turnstile_check_calls_cloudflare(monkeypatch):
 def test_chat_speaks_the_browser_language(web_comptes, brief):
     from youpii import langues
 
-    sid = web_comptes.post("/api/sessions", json={"langue": "pt-BR"}).json()["id"]
+    sid = web_comptes.post("/api/sessions", json={"langue": "pt-PT"}).json()["id"]
     data = wait(web_comptes, sid)
     assert data["langue"] == "pt" and data["messages"][0]["texte"] == langues.CHAT["pt"]["compte_question"]
     assert data["messages"][0]["choix"]["options"][0] == langues.CHAT["pt"]["oui"]

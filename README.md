@@ -133,10 +133,10 @@ fin, le chat affiche l'adresse du site et les identifiants de l'administration W
 
 ### Langues
 
-Le chat parle français, anglais ou portugais : la langue du navigateur au départ, un
-sélecteur FR/EN/PT en haut à droite, et l'IA suit la langue dans laquelle le client
+Le chat parle français, anglais, portugais (Portugal et Afrique) ou portugais du Brésil :
+la langue du navigateur au départ, un sélecteur FR/EN/PT/BR en haut à droite, et l'IA suit la langue dans laquelle le client
 écrit (y compris d'autres langues). Le site est généré dans la langue de la
-conversation, sauf demande contraire (`langue` du brief : fr, en ou pt) ; les textes
+conversation, sauf demande contraire (`langue` du brief : fr, en, pt ou pt-BR) ; les textes
 fixes du site (menu, formulaire, pied de page) et la langue de WordPress suivent.
 
 ### Anti-robots
