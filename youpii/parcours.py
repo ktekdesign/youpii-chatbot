@@ -91,15 +91,19 @@ def edit(site_id: str, request: str, progress: Progress = print) -> tuple[int, S
 
 def wait_online(url: str, attempts: int = 30, delay: float = 10) -> None:
     """Attend que le nouveau site réponde (DNS Cloudflare et tâches ISPConfig)."""
-    last = ""
+    last, ok = "", 0
     for i in range(attempts):
         try:
             r = httpx.get(url.rstrip("/") + "/wp-json/", timeout=20, follow_redirects=True)
             if r.status_code == 200:
-                return
-            last = f"HTTP {r.status_code} sur {r.url}"
+                ok += 1
+                if ok >= 3:  # plusieurs réponses de suite : le réglage Cloudflare est bien propagé
+                    return
+                time.sleep(2)
+                continue
+            ok, last = 0, f"HTTP {r.status_code} sur {r.url}"
         except httpx.HTTPError as err:
-            last = f"{type(err).__name__} : {err}"
+            ok, last = 0, f"{type(err).__name__} : {err}"
         if i < attempts - 1:
             time.sleep(delay)
     raise ValueError(f"le site {url} ne répond pas encore (dernière réponse : {last}). Réessayez dans quelques minutes.")

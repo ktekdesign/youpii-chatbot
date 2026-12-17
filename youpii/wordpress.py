@@ -11,6 +11,8 @@ import mimetypes
 from dataclasses import dataclass
 from pathlib import Path
 
+import time
+
 import httpx
 
 from .plan import SitePlan, is_remote, iter_images
@@ -36,8 +38,18 @@ class WordPressClient:
         self.http = http or httpx.Client(timeout=30)
         self.auth = (user, app_password.replace(" ", ""))
 
+    retries = 6  # tentatives quand la réponse ne vient pas de WordPress
+    retry_delay = 5.0
+
     def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
-        r = self.http.request(method, self.api + path, auth=self.auth, **kwargs)
+        for attempt in range(self.retries):
+            r = self.http.request(method, self.api + path, auth=self.auth, **kwargs)
+            # Une page HTML (et non du JSON) en erreur vient d'un intermédiaire : réglage
+            # Cloudflare pas encore propagé partout, serveur qui redémarre... On patiente.
+            from_wordpress = "json" in r.headers.get("content-type", "")
+            if r.status_code < 400 or from_wordpress or attempt == self.retries - 1:
+                break
+            time.sleep(self.retry_delay)
         if r.status_code >= 400:
             raise WordPressError(f"{method} {path} : HTTP {r.status_code} {r.text[:300]}")
         return r
