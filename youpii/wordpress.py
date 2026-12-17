@@ -49,6 +49,21 @@ class WordPressClient:
             return page_id
         return self._request("POST", "/wp/v2/pages", json=body).json()["id"]
 
+    def other_published_pages(self, keep: set[int]) -> list[tuple[int, str]]:
+        """Pages publiées qui ne font pas partie du site généré (ex. une ancienne version)."""
+        found, page = [], 1
+        while True:
+            r = self._request("GET", "/wp/v2/pages", params={"status": "publish", "per_page": 100, "page": page, "context": "edit"})
+            items = r.json()
+            found += [(p["id"], p["slug"]) for p in items if p["id"] not in keep]
+            if len(items) < 100:
+                return found
+            page += 1
+
+    def unpublish_page(self, page_id: int) -> None:
+        """Passe une page en brouillon : elle disparaît du site mais reste récupérable."""
+        self._request("POST", f"/wp/v2/pages/{page_id}", json={"status": "draft"})
+
     def set_site_settings(self, title: str, tagline: str, front_page_id: int, extra: dict | None = None) -> None:
         # Les réglages youpii_* n'existent que si l'extension Youpii Passerelle est active ;
         # sinon WordPress les ignore.

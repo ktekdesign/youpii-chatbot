@@ -185,6 +185,8 @@ def cmd_apercu(args) -> None:
             img.url = Path(img.url).resolve().as_uri()
     out = Path(args.dossier) / args.site
     out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.html"):  # pages d'une version précédente qui n'existent plus
+        old.unlink()
     fonts = FONTS[plan.style.ambiance]
     css = PREVIEW_BASE_CSS % {
         "font": fonts["texte"],
@@ -268,8 +270,17 @@ def cmd_publier(args) -> None:
     if not password:
         sys.exit("Définissez WP_APP_PASSWORD (mot de passe d'application WordPress).")
     number, plan = _latest(args.site)
-    result = WordPressClient(args.url, args.utilisateur, password).publish(plan)
+    client = WordPressClient(args.url, args.utilisateur, password)
+    result = client.publish(plan)
     print(f"Version {number} publiée : {len(result.pages)} pages sur {args.url}")
+    others = client.other_published_pages(set(result.pages.values()))
+    if others and args.retirer_anciennes:
+        for page_id, slug in others:
+            client.unpublish_page(page_id)
+        print("Pages retirées du site (passées en brouillon, récupérables) : " + ", ".join(s for _, s in others))
+    elif others:
+        print("Ces pages publiées ne font pas partie du site généré : " + ", ".join(s for _, s in others))
+        print("Pour les retirer (en brouillon), relancez avec --retirer-anciennes.")
     if not result.extension_active:
         print("Attention : l'extension Youpii Passerelle n'est pas active sur ce site. Sans elle, pas de "
               "formulaire de contact ni de mise en forme. Créez-la avec « youpii extension » et installez-la.")
@@ -315,6 +326,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("site")
     p.add_argument("--url", required=True)
     p.add_argument("--utilisateur", required=True)
+    p.add_argument("--retirer-anciennes", action="store_true",
+                   help="Passer en brouillon les pages publiées qui ne sont plus dans le plan")
     p.set_defaults(func=cmd_publier)
 
     args = parser.parse_args(argv)

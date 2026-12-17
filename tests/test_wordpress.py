@@ -92,3 +92,34 @@ def test_local_photos_are_uploaded_to_media_library(tmp_path, plan):
     assert uploads == ['attachment; filename="pixabay-1.jpg"']
     assert "https://site.test/wp-content/uploads/pixabay-1.jpg" in pages["accueil"]
     assert plan.pages[0].sections[0].image.url == str(photo)  # le plan d'origine n'est pas modifié
+
+
+def test_old_pages_listed_and_unpublished():
+    drafted = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=[{"id": 1, "slug": "accueil"}, {"id": 5, "slug": "faire-un-don"}])
+        drafted.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={})
+
+    client = WordPressClient("https://site.test", "admin", "x", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    others = client.other_published_pages({1})
+    assert others == [(5, "faire-un-don")]
+    client.unpublish_page(5)
+    assert drafted == [("/wp-json/wp/v2/pages/5", {"status": "draft"})]
+
+
+def test_preview_removes_pages_of_previous_versions(tmp_path, monkeypatch, plan):
+    from youpii import config
+    from youpii.cli import main
+    from youpii.versions import VersionStore
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path / "v"))
+    (tmp_path / "apercu" / "demo").mkdir(parents=True)
+    (tmp_path / "apercu" / "demo" / "nos-programmes.html").write_text("ancienne")
+    plan.pages = [p for p in plan.pages if p.slug in ("accueil", "contact")]
+    VersionStore(str(tmp_path / "v"), "demo").save(plan)
+    main(["apercu", "demo"])
+    assert sorted(f.name for f in (tmp_path / "apercu" / "demo").iterdir()) == ["accueil.html", "contact.html"]
