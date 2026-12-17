@@ -65,6 +65,9 @@ laisse le champ vide et passe au sujet suivant.
 
 Règles :
 - N'invente jamais une information. N'enregistre que ce que le client a dit ou choisi.
+- Si un message n'a rien à voir avec le site (texte collé par erreur, message d'erreur, commande), \
+ignore-le sans le commenter, ne l'enregistre nulle part, et repose simplement ta question.
+- Ne promets rien sur la suite (délais, intervention d'une équipe...).
 - Demande les numéros de téléphone avec l'indicatif du pays. Au Bénin, les numéros ont \
 10 chiffres et commencent par 01 (ex. +229 01 97 00 00 00).
 - Appelle l'outil terminer_entretien seulement quand les 12 sujets ont été abordés, \
@@ -78,6 +81,8 @@ Règles de contenu :
 - N'écris QUE ce qui vient du brief. N'invente ni chiffres, ni témoignages, ni noms, ni prix, \
 ni dates, ni récompenses. Si une information utile manque, écris « [à compléter] » à sa place \
 et ajoute une ligne dans a_completer.
+- a_completer ne contient que des contenus du site à fournir par le client (textes, photos, \
+prix...), jamais de problème technique ni de message hors sujet.
 - N'utilise les sections « chiffres » et « temoignages » que si le brief contient de vrais \
 chiffres ou de vrais témoignages.
 - Français clair, phrases de moins de 20 mots, ton professionnel et chaleureux. \
@@ -219,13 +224,14 @@ def check_brief(data: dict) -> tuple[Brief | None, list[str]]:
 # --- Génération et corrections -----------------------------------------------------
 
 
-def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None) -> SitePlan:
+def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None, notes: str | None = None) -> SitePlan:
+    """Génère le plan. notes : style du site de référence déjà analysé (None = l'analyser ici)."""
     client = client or _client()
     prompt = "Voici le brief du client, au format JSON :\n\n" + brief.model_dump_json(indent=2)
-    if brief.site_reference.strip():
+    if notes is None and brief.site_reference.strip():
         notes = analyze_reference(brief.site_reference.strip(), client)
-        if notes:
-            prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + notes
+    if notes:
+        prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + notes
     return remove_off_topic(_plan_call(client, BUILD_SYSTEM, prompt), brief)
 
 
@@ -240,8 +246,9 @@ et décris son style visuel en 6 lignes courtes maximum, en français :
 Ne recopie aucun texte du site. Si le site ne s'ouvre pas, réponds seulement : INDISPONIBLE."""
 
 
-def analyze_reference(url: str, client: anthropic.Anthropic) -> str:
+def analyze_reference(url: str, client: anthropic.Anthropic | None = None) -> str:
     """Résume le style d'un site que le client aime. Chaîne vide si le site est inaccessible."""
+    client = client or _client()
     if not re.match(r"^https?://", url):
         url = "https://" + url
     messages: list = [{"role": "user", "content": f"Site à analyser : {url}"}]

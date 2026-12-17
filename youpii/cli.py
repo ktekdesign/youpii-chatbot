@@ -56,12 +56,13 @@ def cmd_entretien(args) -> None:
             Path(args.sortie).write_text(turn.brief.model_dump_json(indent=2), encoding="utf-8")
             print(f"\nBrief enregistré dans {args.sortie}")
             return
-        try:
-            text = input("\nVous : ").strip()
-        except EOFError:
-            return
-        if text:
-            turn = interview.send(text)
+        text = ""
+        while not text:  # une ligne vide ne relance pas la question
+            try:
+                text = input("\nVous : ").strip()
+            except EOFError:
+                return
+        turn = interview.send(text)
 
 
 def cmd_generer(args) -> None:
@@ -69,8 +70,15 @@ def cmd_generer(args) -> None:
 
     from .images import fill_stock_images, provider_name
 
+    from .ai import analyze_reference
+
     brief = Brief.model_validate_json(Path(args.brief).read_text(encoding="utf-8"))
-    plan = generate_plan(brief)
+    notes = ""
+    if brief.site_reference.strip():
+        print(f"Analyse du style de {brief.site_reference.strip()}...")
+        notes = analyze_reference(brief.site_reference.strip())
+        print("Style du site de référence :\n" + notes if notes else "Site de référence inaccessible : style par défaut.")
+    plan = generate_plan(brief, notes=notes)
     store = _store(args.site)
     found = fill_stock_images(plan, store.dir / "medias")
     if not provider_name():
