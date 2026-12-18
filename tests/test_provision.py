@@ -656,3 +656,15 @@ def test_invalid_php_memory_is_refused(monkeypatch):
     monkeypatch.setattr(config, "PHP_MEMOIRE_GRATUIT", "256M\nauto_prepend_file=/tmp/x")
     with pytest.raises(ProvisionError, match="mémoire PHP"):
         php_limits(False)
+
+
+def test_login_challenge_rule_lists_sites(tmp_path):
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    rules = cf.phases["http_request_firewall_custom"]["rules"]
+    assert len(rules) == 1 and rules[0]["action"] == "managed_challenge"
+    assert rules[0]["expression"].startswith('(http.host in {"studio-lagune.youpii.africa"})')
+    assert '"/wp-login.php"' in rules[0]["expression"] and "wp-json" not in rules[0]["expression"]

@@ -333,6 +333,25 @@ class Cloudflare:
             "enabled": True,
         }
 
+    # Défi anti-robots de Cloudflare (presque toujours invisible pour une personne) sur la page
+    # de connexion de WordPress : les robots qui essaient des mots de passe sont arrêtés chez
+    # Cloudflare. fail2ban sur le serveur ne voit que les adresses de Cloudflare et ne peut
+    # donc pas les bannir. L'API de Youpi (wp-json) n'est pas concernée.
+    FIREWALL_PHASE = "http_request_firewall_custom"
+    LOGIN_RULE = "Youpi : défi anti-robots sur la connexion WordPress"
+
+    def ensure_login_challenge(self, name: str) -> None:
+        self._ensure_host_rule(self.FIREWALL_PHASE, self.LOGIN_RULE, self._login_rule, name)
+
+    def _login_rule(self, hosts: list[str]) -> dict:
+        return {
+            "action": "managed_challenge",
+            "expression": (f'{_host_in(hosts)} and (http.request.uri.path eq "/wp-login.php" '
+                           f'or http.request.uri.path eq "/xmlrpc.php")'),
+            "description": self.LOGIN_RULE,
+            "enabled": True,
+        }
+
     def purge_hosts(self, hosts: list[str]) -> None:
         """Vide le cache Cloudflare de ces sites (purge par nom d'hôte, toutes offres)."""
         self._call("POST", f"/zones/{self.zone}/purge_cache", json={"hosts": hosts})
@@ -753,6 +772,11 @@ class Provisioner:
         except ProvisionError as err:
             # Jeton sans le droit « Cache Rules » : le site marche, mais sans cache agressif.
             self.progress(f"Attention : règles de cache Cloudflare non créées ({err}).")
+        try:
+            self.cf.ensure_login_challenge(site.domain)
+        except ProvisionError as err:
+            # Jeton sans le droit « Zone WAF » : le site marche, fail2ban protège le serveur en direct.
+            self.progress(f"Attention : défi anti-robots de la connexion non créé ({err}).")
 
     def ssl_rule(self, site: OnlineSite, mode: str = "flexible") -> None:
         try:

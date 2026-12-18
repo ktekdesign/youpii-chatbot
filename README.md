@@ -410,8 +410,9 @@ ne le partagez pas et ne le mettez pas dans Git.**
   Cocher « accès distant » et autoriser l'IP de la machine qui lance Youpi.
 - Accès SSH en **root** par clé (Youpi lance WP-CLI au nom de l'utilisateur du site).
 - Cloudflare : un jeton API avec les droits *Zone > DNS > Edit*, *Zone > Config Rules > Edit*,
-  *Zone > Cache Rules > Edit*, *Zone > Cache Purge > Purge* et *Zone > SSL and Certificates > Edit*
-  (certificats d'origine, mode strict) sur la zone du domaine de base
+  *Zone > Cache Rules > Edit*, *Zone > Cache Purge > Purge*, *Zone > SSL and Certificates > Edit*
+  (certificats d'origine, mode strict) et *Zone > Zone WAF > Edit* (défi anti-robots sur
+  wp-login.php et xmlrpc.php, règle « Youpi : défi anti-robots… ») sur la zone du domaine de base
   (et sur les zones des domaines propres des clients Pro).
 
 Cache agressif : à chaque mise en ligne, Youpi pose deux règles de cache Cloudflare qui listent

@@ -127,6 +127,10 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
                 zone.ensure_a_record(name, cfg.vps_ip)
                 zone.ensure_ssl(name, config.SSL_MODE)
                 zone.ensure_cache_rules(name)
+                try:
+                    zone.ensure_login_challenge(name)
+                except ProvisionError as err:
+                    progress(f"Attention : défi anti-robots de la connexion non créé ({err}).")
             for kind, name, value in mail_dns(domain):  # DKIM : ajouté avec la messagerie (étape 4)
                 zone.ensure_record(kind, name, value, priority=10 if kind == "MX" else None)
         elif not result.bascule and not force_dns and not points_to(domain, cfg.vps_ip):
