@@ -189,6 +189,14 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             site.save(path)
             offre.update(site_id, domaine=domain, ancien_domaine=old_domain, domaine_en_attente="")
             result.url, result.domain, result.bascule = site.url, domain, True
+            if config.BANNIERE:
+                # Site Pro encore joignable par son sous-domaine : jamais de bannière « gratuit ».
+                from . import banniere
+
+                try:
+                    banniere.refresh(prov.cf, cfg.domaine)
+                except ProvisionError as err:
+                    progress(f"Attention : bannière Youpi non mise à jour ({err}).")
 
         # 4. Messagerie : domaine e-mail, place pour les boîtes de l'offre.
         if not offre.read(site_id).get("mail_domain_id"):

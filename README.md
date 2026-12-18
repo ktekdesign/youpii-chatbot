@@ -283,6 +283,21 @@ serveur mail.
   l'utilisateur de la base du site). WP-CLI et le cron WordPress sont installés une fois par
   `deploy/preparer-serveur.sh` : Youpi n'écrit rien hors des dossiers des sites.
 
+### Bannière des sites gratuits (Cloudflare)
+
+`youpii banniere` installe le Worker `youpi-banniere` (`youpii/cloudflare/banniere.js`) sur
+`*.<YOUPII_DOMAINE>/*` : il ajoute aux pages HTML une bannière fixe en bas de l'écran (« Ce site
+a été créé gratuitement et est hébergé par Youpi », bouton vers le chat), dans la langue du site.
+Le client ne peut pas la retirer depuis WordPress. Fermée, elle revient après
+`YOUPII_BANNIERE_JOURS` jours (date gardée dans le localStorage du navigateur, sans cookie).
+Pas de Worker sur wp-content, wp-includes, wp-json et wp-admin ; pas de bannière sur les
+adresses réservées (chat, webmail, srvN...) ni sur les sites Pro (liste mise à jour au passage en
+Pro). `youpii banniere --retirer` l'enlève.
+
+- Jeton Cloudflare : ajouter « Workers Scripts : Edit » (compte) et « Workers Routes : Edit » (zone).
+- Plan gratuit de Workers : 100 000 requêtes par jour pour tout le compte ; au-delà, régler la
+  route en « Fail open » (le site s'affiche sans bannière) ou prendre Workers Paid.
+
 ### Fin des périodes
 
 `youpii expiration` liste ce qui est dû ; `youpii expiration --appliquer` le fait :

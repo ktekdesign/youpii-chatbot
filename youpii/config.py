@@ -65,6 +65,12 @@ VERIFICATION_AVANT_CHAT = os.environ.get("YOUPII_VERIFICATION_AVANT_CHAT", "1") 
 # Messages sans rapport avec le site tolérés par conversation avant de la fermer.
 HORS_SUJET_MAX = int(os.environ.get("YOUPII_HORS_SUJET_MAX", "3"))
 
+# Bannière « créé gratuitement avec Youpi » des sites gratuits (Worker Cloudflare, `youpii banniere`).
+BANNIERE = os.environ.get("YOUPII_BANNIERE", "1") == "1"  # 1 = mise à jour au passage en Pro
+BANNIERE_URL = os.environ.get("YOUPII_BANNIERE_URL", "")  # lien du bouton ; vide = https://chat.<domaine>
+BANNIERE_JOURS = int(os.environ.get("YOUPII_BANNIERE_JOURS", "30"))  # la bannière fermée revient après
+BANNIERE_WORKER = os.environ.get("YOUPII_BANNIERE_WORKER", "youpi-banniere")
+
 # Adresse qui reçoit les alertes (mise en ligne en échec...). Vide = journal seulement.
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
 # Alertes aussi sur Telegram : jeton du bot (@BotFather) et discussion qui les reçoit

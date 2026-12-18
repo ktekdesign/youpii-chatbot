@@ -353,6 +353,43 @@ class Cloudflare:
             "enabled": True,
         }
 
+    # --- Workers (bannière des sites gratuits) ---
+
+    def account_id(self) -> str:
+        return os.environ.get("YOUPII_CF_ACCOUNT_ID", "").strip() or \
+            self._call("GET", f"/zones/{self.zone}")["result"]["account"]["id"]
+
+    def upload_worker(self, name: str, module_name: str, code: str, bindings: list[dict]) -> None:
+        """Envoie (ou remplace) un Worker au format module. Le jeton doit avoir « Workers Scripts : Edit »."""
+        metadata = {"main_module": module_name, "compatibility_date": "2026-12-01", "bindings": bindings}
+        self._call("PUT", f"/accounts/{self.account_id()}/workers/scripts/{name}", files={
+            "metadata": (None, json.dumps(metadata), "application/json"),
+            module_name: (module_name, code, "application/javascript+module"),
+        })
+
+    def delete_worker(self, name: str) -> None:
+        self._call("DELETE", f"/accounts/{self.account_id()}/workers/scripts/{name}", params={"force": "true"})
+
+    def worker_routes(self) -> list[dict]:
+        return self._call("GET", f"/zones/{self.zone}/workers/routes")["result"]
+
+    def ensure_worker_routes(self, routes: dict[str, str | None]) -> None:
+        """Routes du Worker dans la zone : {motif: nom du Worker, ou None pour « pas de Worker »}.
+        Le jeton doit avoir « Workers Routes : Edit »."""
+        existing = {r["pattern"]: r for r in self.worker_routes()}
+        for pattern, script in routes.items():
+            body = {"pattern": pattern, **({"script": script} if script else {})}
+            current = existing.get(pattern)
+            if current is None:
+                self._call("POST", f"/zones/{self.zone}/workers/routes", json=body)
+            elif (current.get("script") or None) != script:
+                self._call("PUT", f"/zones/{self.zone}/workers/routes/{current['id']}", json=body)
+
+    def delete_worker_routes(self, patterns: list[str]) -> None:
+        for route in self.worker_routes():
+            if route["pattern"] in patterns:
+                self._call("DELETE", f"/zones/{self.zone}/workers/routes/{route['id']}")
+
     def purge_hosts(self, hosts: list[str]) -> None:
         """Vide le cache Cloudflare de ces sites (purge par nom d'hôte, toutes offres)."""
         self._call("POST", f"/zones/{self.zone}/purge_cache", json={"hosts": hosts})

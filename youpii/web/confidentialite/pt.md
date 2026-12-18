@@ -65,6 +65,10 @@ Fim do alojamento:
 
 A eliminação de um site apaga definitivamente o site, a sua base de dados, os seus endereços de e-mail e as suas mensagens, os seus endereços connosco (subdomínio) e as informações guardadas pelo Youpi (versões, respostas dadas na conversa). Guardamos apenas a data de eliminação e a oferta do site. Os registos DNS do seu próprio domínio continuam sob o seu controlo.
 
+## Faixa dos sites gratuitos
+
+Os sites criados gratuitamente com o Youpi mostram, no fundo do ecrã, uma faixa a indicar que o site foi criado gratuitamente e está alojado pelo Youpi, com um botão para o Youpi. É acrescentada pela Cloudflare no momento da apresentação. Quando um visitante a fecha, o navegador guarda apenas a data de fecho (armazenamento local, sem cookie), para não a voltar a mostrar durante algum tempo. Esta informação fica no navegador: não nos é enviada e não serve para nenhum seguimento. Os sites da oferta Pro não têm esta faixa.
+
 ## Os seus direitos
 
 Pode a qualquer momento pedir o acesso, a retificação ou a eliminação das suas informações pessoais, ou opor-se à sua utilização para fins de prospeção. Para exercer estes direitos, escreva-nos para: contact@ktekdesign.com.

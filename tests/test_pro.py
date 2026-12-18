@@ -80,6 +80,9 @@ class FakeZone:
 
 
 class FakeCF:
+    def worker_routes(self):
+        return []
+
     def __init__(self, zone=None):
         self.zone_obj = zone
         self.deleted = []

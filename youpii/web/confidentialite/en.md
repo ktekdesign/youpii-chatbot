@@ -65,6 +65,10 @@ End of hosting:
 
 Deleting a website permanently erases the website, its database, its email addresses and their messages, its addresses with us (subdomain) and the information kept by Youpi (versions, answers given in the conversation). We only keep the deletion date and the website's plan. The DNS records of your own domain name remain under your control.
 
+## Banner on free websites
+
+Websites created for free with Youpi show a banner at the bottom of the screen saying that the website was created for free and is hosted by Youpi, with a button to Youpi. Cloudflare adds it when the page is displayed. When a visitor closes it, their browser only keeps the closing date (local storage, no cookie), so it is not shown again for a while. This information stays in the browser: it is not sent to us and is not used for any tracking. Pro plan websites do not have this banner.
+
 ## Your rights
 
 You may at any time ask to access, correct or delete your personal information, or object to its use for marketing. To exercise these rights, write to us at: contact@ktekdesign.com.

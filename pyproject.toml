@@ -29,5 +29,5 @@ build-backend = "setuptools.build_meta"
 packages = ["youpii", "youpii.web"]
 
 [tool.setuptools.package-data]
-youpii = ["wordpress_theme/youpii/*", "wordpress_theme/youpii/*/*"]
+youpii = ["wordpress_theme/youpii/*", "wordpress_theme/youpii/*/*", "cloudflare/*"]
 "youpii.web" = ["static/*", "confidentialite/*"]

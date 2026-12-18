@@ -65,6 +65,10 @@ Fim da hospedagem:
 
 A exclusão de um site apaga definitivamente o site, o banco de dados, os e-mails e suas mensagens, os endereços conosco (subdomínio) e as informações guardadas pelo Youpi (versões, respostas dadas na conversa). Guardamos apenas a data da exclusão e o plano do site. Os registros DNS do seu próprio domínio continuam sob o seu controle.
 
+## Faixa dos sites grátis
+
+Os sites criados de graça com o Youpi mostram, no rodapé da tela, uma faixa informando que o site foi criado de graça e é hospedado pelo Youpi, com um botão para o Youpi. Ela é adicionada pela Cloudflare na hora da exibição. Quando um visitante fecha a faixa, o navegador guarda só a data do fechamento (armazenamento local, sem cookie), para não mostrá-la de novo por um tempo. Essa informação fica no navegador: não é enviada para nós e não serve para nenhum rastreamento. Os sites do plano Pro não têm essa faixa.
+
 ## Seus direitos
 
 Você pode, a qualquer momento, pedir o acesso, a correção ou a exclusão das suas informações pessoais, ou se opor ao uso delas para fins de prospecção. Para exercer esses direitos, escreva para: contact@ktekdesign.com.

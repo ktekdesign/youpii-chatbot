@@ -65,6 +65,10 @@ Fin de l'hébergement :
 
 La suppression d'un site efface définitivement le site, sa base de données, ses adresses e-mail et leurs messages, ses adresses chez nous (sous-domaine) et les informations conservées par Youpi (versions, réponses données dans la discussion). Nous gardons seulement la date de suppression et la formule du site. Les enregistrements DNS de votre propre nom de domaine restent sous votre contrôle.
 
+## Bannière des sites gratuits
+
+Les sites créés gratuitement avec Youpi affichent en bas de l'écran une bannière qui indique que le site a été créé gratuitement et est hébergé par Youpi, avec un bouton vers Youpi. Elle est ajoutée par Cloudflare au moment de l'affichage. Quand un visiteur la ferme, son navigateur garde seulement la date de fermeture (stockage local, sans cookie), pour ne plus l'afficher pendant quelque temps. Cette information reste dans le navigateur : elle ne nous est pas envoyée et ne sert à aucun suivi. Les sites de l'offre Pro n'ont pas cette bannière.
+
 ## Vos droits
 
 Vous pouvez à tout moment demander l'accès, la rectification ou la suppression de vos informations personnelles, ou vous opposer à leur utilisation à des fins de prospection. Pour exercer ces droits, écrivez-nous à : contact@ktekdesign.com.

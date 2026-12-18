@@ -425,6 +425,25 @@ def cmd_expiration(args) -> None:
         print("Rien n'a été fait. Relancez avec --appliquer pour envoyer les rappels et supprimer.")
 
 
+def cmd_banniere(args) -> None:
+    """Installe (ou retire) la bannière Cloudflare des sites gratuits."""
+    from . import banniere
+    from .provision import Cloudflare, ProvisionConfig, ProvisionError
+
+    cfg = ProvisionConfig.from_env()
+    cf = Cloudflare(cfg.cf_token, cfg.cf_zone_id)
+    try:
+        if args.retirer:
+            banniere.remove(cf, cfg.domaine)
+            print("Bannière retirée.")
+            return
+        hosts = banniere.install(cf, cfg.domaine)
+    except ProvisionError as err:
+        sys.exit(f"Bannière impossible : {err}\nLe jeton Cloudflare doit avoir « Workers Scripts : Edit » "
+                 "et « Workers Routes : Edit ».")
+    print(f"Bannière active sur *.{cfg.domaine} (sauf {len(hosts)} adresses : chat, webmail, sites Pro...).")
+
+
 def cmd_script_serveur(args) -> None:
     """Affiche le script root de préparation du serveur (deploy/preparer-serveur.sh le lance)."""
     from .provision import server_setup_script
@@ -550,6 +569,10 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("expiration", help="Rappels, suppression des sites gratuits expirés, suspension puis suppression des sites Pro non renouvelés")
     p.add_argument("--appliquer", action="store_true", help="Sans cette option, liste seulement")
     p.set_defaults(func=cmd_expiration)
+
+    p = sub.add_parser("banniere", help="Bannière « créé gratuitement avec Youpi » des sites gratuits (Worker Cloudflare)")
+    p.add_argument("--retirer", action="store_true", help="Retirer le Worker et ses routes")
+    p.set_defaults(func=cmd_banniere)
 
     p = sub.add_parser("script-serveur", help="Script root de préparation du serveur (WP-CLI vérifié, cron WordPress)")
     p.set_defaults(func=cmd_script_serveur)
