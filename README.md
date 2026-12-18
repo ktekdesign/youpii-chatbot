@@ -277,7 +277,8 @@ serveur mail.
   lus est passé entre balises, comme donnée. Les actions (publication, e-mails, suppression) sont
   des fonctions fixes du code, pour le site et le compte vérifié de la conversation.
 - **Liste blanche SSH** : chaque commande envoyée en root est vérifiée par
-  `provision.command_allowed` avant l'envoi : tout tourne en `sudo -u webN` (l'utilisateur du
+  `garde_ssh.command_allowed` avant l'envoi, et aussi côté serveur par la commande forcée
+  `deploy/youpi-ssh-garde` (clé volée inutile ailleurs) : tout tourne en `sudo -u webN` (l'utilisateur du
   site), sauf quelques formes fixes (test, mkdir/chown du dossier tmp du site, plafond MariaDB de
   l'utilisateur de la base du site). WP-CLI et le cron WordPress sont installés une fois par
   `deploy/preparer-serveur.sh` : Youpi n'écrit rien hors des dossiers des sites.

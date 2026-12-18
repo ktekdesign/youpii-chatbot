@@ -192,3 +192,17 @@ def test_server_setup_script_in_deploy_is_up_to_date():
     committed = (Path(__file__).resolve().parent.parent / "deploy" / "preparer-serveur.sh").read_text(encoding="utf-8")
     body = server_setup_script().split("set -eu\n", 1)[1]
     assert committed.endswith(body), "relancer la génération de deploy/preparer-serveur.sh"
+
+
+def test_server_side_guard_runs_allowed_commands_only(monkeypatch):
+    from youpii import garde_ssh
+
+    calls = []
+    monkeypatch.setattr(garde_ssh.os, "execv", lambda path, args: calls.append(args))
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "test -x /usr/local/bin/wp")
+    garde_ssh.main()
+    assert calls[-1] == ["/bin/sh", "-c", "test -x /usr/local/bin/wp"]
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "cat /etc/shadow")
+    with pytest.raises(SystemExit) as err:
+        garde_ssh.main()
+    assert err.value.code == 126 and len(calls) == 1

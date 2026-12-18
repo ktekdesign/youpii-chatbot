@@ -1,0 +1,7 @@
+#!/bin/sh
+# Commande forcée de la clé SSH de Youpi (root) : seules les commandes de la liste blanche
+# (youpii/garde_ssh.py) et le transfert SFTP du thème passent. Installation :
+#   install -m 755 deploy/youpi-ssh-garde /usr/local/bin/youpi-ssh-garde
+#   dans /root/.ssh/authorized_keys, devant la clé de Youpi :
+#   restrict,from="127.0.0.1,::1",command="/usr/local/bin/youpi-ssh-garde" ssh-ed25519 AAAA...
+exec /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py
