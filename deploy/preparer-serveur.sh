@@ -258,7 +258,9 @@ case "${1:-}" in
     for l in current current-pilote; do echo "$l → $(readlink "$DIR/$l" 2>/dev/null || echo '(aucun)') : $(sites "$l" | wc -l) site(s)"; done
     ls -d "$DIR"/[0-9]* 2>/dev/null || true ;;
   preparer)
-    if [ -e "$DIR/current" ]; then commun; else installer "${2:-}"; fi ;;
+    if [ -e "$DIR/current" ]; then commun; else installer "${2:-}"; fi
+    # File pilote créée sur la même version que tous les sites (rien ne change pour eux).
+    [ -e "$DIR/current-pilote" ] || lier "$(readlink "$DIR/current")" current-pilote ;;
   *) sed -n '2,10p' "$0"; exit 1 ;;
 esac
 YOUPI_FIN
