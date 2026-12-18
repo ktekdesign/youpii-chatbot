@@ -48,3 +48,12 @@ def quiet_alerts(monkeypatch):
 def empty_secrets_dir(tmp_path_factory, monkeypatch):
     """Jamais de vrais secrets de la machine (/run/secrets) pendant les tests."""
     monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path_factory.mktemp("secrets")))
+
+
+@pytest.fixture(autouse=True)
+def isolated_budget(monkeypatch, tmp_path):
+    """Dépenses d'IA dans un fichier de test ; ancien parcours (compte proposé) par défaut."""
+    from youpii import config
+
+    monkeypatch.setenv("YOUPII_BUDGET_FICHIER", str(tmp_path / "budget.json"))
+    monkeypatch.setattr(config, "VERIFICATION_AVANT_CHAT", False)

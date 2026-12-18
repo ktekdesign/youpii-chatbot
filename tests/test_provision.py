@@ -167,6 +167,8 @@ class FakeShell:
 
     def run(self, command: str, timeout: int = 300, stdin=None) -> str:
         self.commands.append(command)
+        from youpii.provision import command_allowed
+        assert command_allowed(command), f"commande SSH hors liste blanche : {command[:200]}"
         self.stdins.append(stdin)
         if command.endswith("core is-installed") and not self.installed:
             raise ProvisionError("pas installé")
@@ -637,10 +639,13 @@ def test_free_site_php_limits_cron_and_db_connections(tmp_path, monkeypatch):
     assert "memory_limit = 256M" in web["custom_php_ini"] and "max_execution_time = 60" in web["custom_php_ini"]
     joined = "\n".join(shell.commands)
     assert "config set DISABLE_WP_CRON true --raw" in joined
-    cron = next(i for c, i in zip(shell.commands, shell.stdins) if "/etc/cron.d/youpi-wpcron" in c)
-    assert "flock -n" in cron and "root" in cron
-    script = next(i for c, i in zip(shell.commands, shell.stdins) if "youpi-wpcron.tmp" in c)
-    assert "PHP=/usr/bin/php8.2" in script and 'sudo -u "$owner"' in script
+    # Youpi vérifie seulement le cron système : il est installé par deploy/preparer-serveur.sh.
+    assert "test -x /usr/local/bin/youpi-wpcron && test -f /etc/cron.d/youpi-wpcron" in joined
+    assert not any("cat >" in c and ("/usr/local/bin" in c or "/etc/" in c) for c in shell.commands)
+    from youpii.provision import server_setup_script
+    script = server_setup_script()
+    assert "flock -n /run/youpi-wpcron.lock" in script and 'sudo -u "$owner"' in script
+    assert "sha512sum -c" in script and 'extension_loaded("mysqli")' in script
     import shlex
     db = shlex.split(next(c for c in shell.commands if "MAX_USER_CONNECTIONS" in c))
     assert db[:2] == ["mysql", "-NBe"] and db[-2:] == ["|", "mysql"]

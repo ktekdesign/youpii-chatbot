@@ -54,6 +54,17 @@ PRO_GRACE_JOURS = int(os.environ.get("YOUPII_PRO_GRACE_JOURS", "0"))  # délai a
 PRO_SUPPRESSION_JOURS = int(os.environ.get("YOUPII_PRO_SUPPRESSION_JOURS", "365"))  # après la fin, avant suppression
 EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche quotidienne dans le chat
 
+# Dépenses d'IA (dollars) et quotas par client. 0 = pas de plafond.
+BUDGET_JOUR_USD = float(os.environ.get("YOUPII_BUDGET_JOUR_USD", "10"))  # tout le service, par jour
+BUDGET_CONVERSATION_USD = float(os.environ.get("YOUPII_BUDGET_CONVERSATION_USD", "0.30"))
+BUDGET_SITE_AN_USD = float(os.environ.get("YOUPII_BUDGET_SITE_AN_USD", "10"))  # par site, 365 jours glissants
+MODIFICATIONS_MOIS = int(os.environ.get("YOUPII_MODIFICATIONS_MOIS", "30"))  # par client (compte), par mois
+SITES_GRATUITS_MAX = int(os.environ.get("YOUPII_SITES_GRATUITS_MAX", "1"))  # par client, au total
+# Vérification de l'adresse e-mail (code) avant le début du chat (1) ou seulement avant la publication (0).
+VERIFICATION_AVANT_CHAT = os.environ.get("YOUPII_VERIFICATION_AVANT_CHAT", "1") == "1"
+# Messages sans rapport avec le site tolérés par conversation avant de la fermer.
+HORS_SUJET_MAX = int(os.environ.get("YOUPII_HORS_SUJET_MAX", "3"))
+
 # Adresse qui reçoit les alertes (mise en ligne en échec...). Vide = journal seulement.
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
 # Alertes aussi sur Telegram : jeton du bot (@BotFather) et discussion qui les reçoit

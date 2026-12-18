@@ -559,6 +559,10 @@ class SSHShell:
                 log.warning("clé SSH du VPS non enregistrée dans %s : %s", known, err)
 
     def run(self, command: str, timeout: int = 300, stdin: str | None = None) -> str:
+        if not command_allowed(command):
+            # Garde-fou : Youpi ne fait rien d'autre sur le serveur que gérer les sites des clients.
+            log.error("commande SSH refusée : %s", redact(command)[:300])
+            raise ProvisionError("Commande refusée par Youpi (hors des actions permises sur le serveur).")
         # Les secrets passent par l'entrée standard : en argument, ils seraient visibles dans
         # la liste des processus par les autres utilisateurs du serveur (les sites clients).
         channel_in, stdout, stderr = self.client.exec_command(command, timeout=timeout)
@@ -584,6 +588,77 @@ class SSHShell:
 
     def close(self) -> None:
         self.client.close()
+
+
+# --- Commandes permises par SSH ---------------------------------------------------------------
+# Youpi n'agit sur le serveur que pour les sites de ses clients : chaque commande envoyée par
+# SSH (en root) est vérifiée avant l'envoi. Tout ce qui tourne en root est limité aux formes
+# ci-dessous ; le reste passe par « sudo -u webN » (l'utilisateur du site, sans droit ailleurs).
+
+_SITE_DIR = r"/var/www/clients/client\d+/web\d+"
+_ROOT_SEGMENTS = [re.compile(x) for x in (
+    rf"test -d {_SITE_DIR}/web",
+    r"test -x /usr/local/bin/(wp|youpi-wpcron)",
+    r"test -f /etc/cron\.d/youpi-wpcron",
+    rf"mkdir -p {_SITE_DIR}/tmp",
+    rf"chown web\d+:client\d+ ({_SITE_DIR}/tmp|/tmp/youpii-theme-[0-9a-f]+\.zip)",
+    rf"rm -f ({_SITE_DIR}/web/(index|standard_index)\.html ?)+",
+    r"rm -f /tmp/youpii-theme-[0-9a-f]+\.zip",
+    r"true",
+)]
+_WHOLE_COMMANDS = [re.compile(x, re.S) for x in (
+    # Recherche du PHP qui a mysqli (lecture seule).
+    r"for p in php \$\(ls -r /usr/bin/php\[0-9\]\* 2>/dev/null\); do \$p -r 'exit\(extension_loaded\(\"mysqli\"\) "
+    r"\? 0 : 1\);' 2>/dev/null && command -v \$p && exit 0; done; exit 1",
+    # Plafond de connexions de l'utilisateur de la base du site.
+    r"mysql -NBe 'SELECT CONCAT\('\"'\"'ALTER USER '\"'\"', QUOTE\(User\), '\"'\"'@'\"'\"', QUOTE\(Host\), "
+    r"'\"'\"' WITH MAX_USER_CONNECTIONS \d+;'\"'\"'\) FROM mysql\.user WHERE User='\"'\"'[a-z0-9_]{1,32}'\"'\"'' \| mysql",
+)]
+
+
+def command_allowed(command: str) -> bool:
+    """La commande ne fait que des actions permises (voir ci-dessus) ?"""
+    if any(p.fullmatch(command) for p in _WHOLE_COMMANDS):
+        return True
+    if "$(" in command or "`" in command:
+        return False  # substitution de commande : exécutée par le shell root avant sudo
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    segments, current = [], []
+    skip = False
+    for i, tok in enumerate(tokens):
+        if skip:
+            skip = False
+            continue
+        if tok == ">" and tokens[i + 1:i + 2] == ["/dev/null"]:
+            skip = True  # sortie jetée : seule redirection permise
+            continue
+        if tok in (";", "&&", "||", "|"):
+            segments.append(current)
+            current = []
+        elif tok in ("(", ")"):
+            continue
+        elif set(tok) <= set(";&|()<>"):
+            return False  # opérateur inattendu (&, redirection >, ;; ...)
+        else:
+            current.append(tok)
+    segments.append(current)
+    for i, seg in enumerate(segments):
+        if not seg:
+            return False
+        if len(seg) >= 4 and seg[0] == "sudo" and seg[1] == "-u" and re.fullmatch(r"web\d+", seg[2]) and seg[3] == "--":
+            continue  # tourne avec les droits du site seulement
+        if seg[0] == "printf" and len(seg) == 3 and seg[1] == "%s\\n" and i + 1 < len(segments) \
+                and segments[i + 1][:2] == ["sudo", "-u"]:
+            continue  # texte passé à WP-CLI (wp-config.php)
+        if any(p.fullmatch(" ".join(seg)) for p in _ROOT_SEGMENTS):
+            continue
+        return False
+    return True
 
 
 # WP-CLI tourne en root et sous l'utilisateur de chaque site : version fixée et empreinte
@@ -636,7 +711,14 @@ WP_CONFIG_EXTRA = (
 # pages et multiplie les processus PHP). Seuls les sites où DISABLE_WP_CRON est posé.
 WPCRON_SCRIPT = r"""#!/bin/sh
 # Youpi : tâches planifiées des sites WordPress (WP-Cron désactivé dans wp-config.php).
-PHP=__PHP__
+# PHP avec l'extension mysqli (le « php » par défaut du serveur peut ne pas l'avoir).
+PHP=${YOUPI_PHP:-}
+if [ -z "$PHP" ]; then
+  for p in php $(ls -r /usr/bin/php[0-9]* 2>/dev/null); do
+    "$p" -r 'exit(extension_loaded("mysqli") ? 0 : 1);' 2>/dev/null && PHP=$(command -v "$p") && break
+  done
+fi
+[ -n "$PHP" ] || exit 1
 for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
   dir=${cfg%/wp-config.php}
   base=${dir%/web}
@@ -650,6 +732,19 @@ for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
     "$PHP" /usr/local/bin/wp --path="$dir" cron event run --due-now --quiet >/dev/null 2>&1
 done
 """
+def server_setup_script() -> str:
+    """Script root, lancé une fois sur le serveur à l'installation (deploy/preparer-serveur.sh) :
+    WP-CLI vérifié, tâches planifiées de WordPress. Youpi n'écrit jamais lui-même hors des
+    dossiers des sites de ses clients."""
+    return ("#!/bin/sh\nset -eu\n"
+            + wp_cli_install_command() + "\n"
+            + "cat > /usr/local/bin/youpi-wpcron.tmp <<'YOUPI_FIN'\n" + WPCRON_SCRIPT + "YOUPI_FIN\n"
+            + "chmod 755 /usr/local/bin/youpi-wpcron.tmp && mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron\n"
+            + "cat > /etc/cron.d/youpi-wpcron <<'YOUPI_FIN'\n" + wpcron_crontab() + "YOUPI_FIN\n"
+            + "chmod 644 /etc/cron.d/youpi-wpcron\n"
+            + "echo 'Serveur prêt pour les sites Youpi (WP-CLI, tâches planifiées).'\n")
+
+
 def wpcron_crontab() -> str:
     minutes = min(59, max(1, config.WPCRON_MINUTES))
     return ("# Youpi : tâches planifiées de WordPress\n"
@@ -988,14 +1083,10 @@ class Provisioner:
     def _server_limits(self, shell: Shell, site: OnlineSite, wp: str) -> None:
         """Tâches WordPress par cron système et plafond de connexions à la base.
         Ne bloque pas la mise en ligne : en cas d'échec, simple avertissement."""
-        q = shlex.quote
         try:
+            # Le cron système (installé une fois par deploy/preparer-serveur.sh) remplace WP-Cron.
+            shell.run("test -x /usr/local/bin/youpi-wpcron && test -f /etc/cron.d/youpi-wpcron")
             shell.run(f"{wp} config set DISABLE_WP_CRON true --raw --type=constant")
-            php = self.cfg.wp_php or self._find_php(shell)
-            shell.run("cat > /usr/local/bin/youpi-wpcron.tmp && chmod 755 /usr/local/bin/youpi-wpcron.tmp "
-                      "&& mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron",
-                      stdin=WPCRON_SCRIPT.replace("__PHP__", q(php)))
-            shell.run("cat > /etc/cron.d/youpi-wpcron && chmod 644 /etc/cron.d/youpi-wpcron", stdin=wpcron_crontab())
         except ProvisionError as err:
             self.progress(f"Attention : tâches planifiées de WordPress non réglées ({err}).")
         limit = config.DB_CONNEXIONS_MAX
@@ -1062,7 +1153,10 @@ class Provisioner:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
             shell.run(f"mkdir -p {q(home)} && chown {q(owner)} {q(home)}")
-            shell.run(wp_cli_install_command())
+            try:
+                shell.run("test -x /usr/local/bin/wp", timeout=30)
+            except ProvisionError as err:
+                raise ProvisionError("WP-CLI absent du serveur : lancer deploy/preparer-serveur.sh (une fois, en root)") from err
             locale = LOCALES_WP.get(lang, "fr_FR")
             installed = "wordpress" in site.etapes
             if not installed:

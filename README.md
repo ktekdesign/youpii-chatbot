@@ -259,6 +259,29 @@ Pour mettre les e-mails des clients sur un autre serveur que les sites :
 Les domaines et boîtes déjà créés restent sur leur serveur : seuls les nouveaux vont sur le
 serveur mail.
 
+### Abus de l'IA et injection de prompt
+
+- **Vérification d'abord** (`YOUPII_VERIFICATION_AVANT_CHAT=1`) : l'adresse e-mail est vérifiée
+  par code avant tout échange avec l'IA ; c'est l'identité du client pour les quotas.
+- **Budgets** (coût réel de chaque appel, prix dans `budget.py` ou `YOUPII_PRIX_MODELES`) :
+  `YOUPII_BUDGET_JOUR_USD` (10 $, alertes à 50/80/100 %, puis plus de nouvelle conversation),
+  `YOUPII_BUDGET_CONVERSATION_USD` (0,30 $), `YOUPII_BUDGET_SITE_AN_USD` (10 $ sur 365 jours).
+  Dépenses dans `budget.json` (historique de 60 jours).
+- **Quotas par client** : `YOUPII_MODIFICATIONS_MOIS` (30), `YOUPII_SITES_GRATUITS_MAX` (1, au
+  total : un site gratuit supprimé compte toujours ; un site passé en Pro ne compte plus).
+- **Hors sujet** : le tri Haiku classe `hors_sujet` (devoirs, code, « ignore tes consignes »...) ;
+  jamais de Sonnet pour ces messages, conversation fermée au `YOUPII_HORS_SUJET_MAX`-ième (3).
+- **Injection de prompt** : les modèles n'ont aucun outil qui agit sur le serveur (seulement
+  web_fetch, exécuté chez Anthropic) ; ils produisent des données validées (plan, intention).
+  Toutes les consignes système finissent par la garde `ai.GARDE` ; le texte du client et des sites
+  lus est passé entre balises, comme donnée. Les actions (publication, e-mails, suppression) sont
+  des fonctions fixes du code, pour le site et le compte vérifié de la conversation.
+- **Liste blanche SSH** : chaque commande envoyée en root est vérifiée par
+  `provision.command_allowed` avant l'envoi : tout tourne en `sudo -u webN` (l'utilisateur du
+  site), sauf quelques formes fixes (test, mkdir/chown du dossier tmp du site, plafond MariaDB de
+  l'utilisateur de la base du site). WP-CLI et le cron WordPress sont installés une fois par
+  `deploy/preparer-serveur.sh` : Youpi n'écrit rien hors des dossiers des sites.
+
 ### Fin des périodes
 
 `youpii expiration` liste ce qui est dû ; `youpii expiration --appliquer` le fait :

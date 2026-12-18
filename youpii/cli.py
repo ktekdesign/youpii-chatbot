@@ -425,6 +425,13 @@ def cmd_expiration(args) -> None:
         print("Rien n'a été fait. Relancez avec --appliquer pour envoyer les rappels et supprimer.")
 
 
+def cmd_script_serveur(args) -> None:
+    """Affiche le script root de préparation du serveur (deploy/preparer-serveur.sh le lance)."""
+    from .provision import server_setup_script
+
+    sys.stdout.write(server_setup_script())
+
+
 def cmd_supprimer(args) -> None:
     """Supprime un site (essai raté, résidu de test) : base, site ISPConfig, e-mails, DNS, données Youpi."""
     import json
@@ -543,6 +550,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("expiration", help="Rappels, suppression des sites gratuits expirés, suspension puis suppression des sites Pro non renouvelés")
     p.add_argument("--appliquer", action="store_true", help="Sans cette option, liste seulement")
     p.set_defaults(func=cmd_expiration)
+
+    p = sub.add_parser("script-serveur", help="Script root de préparation du serveur (WP-CLI vérifié, cron WordPress)")
+    p.set_defaults(func=cmd_script_serveur)
 
     p = sub.add_parser("supprimer", help="Supprimer du serveur un site (essai raté, résidu de test)")
     p.add_argument("site", help="Identifiant du site ou son adresse (ex. atelier.ktekhosting.com)")

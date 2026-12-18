@@ -97,6 +97,8 @@ class FakeShell:
 
     def run(self, command, timeout=300, stdin=None):
         self.commands.append(command)
+        from youpii.provision import command_allowed
+        assert command_allowed(command), f"commande SSH hors liste blanche : {command[:200]}"
         return ""
 
 

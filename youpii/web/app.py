@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import alertes, coffre, comptes, config, langues, offre, parcours, pro
+from .. import alertes, budget, coffre, comptes, config, langues, offre, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -97,6 +97,8 @@ class ChatSession:
     code: object = None
     sites_proposes: dict = field(default_factory=dict)
     consentement: dict = field(default_factory=dict)  # version et date de la politique acceptée
+    depense: float = 0.0  # dollars d'IA dépensés par cette conversation
+    hors_sujet: int = 0  # messages sans rapport avec le site
     vu: float = field(default_factory=time.time)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -130,6 +132,21 @@ class Lang(BaseModel):
 
 class Say(BaseModel):
     texte: str = Field(min_length=1, max_length=MAX_TEXT)
+
+
+class _SessionSpend:
+    """Compteur de dépense rattaché à la conversation (budget.Compteur)."""
+
+    def __init__(self, s: ChatSession):
+        self.s = s
+
+    @property
+    def total(self) -> float:
+        return self.s.depense
+
+    @total.setter
+    def total(self, value: float) -> None:
+        self.s.depense = value
 
 
 def say_turn(s: ChatSession, turn) -> None:
@@ -516,7 +533,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         def run():
             try:
-                job()
+                with budget.portee(_SessionSpend(s), s.site_id):
+                    job()
+            except budget.BudgetDepasse as err:
+                s.say("youpii", t(s, f"budget_{err.kind}"), aide=bool(support_whatsapp))
+                if err.kind == "conversation":
+                    s.tours = MAX_TURNS  # plus de message dans cette conversation
             except Exception as err:  # noqa: BLE001 - on prévient le client au lieu de planter
                 s.say("erreur", friendly(err, s.langue))
                 alertes.report(err, f"Conversation : étape « {s.etat} », site {s.site_id or '-'}.")
@@ -531,6 +553,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def build(s: ChatSession, brief) -> None:
         s.langue = langues.langue(brief.langue)  # la langue choisie pendant l'entretien
         s.site_id = parcours.reserve_site_id(brief.nom)
+        budget.set_site(s.site_id)
+        if s.compte:
+            # Le site appartient au compte vérifié dès sa création (quota de sites gratuits).
+            comptes.record_free_site(s.compte, s.site_id)
         import json
 
         consent_file = parcours.store(s.site_id).dir / "consentement.json"
@@ -624,22 +650,49 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             s.say("youpii", t(s, "email_err_serveur"))
         emails_menu(s)
 
+    def free_quota_reached(s: ChatSession) -> bool:
+        """Un client (adresse vérifiée) n'a droit qu'à YOUPII_SITES_GRATUITS_MAX sites gratuits."""
+        if not s.compte or config.SITES_GRATUITS_MAX <= 0:
+            return False
+        used = comptes.free_sites_used(s.compte)
+        if len(used) < config.SITES_GRATUITS_MAX:
+            return False
+        editable = [x for x in used if parcours.store(x).latest() and offre.read(x).get("formule") != offre.SUPPRIME]
+        s.sites_proposes = {t(s, "modifier", site=site_label(x)): x for x in editable}
+        s.etat, s.compte_etape = "compte", "site"
+        s.say("youpii", t(s, "gratuit_epuise"),
+              choix={"options": [*s.sites_proposes, t(s, "btn_offre_pro")], "multiple": False, "autre": False})
+        return True
+
     def begin_interview(s: ChatSession) -> None:
+        if free_quota_reached(s):
+            return
+        budget.verifier()
         s.etat, s.compte_etape = "entretien", ""
         hello = t(s, "hello_interview")
         if s.compte:
             hello += t(s, "email_hint", email=s.compte)
         say_turn(s, s.interview.send(hello))
 
+    def verification_first() -> bool:
+        return accounts_on and config.VERIFICATION_AVANT_CHAT
+
+    def code_choices(s: ChatSession, *keys: str) -> dict:
+        # Vérification obligatoire avant le chat : pas de bouton « Continuer sans compte ».
+        return radio(s, *[k for k in keys if not (k == "sans_compte" and verification_first())])
+
     def ask_code(s: ChatSession, email: str) -> None:
         if not limiter.allow(email):
-            s.say("youpii", t(s, "trop_codes"), choix=radio(s, "autre_email", "sans_compte"))
+            s.say("youpii", t(s, "trop_codes"), choix=code_choices(s, "autre_email", "sans_compte"))
             return
         send = mail if send_code else (lambda e, c: comptes.send_code_email(e, c, s.langue))
-        s.code = comptes.new_code(email, comptes.find(email) is not None, send)
+        # Vérification avant le chat : le code part aussi vers une nouvelle adresse (le compte
+        # sera créé). Sinon, seulement vers un compte existant, sans dire lequel existe.
+        exists = comptes.find(email) is not None or verification_first()
+        s.code = comptes.new_code(email, exists, send)
         s.compte_etape = "code"
         s.say("youpii", t(s, "code_envoye", email=email, minutes=comptes.CODE_TTL // 60),
-              choix=radio(s, "renvoyer", "autre_email", "sans_compte"))
+              choix=code_choices(s, "renvoyer", "autre_email", "sans_compte"))
 
     def open_site(s: ChatSession, site_id: str) -> None:
         import json
@@ -660,6 +713,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def account_step(s: ChatSession, texte: str) -> None:
         """Vérification du compte avant l'entretien : question, e-mail, code, choix du site."""
         choice = langues.answer_key(texte, "oui", "non", "renvoyer", "autre_email", "sans_compte", "nouveau_site")
+        if verification_first() and not s.compte and choice == "sans_compte":
+            choice = "autre_email"  # vérification obligatoire : on redemande l'adresse
         if choice == "sans_compte" or (s.compte_etape == "question" and choice != "oui"):
             s.code = None
             begin_interview(s)
@@ -677,7 +732,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         elif s.compte_etape == "code":
             ok = s.code.check(texte)
             if ok is None:
-                s.say("youpii", t(s, "code_expire"), choix=radio(s, "renvoyer", "autre_email", "sans_compte"))
+                s.say("youpii", t(s, "code_expire"), choix=code_choices(s, "renvoyer", "autre_email", "sans_compte"))
             elif not ok:
                 s.say("youpii", t(s, "code_faux"))
             else:
@@ -984,11 +1039,19 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             raise HTTPException(403, langues.chat_text(lang, "robot"))
         if not per_ip.allow(ip):
             raise HTTPException(429, langues.chat_text(lang, "trop_conversations"))
+        try:
+            budget.verifier(conversation=None, site="")
+        except budget.BudgetDepasse:
+            raise HTTPException(503, langues.chat_text(lang, "budget_jour")) from None
         purge()
         s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview(), langue=lang,
                         consentement={"version": POLICY_VERSION, "date": time.strftime("%Y-%m-%d %H:%M:%S")})
         sessions[s.id] = s
-        if accounts_on:
+        if verification_first():
+            # Adresse e-mail vérifiée par code avant tout échange avec l'IA (quotas par client).
+            s.etat, s.compte_etape = "compte", "email"
+            s.say("youpii", t(s, "verif_avant_chat"))
+        elif accounts_on:
             # Avant l'entretien : le client a-t-il déjà un compte ?
             s.etat, s.compte_etape = "compte", "question"
             s.say("youpii", t(s, "compte_question"), choix=radio(s, "oui", "non"))
@@ -1023,6 +1086,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             elif s.etat == "emails":
                 emails_step(s, texte)
             elif s.etat == "entretien":
+                budget.verifier()
                 turn = s.interview.send(texte)
                 say_turn(s, turn)
                 if turn.brief:
@@ -1041,7 +1105,16 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 if langues.answer_key(texte, "btn_emails"):
                     emails_menu(s)
                     return
+                budget.verifier()
                 intent = classify(texte, offer_text(s.langue))
+                if intent.intention == "hors_sujet":
+                    s.hors_sujet += 1
+                    if s.hors_sujet >= max(1, config.HORS_SUJET_MAX):
+                        s.say("youpii", t(s, "hors_sujet_fin"))
+                        s.tours = MAX_TURNS  # conversation fermée
+                    else:
+                        s.say("youpii", t(s, "hors_sujet"))
+                    return
                 if intent.intention == "emails":
                     emails_menu(s)
                     return
@@ -1053,11 +1126,18 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 elif intent.intention != "modification" and intent.reponse.strip():
                     s.say("youpii", intent.reponse.strip(), aide=bool(support_whatsapp))
                 else:
+                    if (s.compte and config.MODIFICATIONS_MOIS > 0
+                            and comptes.modifications_this_month(s.compte) >= config.MODIFICATIONS_MOIS):
+                        s.say("youpii", t(s, "modifs_epuisees", max=config.MODIFICATIONS_MOIS),
+                              aide=bool(support_whatsapp))
+                        return
                     before = s.version
                     s.version, _ = parcours.edit(s.site_id, texte, progress=step(s))
                     if s.version == before:
                         s.say("youpii", t(s, "edit_aucun"))
                     else:
+                        if s.compte:
+                            comptes.count_modification(s.compte)
                         s.say("youpii", t(s, "modif_faite", version=s.version), apercu=True)
 
         if s.occupe:
@@ -1138,6 +1218,10 @@ def serve(host: str = "", port: int = 0) -> None:
         alertes.alert("Youpi ne démarre pas : YOUPII_DOMAINE", f"{err}. Corriger /etc/youpii.env puis "
                       "« docker restart youpii ».", key="domaine-invalide")
         raise SystemExit(f"YOUPII_DOMAINE absent ou invalide : {err}")
+    if config.VERIFICATION_AVANT_CHAT and not comptes.mail_ready():
+        alertes.alert("Youpi : vérification des e-mails impossible",
+                      "YOUPII_VERIFICATION_AVANT_CHAT=1 mais l'envoi d'e-mails (YOUPII_SMTP_*) n'est pas réglé : "
+                      "le chat démarre SANS vérification de l'adresse.", key="verification-smtp")
     absents = [n for n in ("ANTHROPIC_API_KEY", "YOUPII_ISPC_PASSWORD", "YOUPII_CF_TOKEN") if not coffre.lire(n)]
     if absents:
         # Ex. service youpi-secrets en échec au démarrage du serveur : le chat ne peut pas travailler.

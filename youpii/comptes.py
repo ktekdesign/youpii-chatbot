@@ -194,3 +194,53 @@ def account_of(site_id: str) -> str | None:
         if site_id in account.get("sites", []):
             return email
     return None
+
+
+# --- Quotas par client (adresse vérifiée) -------------------------------------------------
+
+
+def _month() -> str:
+    return time.strftime("%Y-%m")
+
+
+def modifications_this_month(email: str) -> int:
+    return int(((find(email) or {}).get("modifications") or {}).get(_month(), 0))
+
+
+def count_modification(email: str) -> int:
+    """Une modification faite avec le chat ; renvoie le total du mois."""
+    with _lock:
+        data = _load()
+        account = data.setdefault(email, {"cree": time.strftime("%Y-%m-%d"), "sites": []})
+        months = account.setdefault("modifications", {})
+        months[_month()] = int(months.get(_month(), 0)) + 1
+        for old in sorted(months)[:-3]:  # trois mois gardés
+            del months[old]
+        _save(data)
+        return months[_month()]
+
+
+def record_free_site(email: str, site_id: str) -> None:
+    """Site créé gratuitement par ce compte : compté pour toujours, même s'il est supprimé ensuite."""
+    with _lock:
+        data = _load()
+        account = data.setdefault(email, {"cree": time.strftime("%Y-%m-%d"), "sites": []})
+        started = account.setdefault("sites_gratuits", [])
+        if site_id not in started:
+            started.append(site_id)
+        if site_id not in account["sites"]:
+            account["sites"].append(site_id)
+        _save(data)
+
+
+def free_sites_used(email: str) -> list[str]:
+    """Sites gratuits du compte (en préparation, en ligne ou supprimés) ; un site passé en Pro ne compte plus."""
+    from . import offre
+
+    started = (find(email) or {}).get("sites_gratuits", [])
+    used = []
+    for site_id in started:
+        data = offre.read(site_id)
+        if offre.PAYANT not in (data.get("formule"), data.get("ancienne_formule")):
+            used.append(site_id)
+    return used
