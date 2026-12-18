@@ -57,6 +57,8 @@ EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche
 # Dépenses d'IA (dollars) et quotas par client. 0 = pas de plafond.
 BUDGET_JOUR_USD = float(os.environ.get("YOUPII_BUDGET_JOUR_USD", "10"))  # tout le service, par jour
 BUDGET_CONVERSATION_USD = float(os.environ.get("YOUPII_BUDGET_CONVERSATION_USD", "0.30"))
+# Création du site comptée dans le plafond de la conversation (1) ou seulement dans celui du site (0).
+BUDGET_CONVERSATION_CREATION = os.environ.get("YOUPII_BUDGET_CONVERSATION_CREATION", "0") == "1"
 BUDGET_SITE_AN_USD = float(os.environ.get("YOUPII_BUDGET_SITE_AN_USD", "10"))  # par site, 365 jours glissants
 MODIFICATIONS_MOIS = int(os.environ.get("YOUPII_MODIFICATIONS_MOIS", "30"))  # par client (compte), par mois
 SITES_GRATUITS_MAX = int(os.environ.get("YOUPII_SITES_GRATUITS_MAX", "1"))  # par client, au total

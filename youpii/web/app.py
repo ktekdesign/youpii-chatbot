@@ -566,7 +566,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         consent_file = parcours.store(s.site_id).dir / "consentement.json"
         consent_file.write_text(json.dumps(s.consentement), encoding="utf-8")
-        s.version, plan = parcours.generate(brief, s.site_id, progress=step(s))
+        # Décision de Christian : la création compte dans le budget du site et du jour, pas
+        # dans celui de la conversation (sauf YOUPII_BUDGET_CONVERSATION_CREATION=1).
+        conversation = _SessionSpend(s) if config.BUDGET_CONVERSATION_CREATION else None
+        with budget.portee(conversation, s.site_id):
+            s.version, plan = parcours.generate(brief, s.site_id, progress=step(s))
         s.etat = "apercu"
         message = t(s, "site_pret")
         if plan.a_completer:

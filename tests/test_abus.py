@@ -247,3 +247,31 @@ def test_chat_refuses_to_start_when_verification_cannot_send_codes(web, monkeypa
     monkeypatch.setattr(config, "VERIFICATION_AVANT_CHAT", True)
     r = web.post("/api/sessions", json={"confidentialite": True})
     assert r.status_code == 503 and r.json()["detail"] == langues.CHAT["fr"]["verif_chat_indisponible"]
+
+
+def test_site_creation_is_not_counted_in_the_conversation_budget(web, monkeypatch):
+    monkeypatch.setattr(config, "BUDGET_CONVERSATION_USD", 0.30)
+    real_generate = parcours.generate
+
+    def costly_generate(brief, site_id, progress=None, **k):
+        budget.record("claude-sonnet-5-5", _usage(100_000, 0))  # 0,20 $ : création
+        return real_generate(brief, site_id, progress=progress, **k)
+
+    monkeypatch.setattr(parcours, "generate", costly_generate)
+    sid = web.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    wait(web, sid)
+    data = say(web, sid, "go")
+    assert budget.site_total(data["site"]) == pytest.approx(0.20)
+    assert budget.jour_total() == pytest.approx(0.20)
+
+    def edit(site_id, request, progress):
+        budget.record("claude-sonnet-5-5", _usage(60_000, 0))  # 0,12 $ par modification
+        return parcours.store(site_id).latest()
+
+    monkeypatch.setattr(parcours, "edit", edit)
+    say(web, sid, "change")
+    data = say(web, sid, "change encore")  # 0,24 $ dans la conversation : encore permis
+    assert data["messages"][-1]["texte"] != langues.CHAT["fr"]["budget_conversation"]
+    data = say(web, sid, "et encore")  # 0,36 $ : plafond atteint
+    data = say(web, sid, "une de plus")
+    assert data["messages"][-1]["texte"] == langues.CHAT["fr"]["budget_conversation"]
