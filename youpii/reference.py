@@ -41,12 +41,36 @@ def is_public_url(url: str) -> bool:
     return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_global for info in infos)
 
 
+def _peer_is_public(response: httpx.Response) -> bool:
+    stream = response.extensions.get("network_stream")
+    if stream is None:
+        return True  # transport de test, sans réseau
+    addr = stream.get_extra_info("server_addr")
+    if not addr:
+        return False
+    try:
+        return ipaddress.ip_address(addr[0]).is_global
+    except ValueError:
+        return False
+
+
+def _ip_is_public(value: str | None) -> bool:
+    try:
+        return bool(value) and ipaddress.ip_address(value.strip("[]")).is_global
+    except ValueError:
+        return False
+
+
 def _get(http: httpx.Client, url: str, max_redirects: int = 5) -> httpx.Response:
     """GET qui vérifie chaque redirection et coupe les réponses trop grosses."""
     for _ in range(max_redirects + 1):
         if not is_public_url(url):
             raise httpx.HTTPError(f"adresse non publique refusée : {url}")
         with http.stream("GET", url) as r:
+            # Le nom a pu changer d'adresse entre le contrôle et la connexion (rebinding DNS) :
+            # on vérifie l'adresse réellement jointe avant de lire quoi que ce soit.
+            if not _peer_is_public(r):
+                raise httpx.HTTPError(f"adresse non publique refusée (connexion) : {url}")
             if r.is_redirect and "location" in r.headers:
                 url = urljoin(str(r.url), r.headers["location"])
                 continue
@@ -237,6 +261,21 @@ def screenshots(url: str) -> list[bytes]:
                     route.continue_() if checked[key] else route.abort()
 
                 page.route("**/*", guard)
+                # Même contrôle après connexion (le navigateur résout les noms lui-même) :
+                # une réponse venue d'une adresse non publique annule toute la capture.
+                leaked: list[str] = []
+
+                def check_peer(response):
+                    if response.url.startswith(("data:", "blob:")):
+                        return
+                    try:
+                        addr = response.server_addr()
+                    except Exception:  # noqa: BLE001
+                        addr = None
+                    if addr and not _ip_is_public(addr.get("ipAddress")):
+                        leaked.append(response.url)
+
+                page.on("response", check_peer)
                 page.goto(url, wait_until="domcontentloaded", timeout=25_000)
                 page.wait_for_timeout(2500)  # polices, animations d'entrée
                 shots.append(page.screenshot(type="jpeg", quality=70))
@@ -249,6 +288,10 @@ def screenshots(url: str) -> list[bytes]:
                                              clip={"x": 0, "y": 0, "width": 1366, "height": height}))
             finally:
                 browser.close()
+            if leaked:
+                log.warning("capture annulée : réponse d'une adresse non publique (%s)", leaked[0])
+                return []
     except Exception as err:  # noqa: BLE001 - la capture est un plus, jamais bloquante
         log.warning("capture du site de référence impossible : %s", err)
+        return []
     return shots

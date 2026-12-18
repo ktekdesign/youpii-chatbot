@@ -586,7 +586,23 @@ class SSHShell:
         self.client.close()
 
 
-WP_CLI_URL = "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
+# WP-CLI tourne en root et sous l'utilisateur de chaque site : version fixée et empreinte
+# SHA-512 contrôlée avant installation (empreintes publiées avec chaque version de wp-cli).
+WP_CLI_URL = os.environ.get("YOUPII_WPCLI_URL",
+                            "https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar")
+WP_CLI_SHA512 = os.environ.get("YOUPII_WPCLI_SHA512",
+                               "be928f6b8ca1e8dfb9d2f4b75a13aa4aee0896f8a9a0a1c45cd5d2c98605e6172e6d014dda2e27f88c98befc16c040cbb2bd1bfa121510ea5cdf5f6a30fe8832")
+
+
+def wp_cli_install_command() -> str:
+    """Télécharge WP-CLI dans un fichier temporaire et ne l'installe que si l'empreinte est la bonne."""
+    if not re.fullmatch(r"[0-9a-f]{128}", WP_CLI_SHA512):
+        raise ProvisionError("YOUPII_WPCLI_SHA512 invalide (128 caractères hexadécimaux attendus)")
+    q = shlex.quote
+    return ("test -x /usr/local/bin/wp || (t=$(mktemp) && "
+            f"curl -fsSL -o \"$t\" {q(WP_CLI_URL)} && "
+            f"echo {q(WP_CLI_SHA512 + '  ')}\"$t\" | sha512sum -c --quiet - && "
+            "install -m 755 -o root -g root \"$t\" /usr/local/bin/wp; r=$?; rm -f \"$t\"; exit $r)")
 HTACCESS = """# BEGIN WordPress
 <IfModule mod_rewrite.c>
 RewriteEngine On
@@ -1046,7 +1062,7 @@ class Provisioner:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
             shell.run(f"mkdir -p {q(home)} && chown {q(owner)} {q(home)}")
-            shell.run(f"test -x /usr/local/bin/wp || (curl -fsSL -o /usr/local/bin/wp {WP_CLI_URL} && chmod +x /usr/local/bin/wp)")
+            shell.run(wp_cli_install_command())
             locale = LOCALES_WP.get(lang, "fr_FR")
             installed = "wordpress" in site.etapes
             if not installed:

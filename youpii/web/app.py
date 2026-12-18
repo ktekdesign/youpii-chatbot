@@ -150,17 +150,25 @@ def brief_email(site_id: str) -> str | None:
     return comptes.clean_email(Brief.model_validate_json(path.read_text(encoding="utf-8")).coordonnees.email or "")
 
 
-RESERVED_ADDRESSES = {"www", "mail", "webmail", "smtp", "imap", "pop", "ftp", "ns1", "ns2", "chat", "youpii",
-                      "admin", "api", "app", "cpanel", "ispconfig", "panel", "support", "aide", "blog", "shop"}
+RESERVED_ADDRESSES = {"www", "mail", "webmail", "smtp", "imap", "pop", "pop3", "ftp", "ns", "ns1", "ns2", "ns3", "mx",
+                      "chat", "youpi", "youpii", "admin", "api", "app", "cpanel", "ispconfig", "panel", "support",
+                      "aide", "blog", "shop", "autoconfig", "autodiscover", "cdn", "status", "dev", "test",
+                      "staging", "static", "assets", "dkim", "_dmarc", "postmaster", "abuse", "localhost"}
+# Noms des serveurs (srv1, srv2...) : réservés aussi.
+RESERVED_PATTERN = re.compile(r"^(srv|server|serveur|vps|mx|ns|mail)[0-9]*$")
 
 
 def base_domain() -> str:
     from ..provision import ProvisionError, clean_domain
 
+    value = os.environ.get("YOUPII_DOMAINE", "").strip()
+    if not value:
+        return "ktekhosting.com"  # développement et tests ; le serveur refuse de démarrer sans (serve)
     try:
-        return clean_domain(os.environ.get("YOUPII_DOMAINE", ""))
-    except ProvisionError:
-        return "ktekhosting.com"
+        return clean_domain(value)
+    except ProvisionError as err:
+        # Jamais de repli silencieux sur un autre domaine : les sites partiraient au mauvais endroit.
+        raise RuntimeError(str(err)) from err
 
 
 def parcours_slug(site_id: str) -> str:
@@ -217,7 +225,7 @@ def address_free(slug: str, site_id: str) -> bool:
     """Libre si non réservée, non utilisée par un autre site Youpi, et sans enregistrement DNS."""
     import json
 
-    if slug in RESERVED_ADDRESSES:
+    if slug in RESERVED_ADDRESSES or RESERVED_PATTERN.match(slug):
         return False
     domain = base_domain()
     host = f"{slug}.{domain}"
@@ -609,7 +617,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             if str(err) in ("invalide", "existe"):
                 return  # le client propose un autre nom
         except ProvisionError as err:
-            s.say("youpii", t(s, "email_err_serveur", err=err))
+            # Détail technique pour l'équipe seulement, jamais montré au client.
+            log.error("messagerie %s : %s", s.site_id, err)
+            alertes.alert("Messagerie : action impossible", f"Site : {s.site_id}\nErreur : {err}",
+                          key=f"emails-{s.site_id}")
+            s.say("youpii", t(s, "email_err_serveur"))
         emails_menu(s)
 
     def begin_interview(s: ChatSession) -> None:
@@ -1117,6 +1129,15 @@ def serve(host: str = "", port: int = 0) -> None:
     import uvicorn
 
     alertes.init_sentry()
+    from ..provision import ProvisionError, clean_domain
+
+    try:
+        clean_domain(os.environ.get("YOUPII_DOMAINE", ""))
+    except ProvisionError as err:
+        log.error("%s", err)
+        alertes.alert("Youpi ne démarre pas : YOUPII_DOMAINE", f"{err}. Corriger /etc/youpii.env puis "
+                      "« docker restart youpii ».", key="domaine-invalide")
+        raise SystemExit(f"YOUPII_DOMAINE absent ou invalide : {err}")
     absents = [n for n in ("ANTHROPIC_API_KEY", "YOUPII_ISPC_PASSWORD", "YOUPII_CF_TOKEN") if not coffre.lire(n)]
     if absents:
         # Ex. service youpi-secrets en échec au démarrage du serveur : le chat ne peut pas travailler.
