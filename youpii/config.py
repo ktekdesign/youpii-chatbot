@@ -62,6 +62,22 @@ MODIFICATIONS_MOIS = int(os.environ.get("YOUPII_MODIFICATIONS_MOIS", "30"))  # p
 SITES_GRATUITS_MAX = int(os.environ.get("YOUPII_SITES_GRATUITS_MAX", "1"))  # par client, au total
 # Vérification de l'adresse e-mail (code) avant le début du chat (1) ou seulement avant la publication (0).
 VERIFICATION_AVANT_CHAT = os.environ.get("YOUPII_VERIFICATION_AVANT_CHAT", "1") == "1"
+# Part du budget du jour gardée pour les clients qui ont déjà un site (0,3 = les nouveaux
+# visiteurs s'arrêtent à 70 % du budget du jour).
+BUDGET_RESERVE_CLIENTS = float(os.environ.get("YOUPII_BUDGET_RESERVE_CLIENTS", "0.3"))
+# Conversations par jour : par adresse IP et par adresse e-mail vérifiée.
+CONVERSATIONS_PAR_JOUR_IP = int(os.environ.get("YOUPII_CONVERSATIONS_PAR_JOUR_IP", "40"))
+CONVERSATIONS_PAR_JOUR_EMAIL = int(os.environ.get("YOUPII_CONVERSATIONS_PAR_JOUR_EMAIL", "6"))
+# Domaines d'adresses jetables refusés (liste séparée par des virgules ; remplace la liste par défaut).
+DOMAINES_JETABLES = {d.strip().lower() for d in (os.environ.get("YOUPII_DOMAINES_JETABLES") or (
+    "mailinator.com,yopmail.com,yopmail.fr,yopmail.net,guerrillamail.com,guerrillamail.net,sharklasers.com,"
+    "grr.la,10minutemail.com,10minutemail.net,temp-mail.org,tempmail.com,tempmail.net,temp-mail.io,"
+    "trashmail.com,trashmail.de,getnada.com,nada.email,dispostable.com,maildrop.cc,throwawaymail.com,"
+    "mohmal.com,emailondeck.com,fakeinbox.com,mailnesia.com,minuteinbox.com,tempail.com,1secmail.com,"
+    "1secmail.org,1secmail.net,moakt.com,spamgourmet.com,burnermail.io,mail.tm,mailpoof.com,tempr.email,"
+    "discard.email,mintemail.com,mytemp.email,tmpmail.org,tmpmail.net,emailfake.com,crazymailing.com,"
+    "inboxkitten.com,mailcatch.com,spambox.us,jetable.org,mail-temp.com,tempinbox.com,getairmail.com"
+)).split(",") if d.strip()}
 # Messages sans rapport avec le site tolérés par conversation avant de la fermer.
 HORS_SUJET_MAX = int(os.environ.get("YOUPII_HORS_SUJET_MAX", "3"))
 

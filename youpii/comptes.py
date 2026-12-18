@@ -36,6 +36,12 @@ def clean_email(text: str) -> str | None:
     return email if EMAIL_RE.match(email) and len(email) <= 200 else None
 
 
+def disposable(email: str) -> bool:
+    """Adresse jetable (domaine ou sous-domaine d'un domaine de YOUPII_DOMAINES_JETABLES) ?"""
+    domain = email.rsplit("@", 1)[-1].lower()
+    return any(domain == d or domain.endswith("." + d) for d in config.DOMAINES_JETABLES)
+
+
 def accounts_path() -> Path:
     custom = os.environ.get("YOUPII_COMPTES")
     return Path(custom) if custom else Path(config.VERSIONS_DIR).resolve().parent / "comptes.json"

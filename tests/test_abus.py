@@ -210,3 +210,40 @@ def test_server_side_guard_runs_allowed_commands_only(monkeypatch):
     monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "internal-sftp")
     garde_ssh.main()
     assert calls[-1][0] == "/usr/bin/setpriv" and "--reuid=youpi-depot" in calls[-1]
+
+
+def test_disposable_addresses_are_refused(strict, mails):
+    sid = start_verified(strict, mails)
+    data = say(strict, sid, "x@yopmail.com")
+    assert data["messages"][-1]["texte"] == langues.CHAT["fr"]["email_jetable"] and not mails
+    assert comptes.disposable("a@mail.yopmail.fr") and not comptes.disposable("a@exemple.bj")
+
+
+def test_conversations_per_day_and_per_email_are_limited(strict, mails, monkeypatch):
+    monkeypatch.setattr(config, "CONVERSATIONS_PAR_JOUR_EMAIL", 1)
+    sid = start_verified(strict, mails)
+    say(strict, sid, "ama@exemple.bj")
+    assert say(strict, sid, mails[-1][1])["etat"] == "entretien"
+    sid2 = start_verified(strict, mails)
+    say(strict, sid2, "ama@exemple.bj")
+    data = say(strict, sid2, mails[-1][1])
+    assert data["messages"][-1]["texte"] == langues.CHAT["fr"]["trop_conversations_email"]
+    assert data["etat"] != "entretien"
+
+
+def test_end_of_daily_budget_is_kept_for_existing_clients(strict, mails, monkeypatch):
+    monkeypatch.setattr(config, "BUDGET_JOUR_USD", 1.0)
+    monkeypatch.setattr(config, "BUDGET_RESERVE_CLIENTS", 0.3)
+    budget.record("claude-sonnet-5-5", _usage(375_000, 0))  # 0,75 $ : au-delà de 70 %
+    assert budget.reserve_atteinte()
+    sid = start_verified(strict, mails, "nouveau@exemple.bj")
+    say(strict, sid, "nouveau@exemple.bj")
+    data = say(strict, sid, mails[-1][1])
+    data = wait(strict, sid)
+    assert data["messages"][-1]["texte"] == langues.CHAT["fr"]["budget_jour"]
+
+
+def test_chat_refuses_to_start_when_verification_cannot_send_codes(web, monkeypatch):
+    monkeypatch.setattr(config, "VERIFICATION_AVANT_CHAT", True)
+    r = web.post("/api/sessions", json={"confidentialite": True})
+    assert r.status_code == 503 and r.json()["detail"] == langues.CHAT["fr"]["verif_chat_indisponible"]

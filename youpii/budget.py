@@ -155,6 +155,13 @@ def verifier(conversation: Compteur | None = None, site: str | None = None) -> N
         raise BudgetDepasse("site")
 
 
+def reserve_atteinte() -> bool:
+    """Part du budget du jour gardée pour les clients qui ont déjà un site : atteinte ?"""
+    if config.BUDGET_JOUR_USD <= 0 or config.BUDGET_RESERVE_CLIENTS <= 0:
+        return False
+    return jour_total() >= config.BUDGET_JOUR_USD * (1 - min(config.BUDGET_RESERVE_CLIENTS, 1))
+
+
 def record(model: str, usage) -> float:
     """Ajoute le coût d'un appel aux compteurs ; alerte aux seuils du budget du jour."""
     amount = cout(model, usage)

@@ -57,19 +57,22 @@ def turnstile_check(secret: str, token: str, ip: str) -> bool:
 
 
 class IpLimiter:
-    """Au plus `limit` nouvelles conversations par adresse IP et par heure."""
+    """Au plus `limit` nouvelles conversations par clé (adresse IP, e-mail) sur `window` secondes."""
 
-    def __init__(self, limit: int):
-        self.limit, self.seen = limit, {}
+    def __init__(self, limit: int, window: float = 3600):
+        self.limit, self.window, self.seen = limit, window, {}
         self.lock = threading.Lock()
 
     def allow(self, ip: str) -> bool:
+        limit = self.limit() if callable(self.limit) else self.limit
+        if limit <= 0:
+            return True
         now = time.time()
         with self.lock:
             if len(self.seen) > 10_000:  # ménage
-                self.seen = {k: v for k, v in self.seen.items() if v and now - v[-1] < 3600}
-            recent = [t for t in self.seen.get(ip, []) if now - t < 3600]
-            ok = len(recent) < self.limit
+                self.seen = {k: v for k, v in self.seen.items() if v and now - v[-1] < self.window}
+            recent = [t for t in self.seen.get(ip, []) if now - t < self.window]
+            ok = len(recent) < limit
             self.seen[ip] = recent + [now] if ok else recent
             return ok
 
@@ -430,6 +433,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     robot_secret = coffre.lire("YOUPII_TURNSTILE_SECRET")
     is_human = check_robot or turnstile_check
     per_ip = IpLimiter(config.CONVERSATIONS_PAR_HEURE)
+    per_ip_day = IpLimiter(lambda: config.CONVERSATIONS_PAR_JOUR_IP, 86400)
+    per_email_day = IpLimiter(lambda: config.CONVERSATIONS_PAR_JOUR_EMAIL, 86400)
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
@@ -668,6 +673,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         if free_quota_reached(s):
             return
         budget.verifier()
+        if budget.reserve_atteinte() and not (s.compte and (comptes.find(s.compte) or {}).get("sites")):
+            # La fin du budget du jour est gardée pour les clients qui ont déjà un site.
+            raise budget.BudgetDepasse("jour")
         s.etat, s.compte_etape = "entretien", ""
         hello = t(s, "hello_interview")
         if s.compte:
@@ -682,6 +690,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         return radio(s, *[k for k in keys if not (k == "sans_compte" and verification_first())])
 
     def ask_code(s: ChatSession, email: str) -> None:
+        if comptes.disposable(email):
+            s.say("youpii", t(s, "email_jetable"))
+            return
         if not limiter.allow(email):
             s.say("youpii", t(s, "trop_codes"), choix=code_choices(s, "autre_email", "sans_compte"))
             return
@@ -736,6 +747,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             elif not ok:
                 s.say("youpii", t(s, "code_faux"))
             else:
+                if s.etat == "compte" and not per_email_day.allow(s.code.email):
+                    # Début du chat : nombre de conversations par jour et par adresse borné.
+                    s.code = None
+                    s.tours = MAX_TURNS  # conversation fermée
+                    s.say("youpii", t(s, "trop_conversations_email"))
+                    return
                 s.compte, s.code = s.code.email, None
                 s.emails_verifies.append(s.compte)
                 sites = [x for x in (comptes.find(s.compte) or {}).get("sites", [])
@@ -1039,8 +1056,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             raise HTTPException(400, langues.chat_text(lang, "confidentialite"))
         if robot_secret and not is_human(robot_secret, body.robot, ip):
             raise HTTPException(403, langues.chat_text(lang, "robot"))
-        if not per_ip.allow(ip):
+        if not per_ip.allow(ip) or not per_ip_day.allow(ip):
             raise HTTPException(429, langues.chat_text(lang, "trop_conversations"))
+        if config.VERIFICATION_AVANT_CHAT and not accounts_on:
+            # Vérification demandée mais envoi d'e-mails impossible : le chat ne démarre pas.
+            raise HTTPException(503, langues.chat_text(lang, "verif_chat_indisponible"))
         try:
             budget.verifier(conversation=None, site="")
         except budget.BudgetDepasse:
@@ -1223,7 +1243,7 @@ def serve(host: str = "", port: int = 0) -> None:
     if config.VERIFICATION_AVANT_CHAT and not comptes.mail_ready():
         alertes.alert("Youpi : vérification des e-mails impossible",
                       "YOUPII_VERIFICATION_AVANT_CHAT=1 mais l'envoi d'e-mails (YOUPII_SMTP_*) n'est pas réglé : "
-                      "le chat démarre SANS vérification de l'adresse.", key="verification-smtp")
+                      "aucune conversation ne peut démarrer.", key="verification-smtp")
     absents = [n for n in ("ANTHROPIC_API_KEY", "YOUPII_ISPC_PASSWORD", "YOUPII_CF_TOKEN") if not coffre.lire(n)]
     if absents:
         # Ex. service youpi-secrets en échec au démarrage du serveur : le chat ne peut pas travailler.
