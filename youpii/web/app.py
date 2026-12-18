@@ -809,6 +809,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         email = s.compte  # toujours une adresse vérifiée
         if email:  # le client retrouvera ce site avec son e-mail
             comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
+            if not paid:  # compté dans le quota de sites gratuits, même s'il est supprimé ensuite
+                comptes.record_free_site(email, s.site_id)
         s.etat = "en_ligne"
         s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                       "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}

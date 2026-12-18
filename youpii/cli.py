@@ -178,7 +178,7 @@ def cmd_publier(args) -> None:
 def cmd_mettre_en_ligne(args) -> None:
     from .parcours import go_online
 
-    from . import comptes
+    from . import comptes, offre
     from .parcours import UnverifiedEmail
 
     email = comptes.clean_email(getattr(args, "compte", None) or "") or ""
@@ -204,6 +204,8 @@ def cmd_mettre_en_ligne(args) -> None:
         result = run(email)
     if email:  # le site est rangé dans le compte de l'adresse vérifiée
         comptes.add_site(email, args.site, getattr(result, "ispc_username", ""))
+        if offre.read(args.site).get("formule") != offre.PAYANT:
+            comptes.record_free_site(email, args.site)  # quota de sites gratuits
     print(f"\nVotre site est en ligne (version {result.version}) : {result.url}")
     print(f"Administration : {result.url}/wp-admin/ (identifiant {result.admin_user}, "
           f"mot de passe dans {result.state_file})")

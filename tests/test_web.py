@@ -267,6 +267,8 @@ def test_verification_asks_for_email_when_interview_had_none(web_comptes, mails,
     data = say(web_comptes, sid, mails[-1][1])
     assert data["etat"] == "en_ligne" and comptes.find("autre@exemple.bj")["sites"] == [data["site"]]
     assert comptes.find("nouveau@exemple.bj") is None
+    # Le site publié compte dans le quota de sites gratuits de ce compte.
+    assert comptes.free_sites_used("autre@exemple.bj") == [data["site"]]
 
 
 def test_returning_client_verifies_code_then_edits_site(web_comptes, mails, plan, brief):

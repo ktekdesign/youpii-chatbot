@@ -37,10 +37,37 @@ _WHOLE_COMMANDS = [re.compile(x, re.S) for x in (
 )]
 
 
+def _unquoted_newline(command: str) -> bool:
+    """Un saut de ligne (ou retour chariot) hors guillemets, selon les règles du shell POSIX ?"""
+    quote = ""
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if quote == "'":
+            if c == "'":
+                quote = ""
+        elif c == "\\":
+            if i + 1 < len(command) and command[i + 1] in "\n\r":
+                return True  # continuation de ligne : refusée par prudence
+            i += 2
+            continue
+        elif quote == '"':
+            if c == '"':
+                quote = ""
+        elif c in "'\"":
+            quote = c
+        elif c in "\n\r":
+            return True
+        i += 1
+    return False
+
+
 def command_allowed(command: str) -> bool:
     """La commande ne fait que des actions permises (voir ci-dessus) ?"""
     if any(p.fullmatch(command) for p in _WHOLE_COMMANDS):
         return True
+    if "\x00" in command or _unquoted_newline(command):
+        return False  # un saut de ligne hors guillemets sépare deux commandes pour le shell, pas pour shlex
     if "$(" in command or "`" in command:
         return False  # substitution de commande : exécutée par le shell root avant sudo
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
