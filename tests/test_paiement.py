@@ -231,5 +231,5 @@ def test_availability_uses_rdap_then_dns(monkeypatch):
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert domaines.disponible("libre.com", client) == domaines.LIBRE
     assert domaines.disponible("pris.com", client) == domaines.PRIS
-    assert domaines.disponible("libre.bj", client) == domaines.LIBRE
+    assert domaines.disponible("libre.bj", client) == domaines.PROBABLE  # sans RDAP : à confirmer
     assert domaines.disponible("pris.bj", client) == domaines.PRIS

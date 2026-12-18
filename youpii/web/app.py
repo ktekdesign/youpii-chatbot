@@ -350,7 +350,11 @@ def apply_payment(site_id: str, email: str, transaction_id: int) -> None:
     if domaine and kind == "existant":
         notes.append(f"Domaine existant à configurer : {domaine} (le client écrit sur WhatsApp)")
     elif domaine:
-        notes.append(f"Domaine à enregistrer : {domaine} (disponibilité vue : {order.get('dispo', '?')})")
+        sure = order.get("dispo") == domaines.LIBRE
+        notes.append(f"Domaine à enregistrer : {domaine} — disponibilité "
+                     + ("confirmée par le registre (RDAP)" if sure else
+                        f"NON CONFIRMÉE ({order.get('dispo', '?')}) : vérifier chez le registraire avant l'achat, "
+                        "proposer un autre nom ou rembourser s'il est pris"))
     try:
         if expiration.resume_if_suspended(site_id, progress=lambda *_: None):
             notes.append("site et e-mails réactivés")
@@ -714,7 +718,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             return
         status = domaines.disponible(domain)
         if kind == "existant":
-            if status == domaines.LIBRE:
+            if status in (domaines.LIBRE, domaines.PROBABLE):
                 order.update(etape="existant", domaine="")
                 s.say("youpii", t(s, "domaine_existant_libre", domaine=domain),
                       choix=radio(s, "btn_domaine_nouveau", "btn_plus_tard"))

@@ -18,6 +18,9 @@ from . import config
 log = logging.getLogger(__name__)
 
 LIBRE, PRIS, INCONNU = "libre", "pris", "inconnu"
+# Sans RDAP (ex. .bj), un domaine absent du DNS est seulement « probablement libre » : il peut être
+# enregistré sans être délégué. L'équipe confirme avant l'achat.
+PROBABLE = "probable"
 _LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _bootstrap: dict = {"t": 0.0, "services": {}}
 _lock = threading.Lock()
@@ -87,14 +90,14 @@ def _dns(domain: str, client: httpx.Client) -> str:
     except (httpx.HTTPError, ValueError):
         return INCONNU
     if data.get("Status") == 3:  # NXDOMAIN : aucun enregistrement
-        return LIBRE
+        return PROBABLE
     if data.get("Status") == 0 and (data.get("Answer") or data.get("Authority")):
         return PRIS
     return INCONNU
 
 
 def disponible(domain: str, client: httpx.Client | None = None) -> str:
-    """LIBRE, PRIS ou INCONNU."""
+    """LIBRE (registre officiel), PROBABLE (absent du DNS), PRIS ou INCONNU."""
     client = client or httpx.Client(follow_redirects=True)
     result = _rdap(domain, client)
     if result == INCONNU:
@@ -114,6 +117,6 @@ def suggestions(domain: str, allowed, client: httpx.Client | None = None, limit:
             break
         if allowed(candidate) and clean(candidate):
             checks += 1
-            if disponible(candidate, client) == LIBRE:
+            if disponible(candidate, client) in (LIBRE, PROBABLE):
                 found.append(candidate)
     return found
