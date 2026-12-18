@@ -63,6 +63,13 @@ def test_publish_sends_whatsapp_and_ambiance_to_theme(plan):
     assert settings["youpii_whatsapp"] == "2290100000000"
     assert settings["youpii_ambiance"] == "chaleureux"
     assert not result.theme_active  # thème actif inconnu : pas de parties d'en-tête
+    assert "youpii_suivi" not in settings  # aucun pixel dans le plan : ceux de l'admin sont gardés
+
+    settings.clear()
+    plan.suivi.meta_pixel = "123456789012345"
+    client.publish(plan)
+    suivi = json.loads(settings["youpii_suivi"])
+    assert suivi["meta_pixel"] == "123456789012345" and suivi["bandeau"] is True
 
 
 def test_local_photos_are_uploaded_to_media_library(tmp_path, plan):

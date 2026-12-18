@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('YOUPII_THEME_VERSION', '0.4.8');
+define('YOUPII_THEME_VERSION', '0.4.9');
 
 // L'ancienne extension « Youpi Passerelle » fait double emploi avec ce thème :
 // on la désactive pour éviter deux formulaires et deux boutons WhatsApp.
@@ -116,13 +116,21 @@ add_action('enqueue_block_assets', function () {
 function youpii_theme_t($key) {
     static $texts = [
         'fr' => ['messages' => 'Messages reçus', 'message' => 'Message reçu', 'whatsapp' => 'Écrire sur WhatsApp',
-                 'sujet' => '[%s] Nouveau message de %s', 'nom' => 'Nom', 'tel' => 'Téléphone', 'email' => 'E-mail'],
+                 'sujet' => '[%s] Nouveau message de %s', 'nom' => 'Nom', 'tel' => 'Téléphone', 'email' => 'E-mail',
+                 'cookies' => 'Ce site utilise des cookies de mesure d\'audience et de publicité (Meta, Google, TikTok).',
+                 'accepter' => 'Accepter', 'refuser' => 'Refuser'],
         'en' => ['messages' => 'Messages received', 'message' => 'Message received', 'whatsapp' => 'Chat on WhatsApp',
-                 'sujet' => '[%s] New message from %s', 'nom' => 'Name', 'tel' => 'Phone', 'email' => 'Email'],
+                 'sujet' => '[%s] New message from %s', 'nom' => 'Name', 'tel' => 'Phone', 'email' => 'Email',
+                 'cookies' => 'This site uses analytics and advertising cookies (Meta, Google, TikTok).',
+                 'accepter' => 'Accept', 'refuser' => 'Decline'],
         'pt' => ['messages' => 'Mensagens recebidas', 'message' => 'Mensagem recebida', 'whatsapp' => 'Escrever no WhatsApp',
-                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail'],
+                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail',
+                 'cookies' => 'Este site utiliza cookies de medição de audiência e de publicidade (Meta, Google, TikTok).',
+                 'accepter' => 'Aceitar', 'refuser' => 'Recusar'],
         'pt_BR' => ['messages' => 'Mensagens recebidas', 'message' => 'Mensagem recebida', 'whatsapp' => 'Fale no WhatsApp',
-                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail'],
+                 'sujet' => '[%s] Nova mensagem de %s', 'nom' => 'Nome', 'tel' => 'Telefone', 'email' => 'E-mail',
+                 'cookies' => 'Este site usa cookies de medição de audiência e de publicidade (Meta, Google, TikTok).',
+                 'accepter' => 'Aceitar', 'refuser' => 'Recusar'],
     ];
     $locale = function_exists('get_locale') ? get_locale() : 'fr_FR';
     $lang = $locale === 'pt_BR' ? 'pt_BR' : substr($locale, 0, 2);
@@ -205,7 +213,17 @@ function youpii_theme_contact(WP_REST_Request $request) {
     $headers = $email ? ['Reply-To: ' . $email] : [];
     wp_mail($to, $subject, $body, $headers);
 
-    return youpii_theme_redirect($back . '#yp-envoye');
+    // Conversion « prospect » pour les pixels : même identifiant côté navigateur (cookie lu par
+    // assets/suivi.js sur la page de retour) et côté serveur (API Conversions), pour dédoublonner.
+    $response = youpii_theme_redirect($back . '#yp-envoye');
+    if (youpii_theme_suivi_actif()) {
+        $event_id = 'yp' . wp_generate_password(14, false, false);
+        $response->header('Set-Cookie', 'yp_lead=' . $event_id . '; Path=/; Max-Age=120; SameSite=Lax; Secure');
+        if ((string) $request->get_param('yp_ok') === '1' || !youpii_theme_suivi()['bandeau']) {
+            youpii_theme_server_lead($event_id, $email, $tel, $back);
+        }
+    }
+    return $response;
 }
 
 /* ---------------------------------------------------------------------------------------
@@ -467,4 +485,193 @@ function youpii_theme_client_ip()
         }
     }
     return $remote;
+}
+
+
+/* ---------------------------------------------------------------------------------------
+ * Publicité : pixels Meta, Google Analytics 4, Google Ads, TikTok et Google Tag Manager.
+ * Identifiants écrits par Youpi (réglage youpii_suivi, JSON) ou par le client dans
+ * Réglages > Publicité. Chargés dans le navigateur (après accord du visiteur si le bandeau est
+ * actif), avec les événements utiles aux campagnes :
+ *  - prospect (formulaire envoyé) : Meta Lead, GA4 generate_lead, conversion Google Ads,
+ *    TikTok SubmitForm, et en double côté serveur (API Conversions Meta, Events API TikTok)
+ *    quand le client a mis ses jetons (jamais demandés dans le chat) ;
+ *  - contact (clic WhatsApp, téléphone, e-mail) : Meta Contact, GA4 contact, TikTok Contact.
+ * Les pages restent en cache Cloudflare : rien n'est envoyé par le serveur à l'affichage.
+ * ------------------------------------------------------------------------------------- */
+
+define('YOUPII_GRAPH_VERSION', 'v26.0');
+
+const YOUPII_SUIVI_FORMATS = [
+    'meta_pixel' => '/^[0-9]{10,20}$/',
+    'google_analytics' => '/^G-[A-Z0-9]{4,16}$/',
+    'google_ads' => '/^AW-[0-9]{6,15}$/',
+    'google_ads_conversion' => '/^[A-Za-z0-9_-]{4,40}$/',
+    'tiktok_pixel' => '/^[A-Z0-9]{15,25}$/',
+    'google_tag_manager' => '/^GTM-[A-Z0-9]{4,10}$/',
+];
+
+function youpii_theme_suivi_clean($value, $bandeau_absent = true)
+{
+    if (is_string($value)) {
+        $value = json_decode($value, true);
+    }
+    $value = is_array($value) ? $value : [];
+    $clean = [];
+    foreach (YOUPII_SUIVI_FORMATS as $key => $pattern) {
+        $v = isset($value[$key]) ? preg_replace('/\s+/', '', (string) $value[$key]) : '';
+        if ($key !== 'google_ads_conversion') {
+            $v = strtoupper($v);
+        }
+        $clean[$key] = preg_match($pattern, $v) ? $v : '';
+    }
+    // Bandeau actif par défaut ; dans le formulaire de l'admin, une case décochée n'est pas envoyée.
+    $clean['bandeau'] = array_key_exists('bandeau', $value) ? !empty($value['bandeau']) : $bandeau_absent;
+    return $clean;
+}
+
+function youpii_theme_suivi()
+{
+    return youpii_theme_suivi_clean(get_option('youpii_suivi', ''));
+}
+
+function youpii_theme_suivi_actif()
+{
+    $s = youpii_theme_suivi();
+    return $s['meta_pixel'] || $s['google_analytics'] || $s['google_ads'] || $s['tiktok_pixel'] || $s['google_tag_manager'];
+}
+
+function youpii_theme_token_clean($value)
+{
+    $value = trim((string) $value);
+    return preg_match('/^[A-Za-z0-9_.\-]{0,512}$/', $value) ? $value : '';
+}
+
+add_action('init', function () {
+    register_setting('youpii_suivi', 'youpii_suivi', [
+        'type' => 'string',
+        'default' => '',
+        'show_in_rest' => true,
+        'sanitize_callback' => function ($value) {
+            return wp_json_encode(youpii_theme_suivi_clean($value, !is_array($value)));
+        },
+    ]);
+    // Jetons secrets : jamais exposés par l'API REST, jamais réaffichés. Champ laissé vide = inchangé.
+    foreach (['youpii_meta_capi_token', 'youpii_tiktok_events_token'] as $name) {
+        register_setting('youpii_suivi', $name, [
+            'type' => 'string',
+            'default' => '',
+            'show_in_rest' => false,
+            'sanitize_callback' => function ($value) use ($name) {
+                if (isset($_POST['yp_effacer_' . $name])) {
+                    return '';
+                }
+                $value = youpii_theme_token_clean($value);
+                return $value === '' ? (string) get_option($name, '') : $value;
+            },
+        ]);
+    }
+});
+
+// Réglages > Publicité : le client y met ou change ses identifiants et ses jetons.
+add_action('admin_menu', function () {
+    add_options_page('Publicité', 'Publicité', 'manage_options', 'youpii-publicite', 'youpii_theme_suivi_page');
+});
+
+function youpii_theme_suivi_page()
+{
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+    $s = youpii_theme_suivi();
+    $labels = [
+        'meta_pixel' => ['Pixel Meta (Facebook, Instagram)', '123456789012345'],
+        'google_analytics' => ['Google Analytics 4', 'G-AB12CD34EF'],
+        'google_ads' => ['Google Ads', 'AW-123456789'],
+        'google_ads_conversion' => ['Étiquette de conversion Google Ads (formulaire)', 'AbC-D_efG'],
+        'tiktok_pixel' => ['Pixel TikTok', 'C9ABCDEF0123456789AB'],
+        'google_tag_manager' => ['Google Tag Manager', 'GTM-AB12CD'],
+    ];
+    echo '<div class="wrap"><h1>Publicité</h1>';
+    echo '<p>Votre site mesure les visites et les contacts (formulaire, WhatsApp, appels, e-mails) pour vos campagnes.</p>';
+    echo '<form method="post" action="options.php">';
+    settings_fields('youpii_suivi');
+    echo '<table class="form-table" role="presentation">';
+    foreach ($labels as $key => $label) {
+        printf('<tr><th scope="row"><label for="yp-%1$s">%2$s</label></th><td><input type="text" class="regular-text" id="yp-%1$s" name="youpii_suivi[%1$s]" value="%3$s" placeholder="%4$s"></td></tr>',
+            esc_attr($key), esc_html($label[0]), esc_attr($s[$key]), esc_attr($label[1]));
+    }
+    printf('<tr><th scope="row">Bandeau de consentement</th><td><label><input type="checkbox" name="youpii_suivi[bandeau]" value="1" %s> Demander l\'accord des visiteurs avant de charger les pixels</label></td></tr>',
+        checked($s['bandeau'], true, false));
+    foreach (['youpii_meta_capi_token' => 'Jeton API Conversions Meta (facultatif)', 'youpii_tiktok_events_token' => 'Jeton Events API TikTok (facultatif)'] as $name => $label) {
+        $set = get_option($name, '') !== '';
+        printf('<tr><th scope="row"><label for="%1$s">%2$s</label></th><td><input type="password" autocomplete="off" class="regular-text" id="%1$s" name="%1$s" value="" placeholder="%3$s">%4$s</td></tr>',
+            esc_attr($name), esc_html($label), $set ? '•••••• (enregistré, laisser vide pour le garder)' : '',
+            $set ? ' <label><input type="checkbox" name="yp_effacer_' . esc_attr($name) . '" value="1"> effacer</label>' : '');
+    }
+    echo '</table>';
+    submit_button();
+    echo '</form></div>';
+}
+
+// Après un changement de réglage, le cache des pages doit être vidé (les pixels sont dans la page).
+add_action('update_option_youpii_suivi', 'youpii_theme_purge_soon');
+
+add_action('wp_enqueue_scripts', function () {
+    if (!youpii_theme_suivi_actif() || is_user_logged_in()) {
+        return;  // pas de mesure des visites de l'administrateur
+    }
+    $s = youpii_theme_suivi();
+    $s['textes'] = [
+        'cookies' => youpii_theme_t('cookies'),
+        'accepter' => youpii_theme_t('accepter'),
+        'refuser' => youpii_theme_t('refuser'),
+    ];
+    wp_enqueue_script('youpii-suivi', get_theme_file_uri('assets/suivi.js'), [], YOUPII_THEME_VERSION, ['in_footer' => true]);
+    wp_add_inline_script('youpii-suivi', 'window.YOUPII_SUIVI=' . wp_json_encode($s, JSON_HEX_TAG | JSON_HEX_AMP) . ';', 'before');
+});
+
+function youpii_theme_server_lead($event_id, $email, $tel, $url)
+{
+    $s = youpii_theme_suivi();
+    $ip = youpii_theme_client_ip();
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? substr((string) $_SERVER['HTTP_USER_AGENT'], 0, 400) : '';
+    $em = $email ? hash('sha256', strtolower(trim($email))) : '';
+    $digits = preg_replace('/\D/', '', (string) $tel);
+    $ph = $digits ? hash('sha256', $digits) : '';
+    $meta_token = (string) get_option('youpii_meta_capi_token', '');
+    if ($s['meta_pixel'] && $meta_token) {
+        $user = array_filter([
+            'em' => $em ? [$em] : null, 'ph' => $ph ? [$ph] : null,
+            'client_ip_address' => $ip, 'client_user_agent' => $ua,
+        ]);
+        wp_remote_post('https://graph.facebook.com/' . YOUPII_GRAPH_VERSION . '/' . $s['meta_pixel'] . '/events', [
+            'blocking' => false,
+            'timeout' => 3,
+            'body' => [
+                'access_token' => $meta_token,
+                'data' => wp_json_encode([[
+                    'event_name' => 'Lead', 'event_time' => time(), 'event_id' => $event_id,
+                    'action_source' => 'website', 'event_source_url' => $url, 'user_data' => $user,
+                ]]),
+            ],
+        ]);
+    }
+    $tiktok_token = (string) get_option('youpii_tiktok_events_token', '');
+    if ($s['tiktok_pixel'] && $tiktok_token) {
+        wp_remote_post('https://business-api.tiktok.com/open_api/v1.3/event/track/', [
+            'blocking' => false,
+            'timeout' => 3,
+            'headers' => ['Access-Token' => $tiktok_token, 'Content-Type' => 'application/json'],
+            'body' => wp_json_encode([
+                'event_source' => 'web',
+                'event_source_id' => $s['tiktok_pixel'],
+                'data' => [[
+                    'event' => 'SubmitForm', 'event_time' => time(), 'event_id' => $event_id,
+                    'user' => array_filter(['email' => $em, 'phone' => $ph, 'ip' => $ip, 'user_agent' => $ua]),
+                    'page' => ['url' => $url],
+                ]],
+            ]),
+        ]);
+    }
 }

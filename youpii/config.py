@@ -120,5 +120,9 @@ INDICATIF_PAYS = "".join(c for c in os.environ.get("YOUPII_INDICATIF_PAYS", "229
 WEB_HOTE = os.environ.get("YOUPII_WEB_HOTE", "127.0.0.1").strip() or "127.0.0.1"
 WEB_PORT = int(os.environ.get("YOUPII_WEB_PORT", "8000"))
 
+# Sites des clients : bandeau de consentement avant de charger les pixels publicitaires
+# (Meta, Google, TikTok). 0 = pixels chargés dès l'arrivée du visiteur.
+SUIVI_BANDEAU = os.environ.get("YOUPII_SUIVI_BANDEAU", "1").strip() != "0"
+
 # Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
 META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())

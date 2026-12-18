@@ -333,6 +333,50 @@ class Page(BaseModel):
         return value
 
 
+# --- Suivi publicitaire (pixels) -----------------------------------------------
+
+# Identifiants publics des outils de publicité : ils sont visibles dans le code de toute page
+# qui les utilise. Les jetons secrets (API Conversions de Meta, Events API de TikTok) ne
+# passent jamais par le chat : le client les colle dans l'admin WordPress (Réglages > Publicité).
+SUIVI_FORMATS = {
+    "meta_pixel": (re.compile(r"^[0-9]{10,20}$"), "le pixel Meta est un nombre de 15 ou 16 chiffres"),
+    "google_analytics": (re.compile(r"^G-[A-Z0-9]{4,16}$"), "l'identifiant Google Analytics commence par G- (ex. G-AB12CD34EF)"),
+    "google_ads": (re.compile(r"^AW-[0-9]{6,15}$"), "l'identifiant Google Ads commence par AW- suivi de chiffres"),
+    "google_ads_conversion": (re.compile(r"^[A-Za-z0-9_-]{4,40}$"), "l'étiquette de conversion Google Ads ne contient que lettres, chiffres, - et _"),
+    "tiktok_pixel": (re.compile(r"^[A-Z0-9]{15,25}$"), "le pixel TikTok est un code de 20 lettres et chiffres environ"),
+    "google_tag_manager": (re.compile(r"^GTM-[A-Z0-9]{4,10}$"), "l'identifiant Google Tag Manager commence par GTM-"),
+}
+
+
+class Suivi(BaseModel):
+    """Identifiants de suivi publicitaire du site. Chaîne vide = outil non utilisé.
+    Ne jamais inventer : seulement ce que le client a donné."""
+
+    meta_pixel: str = Field(default="", description="Identifiant du pixel Meta (Facebook/Instagram), ex. 123456789012345.")
+    google_analytics: str = Field(default="", description="Identifiant de mesure Google Analytics 4, ex. G-AB12CD34EF.")
+    google_ads: str = Field(default="", description="Identifiant Google Ads, ex. AW-123456789.")
+    google_ads_conversion: str = Field(default="", description="Étiquette de la conversion Google Ads « prospect » (formulaire), ex. AbC-D_efG.")
+    tiktok_pixel: str = Field(default="", description="Code du pixel TikTok, ex. C9ABCDEF0123456789AB.")
+    google_tag_manager: str = Field(default="", description="Conteneur Google Tag Manager, ex. GTM-AB12CD.")
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _clean(cls, value, info):
+        value = re.sub(r"\s+", "", str(value or ""))
+        if info.field_name != "google_ads_conversion":
+            value = value.upper()
+        if info.field_name == "google_ads" and value and not value.startswith("AW-") and value.isdigit():
+            value = "AW-" + value
+        if value:
+            pattern, hint = SUIVI_FORMATS[info.field_name]
+            if not pattern.match(value):
+                raise ValueError(f"identifiant invalide : {hint}")
+        return value
+
+    def actif(self) -> bool:
+        return any(self.model_dump().values())
+
+
 class SitePlan(BaseModel):
     nom: str
     slogan: str
@@ -341,6 +385,11 @@ class SitePlan(BaseModel):
     pages: list[Page]
     a_completer: list[str] = Field(
         description="Informations manquantes que le client doit fournir. Liste vide si rien ne manque."
+    )
+    suivi: Suivi = Field(
+        default_factory=Suivi,
+        description="Pixels publicitaires. Recopié du brief par le code : ne le change que si le client "
+                    "donne ou retire lui-même un identifiant.",
     )
 
     @field_validator("pages")
@@ -390,4 +439,5 @@ class Brief(BaseModel):
     pages_souhaitees: list[str]
     photos: list[str] = Field(description="URL des photos envoyées par le client.")
     site_reference: str = Field(default="", description="Adresse d'un site web que le client aime, pour s'inspirer du style.")
+    suivi: Suivi = Field(default_factory=Suivi, description="Pixels publicitaires donnés par le client (facultatif).")
     autres_informations: str

@@ -388,3 +388,13 @@ p.yp-eyebrow.has-text-align-center{display:flex;justify-content:center}
 .yp-blog-title{text-align:center;margin-bottom:clamp(1.5rem,3vw,2.5rem)!important}
 .yp-blog .yp-lead{text-align:center;margin:0 auto 2rem!important}
 .yp-main.yp-blog{padding:clamp(3rem,6vw,5rem) 24px clamp(3.5rem,8vw,6rem)!important}
+
+/* ---------- Bandeau de consentement (pixels publicitaires) ---------- */
+.yp-consent{position:fixed;left:16px;right:96px;bottom:16px;z-index:1000;max-width:560px;display:flex;flex-wrap:wrap;
+  align-items:center;gap:.6rem 1rem;padding:1rem 1.2rem;border-radius:14px;background:#fff;color:#1d2433;
+  box-shadow:0 14px 40px rgba(0,0,0,.22);font-size:.92rem;line-height:1.45}
+.yp-consent p{margin:0;flex:1 1 260px}
+.yp-consent button{border:0;border-radius:999px;padding:.55rem 1.1rem;font:inherit;font-weight:600;cursor:pointer}
+.yp-consent-non{background:#eef0f4;color:#1d2433}
+.yp-consent-oui{background:var(--wp--preset--color--youpii-principal,#1d2433);color:#fff}
+@media (max-width:781px){.yp-consent{left:10px;right:10px;bottom:76px;max-width:none}}

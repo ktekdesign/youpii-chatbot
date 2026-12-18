@@ -112,6 +112,29 @@ deux fois sur le même site ; sans photo pertinente, l'image reste vide.
 Une page « don » n'est jamais créée pour une entreprise : le code la retire
 si le brief n'est pas celui d'une ONG.
 
+## Sites prêts pour la publicité (pixels)
+
+Chaque site créé par Youpi peut porter les pixels **Meta** (Facebook/Instagram), **Google Analytics 4**,
+**Google Ads**, **TikTok** et **Google Tag Manager** :
+
+- **Dans le chat** : l'entretien demande (facultatif) si le client fait de la publicité et ses
+  identifiants publics. Ils sont validés par format (`Suivi` dans `youpii/plan.py`) et recopiés par
+  le code dans le plan, jamais inventés par l'IA. Un site Pro peut les changer en discutant.
+- **Dans l'admin WordPress** (Réglages > Publicité, tous les sites) : mêmes identifiants, plus les
+  jetons secrets facultatifs de l'API Conversions Meta et de l'Events API TikTok. Les jetons ne
+  passent jamais par le chat ni par l'API REST, et ne sont jamais réaffichés.
+- **Événements** (`assets/suivi.js`) : visite de page ; *prospect* quand le formulaire est envoyé
+  (Meta `Lead`, GA4 `generate_lead`, conversion Google Ads avec l'étiquette donnée, TikTok
+  `SubmitForm`, `youpi_lead` pour GTM) ; *contact* au clic WhatsApp, téléphone ou e-mail
+  (Meta/TikTok `Contact`, GA4 `contact`, `youpi_contact`). Le prospect est aussi envoyé côté
+  serveur (API Conversions, Events API) avec le même identifiant d'événement, pour le
+  dédoublonnage, e-mail et téléphone hachés en SHA-256.
+- **Consentement** : bandeau « Accepter / Refuser » avant de charger les pixels
+  (`YOUPII_SUIVI_BANDEAU=1`, modifiable par site dans l'admin). L'envoi côté serveur n'a lieu
+  qu'avec cet accord. Les visites des administrateurs connectés ne sont pas mesurées.
+- Les pages restent en cache Cloudflare : rien n'est envoyé par le serveur à l'affichage d'une
+  page, seulement à l'envoi du formulaire.
+
 ## Interface web du chat
 
 ```bash

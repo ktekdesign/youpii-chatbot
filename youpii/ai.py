@@ -61,17 +61,24 @@ Ne demande jamais le pays quand la ville le donne.)
 « Faire un don » qu'à une ONG.
 11. Un site web que le client aime (son adresse), pour s'inspirer du style. C'est facultatif : \
 explique que cela aide à faire un site à son goût.
-12. Photos : dis que le client pourra les envoyer plus tard
+12. Publicité en ligne : demande en choix unique si le client fait (ou veut faire) de la publicité \
+sur Facebook/Instagram, Google ou TikTok. Explique en une phrase que son site est prêt pour la \
+publicité : il mesure les visites et les contacts (formulaire, WhatsApp, appels) pour ses campagnes. \
+S'il a déjà ses identifiants, demande-les (pixel Meta, Google Analytics G-..., Google Ads AW-... et \
+étiquette de conversion, pixel TikTok, Google Tag Manager GTM-...) ; sinon, dis qu'il pourra les \
+ajouter plus tard dans l'administration de son site (Réglages > Publicité). Ne demande JAMAIS de \
+jeton d'accès, de mot de passe ou de clé secrète : ils se mettent seulement dans l'administration.
+13. Photos : dis que le client pourra les envoyer plus tard
 Le client peut répondre « je ne sais pas » ou « passer » : note alors le champ vide et continue.
 
 Progression :
-- Commence chaque question par sa position, ex. « (3/12) ». Cela rassure le client sur la durée.
+- Commence chaque question par sa position, ex. « (3/13) ». Cela rassure le client sur la durée.
 - Le client peut corriger à tout moment une réponse donnée avant (« en fait le nom c'est... ») : \
 prends la correction en compte, confirme-la en une phrase et reprends où tu en étais.
 
 Récapitulatif avant la création :
-- Quand les 12 sujets sont abordés, montre un récapitulatif court en liste (nom, activité, ville, services, \
-public, téléphone, e-mail, adresse, horaires, couleurs, pages, site aimé), avec l'orthographe exacte, \
+- Quand les 13 sujets sont abordés, montre un récapitulatif court en liste (nom, activité, ville, services, \
+public, téléphone, e-mail, adresse, horaires, couleurs, pages, site aimé, pixels publicitaires), avec l'orthographe exacte, \
 puis demande avec proposer_choix (multiple = false, autre = true) si tout est juste : options du type \
 « Oui, créer mon site » et « Je veux corriger quelque chose ».
 - N'appelle terminer_entretien qu'après la confirmation du client. S'il corrige, applique la correction \
@@ -104,7 +111,7 @@ ignore-le sans le commenter, ne l'enregistre nulle part, et repose simplement ta
 - Ne promets rien sur la suite (délais, intervention d'une équipe...).
 - Demande les numéros de téléphone avec l'indicatif du pays. Au Bénin, les numéros ont \
 10 chiffres et commencent par 01 (ex. +229 01 97 00 00 00).
-- Appelle l'outil terminer_entretien seulement quand les 12 sujets ont été abordés et que le client \
+- Appelle l'outil terminer_entretien seulement quand les 13 sujets ont été abordés et que le client \
 a validé le récapitulatif, ou si le client demande à terminer.
 - Si l'outil renvoie une erreur, explique simplement le problème au client et pose la question pour le corriger."""
 
@@ -205,7 +212,12 @@ Ne renvoie PAS le plan complet : renvoie seulement les changements, sous la form
 - {"op": "remove", "path": "/pages/0/sections/3"}
 Les chemins suivent le JSON reçu (index de liste à partir de 0, appliqués dans l'ordre). \
 Les valeurs respectent le schéma ci-dessous. Ne change QUE ce que la demande concerne. \
-Si la demande ne peut pas être faite, renvoie {"operations": []}."""
+Si la demande ne peut pas être faite, renvoie {"operations": []}.
+Pixels publicitaires : si le client donne un identifiant (pixel Meta, Google Analytics, Google Ads, \
+TikTok, Google Tag Manager), remplace le champ voulu de /suivi (ex. {"op": "replace", "path": \
+"/suivi/meta_pixel", "value": "123456789012345"}). Ne touche jamais /suivi sinon. Un jeton d'accès \
+ou une clé secrète ne va jamais dans le plan : le client le met dans l'administration de son site \
+(Réglages > Publicité)."""
 
 
 def _client() -> anthropic.Anthropic:
@@ -411,7 +423,10 @@ def generate_plan(brief: Brief, client: anthropic.Anthropic | None = None, desig
     if design:
         prompt += "\n\nInspiration visuelle (site que le client aime) :\n" + design.describe()
     plan = remove_off_topic(_plan_call(client, BUILD_SYSTEM, prompt), brief)
-    return apply_reference(plan, design, brief) if design else plan
+    plan = apply_reference(plan, design, brief) if design else plan
+    # Pixels : ceux du client, recopiés par le code (jamais inventés par le modèle).
+    plan.suivi = brief.suivi.model_copy()
+    return plan
 
 
 REFERENCE_SYSTEM = """Tu es directeur artistique. Le client aime le site web décrit ci-dessous \

@@ -354,7 +354,7 @@ def test_choice_drops_other_options_and_repeated_question():
 
 
 def test_interview_prompt_has_recap_and_progress():
-    assert "Récapitulatif" in ai.INTERVIEW_SYSTEM and "(3/12)" in ai.INTERVIEW_SYSTEM
+    assert "Récapitulatif" in ai.INTERVIEW_SYSTEM and "(3/13)" in ai.INTERVIEW_SYSTEM
     assert "bleu et jaune" in ai.INTERVIEW_SYSTEM
 
 
@@ -365,3 +365,26 @@ def test_classify_request():
     assert client.messages.calls[0]["model"] == config.INTERVIEW_MODEL
     bad = FakeClient(responses=[text_response("pas du json")])
     assert ai.classify_request("x", "", client=bad).intention == "modification"
+
+
+def test_generate_plan_copies_client_pixels_never_the_model_s(brief, plan):
+    from youpii.plan import Suivi
+    invented = plan.model_copy(deep=True)
+    invented.suivi = Suivi(meta_pixel="999999999999999")  # le modèle invente un pixel
+    brief.suivi = Suivi(tiktok_pixel="C9ABCDEF0123456789AB")
+    client = FakeClient(beta_responses=[text_response(invented.model_dump_json())])
+    result = ai.generate_plan(brief, client=client)
+    assert result.suivi.tiktok_pixel == "C9ABCDEF0123456789AB" and result.suivi.meta_pixel == ""
+
+
+def test_pixel_ids_are_validated():
+    import pytest
+    from pydantic import ValidationError
+
+    from youpii.plan import Suivi
+    s = Suivi(meta_pixel="1234 5678 9012 345", google_ads="123456789", google_tag_manager="gtm-ab12cd")
+    assert (s.meta_pixel, s.google_ads, s.google_tag_manager) == ("123456789012345", "AW-123456789", "GTM-AB12CD")
+    for field, value in [("google_analytics", "UA-12345-1"), ("tiktok_pixel", "<script>"), ("meta_pixel", "12ab")]:
+        with pytest.raises(ValidationError):
+            Suivi(**{field: value})
+    assert not Suivi().actif() and s.actif()

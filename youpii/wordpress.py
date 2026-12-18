@@ -16,6 +16,7 @@ import time
 
 import httpx
 
+from . import config
 from .plan import SitePlan, is_remote, iter_images
 from datetime import date
 
@@ -160,6 +161,10 @@ class WordPressClient:
             "youpii_fonts": fonts_for(plan.style)["google"],
             "youpii_seo": json.dumps(seo_data(plan), ensure_ascii=False),
         }
+        if plan.suivi.actif():
+            # Pixels donnés dans le chat. Sans pixel dans le plan, on garde ceux que le client a
+            # peut-être mis lui-même dans l'admin (Réglages > Publicité).
+            extra["youpii_suivi"] = json.dumps({**plan.suivi.model_dump(), "bandeau": config.SUIVI_BANDEAU})
         emails = [s.email for p in plan.pages for s in p.sections if s.type == "contact" and s.email]
         if emails:
             extra["youpii_email_contact"] = emails[0]  # les messages du formulaire y arrivent
