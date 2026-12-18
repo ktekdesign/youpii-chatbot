@@ -46,6 +46,7 @@ Vos informations peuvent être traitées par les plateformes que nous utilisons 
 - Anthropic (États-Unis), dont l'intelligence artificielle Claude mène la discussion et rédige votre site à partir de vos réponses ;
 - Cloudflare, pour la sécurité du service (protection anti-robot) et la mise en ligne des sites ;
 - Meta (pixel Facebook), une fois la présente politique acceptée, pour mesurer l'efficacité de nos publicités (pages vues, début de la discussion, site créé, site publié). Le contenu de la discussion et vos coordonnées ne sont jamais transmis. Si vous arrivez par une publicité, son origine (paramètres « utm ») est gardée avec votre site pour mesurer nos campagnes ;
+- FedaPay (Bénin), pour le paiement en ligne de l'offre Pro par Mobile Money ou carte : nous lui transmettons votre adresse e-mail vérifiée et le montant. Votre numéro de téléphone, votre carte et vos codes Mobile Money sont saisis chez FedaPay ; Youpi ne les voit ni ne les garde. Nous gardons la référence et le statut du paiement ;
 - nos serveurs loués en Europe, qui hébergent le service et les sites.
 
 La recherche de photos (Pixabay, Pexels) se fait à partir de mots-clés et ne transmet pas vos informations personnelles.

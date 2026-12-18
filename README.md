@@ -204,6 +204,23 @@ paramètre ne contient de donnée personnelle.
 Les paramètres `utm_*` de l'adresse d'arrivée sont gardés pendant la visite, puis rangés avec
 le site (`utm.json`) et dans le compte du client (`comptes.json`). Ils ne sont pas envoyés au pixel.
 
+### Paiement en ligne de l'offre Pro (FedaPay)
+
+Le client paie l'offre Pro dans le chat (bouton « Payer … en ligne »), par Mobile Money ou carte,
+sur la page sécurisée de FedaPay. Le montant vient de `YOUPII_PRO_PRIX` (ou `YOUPII_PRO_PRIX_VALEUR`).
+
+- Secrets : `youpi-secret YOUPII_FEDAPAY_SECRET_KEY` (clé secrète `sk_…`) et
+  `youpi-secret YOUPII_FEDAPAY_WEBHOOK_SECRET`.
+- Dans le tableau de bord FedaPay, créer le webhook `https://chat.<domaine>/api/paiement/fedapay`.
+- `YOUPII_FEDAPAY_ENV=sandbox` pour les essais, `live` pour les vrais paiements.
+- Sécurité : la transaction est créée par Youpi et notée dans `paiements.json` (chmod 600). Le webhook
+  doit être signé (`X-FEDAPAY-SIGNATURE`), puis la transaction est relue chez FedaPay : statut payé,
+  bon montant, bon site. Une transaction n'active l'offre qu'une fois. Le retour du client relit aussi
+  la transaction chez FedaPay, il ne fait jamais confiance au navigateur.
+- À l'activation : offre Pro pour `YOUPII_PRO_MOIS` mois, réactivation d'un site suspendu, bannière
+  retirée, e-mail de confirmation au client, alerte à l'équipe (le domaine reste à faire avec
+  `youpii pro <site> --domaine …`). Le chat envoie l'événement `Purchase` au pixel (montant et devise).
+
 ### Offre Pro : domaine propre et e-mails
 
 Quand un client a payé :

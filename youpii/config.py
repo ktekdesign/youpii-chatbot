@@ -171,3 +171,13 @@ PIXEL_PREFIXE = "".join(c for c in os.environ.get("YOUPII_PIXEL_PREFIXE", "Youpi
 PIXEL_DEVISE = (os.environ.get("YOUPII_PIXEL_DEVISE", "XOF").strip().upper() or "XOF")[:3]
 _valeur = os.environ.get("YOUPII_PRO_PRIX_VALEUR", "").strip() or "".join(c for c in _prix if c.isdigit())
 PRO_PRIX_VALEUR = float(_valeur.replace(",", ".")) if _valeur else 0.0
+
+# Paiement en ligne de l'offre Pro par FedaPay. Clés secrètes (YOUPII_FEDAPAY_SECRET_KEY,
+# YOUPII_FEDAPAY_WEBHOOK_SECRET) : avec youpi-secret, jamais ici.
+FEDAPAY_ENV = "live" if os.environ.get("YOUPII_FEDAPAY_ENV", "sandbox").strip().lower() == "live" else "sandbox"
+FEDAPAY_API_URL = os.environ.get("YOUPII_FEDAPAY_API_URL", "").strip()  # vide = selon YOUPII_FEDAPAY_ENV
+FEDAPAY_DEVISE = (os.environ.get("YOUPII_FEDAPAY_DEVISE", "XOF").strip().upper() or "XOF")[:3]
+# Adresse publique du chat (retour après paiement). Vide = https://chat.<YOUPII_DOMAINE>.
+CHAT_URL = os.environ.get("YOUPII_CHAT_URL", "").strip().rstrip("/")
+# Paiements en ligne lancés au plus par conversation (contre les abus).
+PAIEMENTS_PAR_CONVERSATION = int(os.environ.get("YOUPII_PAIEMENTS_PAR_CONVERSATION", "5"))

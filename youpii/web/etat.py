@@ -61,7 +61,7 @@ def store_from_env():
 # Champs d'une conversation gardés tels quels (texte, nombres, listes, dictionnaires).
 PLAIN = ("etat", "adresse", "publication_etape", "emails_etape", "email_cible", "langue", "occupe",
          "messages", "site_id", "version", "en_ligne", "tours", "compte", "emails_verifies",
-         "compte_etape", "sites_proposes", "consentement", "vu", "depense", "hors_sujet", "utm")
+         "compte_etape", "sites_proposes", "consentement", "vu", "depense", "hors_sujet", "utm", "paiements")
 
 
 def dump(s, boot: str) -> dict:

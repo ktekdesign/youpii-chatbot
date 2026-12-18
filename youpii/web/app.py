@@ -24,14 +24,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import alertes, budget, coffre, comptes, config, langues, offre, parcours, pro
+from .. import alertes, budget, coffre, comptes, config, langues, offre, paiement, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
 PURGE_DELAY = config.PURGE_DELAI  # secondes : regroupe les modifications faites d'affilée dans l'admin
-POLICY_VERSION = "2026-12-18e"  # à changer quand le texte de la politique change
+POLICY_VERSION = "2026-12-18f"  # à changer quand le texte de la politique change
 
 MAX_TEXT = config.MESSAGE_MAX_CARACTERES  # caractères par message
 MAX_TURNS = config.MESSAGES_MAX  # messages du client par session (le coût de l'API reste borné)
@@ -104,6 +104,7 @@ class ChatSession:
     depense: float = 0.0  # dollars d'IA dépensés par cette conversation
     hors_sujet: int = 0  # messages sans rapport avec le site
     utm: dict = field(default_factory=dict)  # origine publicitaire (utm_*), jamais envoyée au pixel
+    paiements: int = 0  # paiements en ligne ouverts dans cette conversation
     vu: float = field(default_factory=time.time)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -158,6 +159,10 @@ def clean_utm(raw) -> dict:
 
 class Lang(BaseModel):
     langue: str = Field(max_length=10)
+
+
+class Payer(BaseModel):
+    site: str = Field(min_length=1, max_length=120)
 
 
 class Say(BaseModel):
@@ -319,6 +324,49 @@ def record_free_period(site_id: str) -> str:
 def contact_text(lang: str) -> str:
     return (langues.chat_text(lang, "contact_wa", numero=config.WHATSAPP_SUPPORT)
             if config.WHATSAPP_SUPPORT else langues.chat_text(lang, "contact_email"))
+
+
+def chat_url() -> str:
+    return config.CHAT_URL or f"https://chat.{base_domain()}"
+
+
+def montant_text() -> str:
+    return f"{paiement.montant():,}".replace(",", " ") + f" {config.DEVISE}"
+
+
+def apply_payment(site_id: str, email: str, transaction_id: int) -> None:
+    """Paiement FedaPay confirmé par l'API : offre Pro, réactivation, e-mail, alerte à l'équipe."""
+    from .. import expiration
+
+    data = offre.set_formule(site_id, offre.PAYANT)
+    notes = []
+    try:
+        if expiration.resume_if_suspended(site_id, progress=lambda *_: None):
+            notes.append("site et e-mails réactivés")
+    except Exception as err:  # noqa: BLE001
+        notes.append(f"RÉACTIVATION À FAIRE : {type(err).__name__}: {err}")
+    if config.BANNIERE:
+        try:
+            from .. import banniere
+            from ..provision import Cloudflare, ProvisionConfig
+
+            cfg = ProvisionConfig.from_env()
+            banniere.refresh(Cloudflare(cfg.cf_token, cfg.cf_zone_id), cfg.domaine)  # plus de bannière « gratuit »
+        except Exception as err:  # noqa: BLE001
+            notes.append(f"bannière non mise à jour : {type(err).__name__}")
+    to = email or comptes.account_of(site_id)
+    if to and comptes.mail_ready():
+        lang = pro.site_lang(site_id)
+        try:
+            comptes.send_mail(to, langues.chat_text(lang, "pro_paye_sujet"),
+                              langues.chat_text(lang, "pro_paye_corps", montant=montant_text(), site=site_label(site_id),
+                                                fin=data["fin"], ref=transaction_id))
+        except Exception as err:  # noqa: BLE001
+            notes.append(f"e-mail de confirmation non envoyé : {type(err).__name__}")
+    alert_owner(f"Paiement Pro reçu : {site_id}",
+                f"Site : {site_id}\nCompte : {to or '-'}\nMontant : {montant_text()}\nTransaction FedaPay : {transaction_id}\n"
+                f"Offre Pro jusqu'au {data['fin']}.\n" + "".join(f"- {n}\n" for n in notes)
+                + f"\nÀ faire : domaine du client, puis youpii pro {site_id} --domaine <domaine>")
 
 
 def extensions_text(lang: str) -> str:
@@ -611,10 +659,21 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def radio(s: ChatSession, *keys: str) -> dict:
         return {"options": [t(s, k) for k in keys], "multiple": False, "autre": False}
 
-    def say_pro_offer(s: ChatSession, **extra) -> None:
+    def payable_site(s: ChatSession, site_id: str) -> bool:
+        """Paiement en ligne possible pour ce site : compte vérifié propriétaire, site publié."""
+        return bool(site_id and s.compte and paiement.actif() and comptes.account_of(site_id) == s.compte
+                    and offre.read(site_id).get("formule") in (offre.GRATUIT, offre.PAYANT))
+
+    def say_pro_offer(s: ChatSession, site_id: str = "", **extra) -> None:
         """Offre Pro : seule façon de modifier avec le chat un site déjà en ligne."""
+        site_id = site_id or s.site_id or ""
+        if not site_id and len(getattr(s, "sites_proposes", {}) or {}) == 1:
+            site_id = next(iter(s.sites_proposes.values()))
+        online_pay = payable_site(s, site_id)
+        if online_pay:
+            extra["payer"] = {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN)}
         text = t(s, "offre_pro", prix=config.PRIX_AN, contact=contact_text(s.langue),
-                 paiement=config.PAIEMENT_INFO or t(s, "paiement_defaut"))
+                 paiement=t(s, "paiement_en_ligne") if online_pay else (config.PAIEMENT_INFO or t(s, "paiement_defaut")))
         if config.PRO_EXTENSIONS:
             text += "\n\n" + extensions_text(s.langue)
         s.say("youpii", text,
@@ -808,10 +867,12 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 # Site gratuit déjà en ligne : il se modifie dans WordPress, plus avec le chat.
                 site_id = s.sites_proposes[texte]
                 url = online_url(site_id)
+                pay = {"payer": {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN)}} \
+                    if payable_site(s, site_id) else {}
                 s.say("youpii", t(s, "site_gratuit_bloque", site=site_label(site_id), admin=url + "/wp-admin/",
                                   prix=config.PRIX_AN),
                       choix={"options": [t(s, "btn_offre_pro"), *s.sites_proposes, t(s, "nouveau_site")],
-                             "multiple": False, "autre": False})
+                             "multiple": False, "autre": False}, **pay)
             elif texte in s.sites_proposes:
                 open_site(s, s.sites_proposes[texte])
             else:
@@ -992,6 +1053,79 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 s.say("youpii", t(s, "verif_ok"))
                 go_online(s)
 
+    # --- Paiement de l'offre Pro (FedaPay) ---------------------------------------------------
+
+    @app.post("/api/sessions/{sid}/payer")
+    def pay(sid: str, body: Payer):
+        s = get(sid)
+        site_id = body.site.strip()
+        if not payable_site(s, site_id):
+            raise HTTPException(403, t(s, "paiement_indispo", contact=contact_text(s.langue)))
+        if s.paiements >= max(1, config.PAIEMENTS_PAR_CONVERSATION):
+            raise HTTPException(429, t(s, "paiement_trop", contact=contact_text(s.langue)))
+        s.paiements += 1
+        retour = f"{chat_url()}/paiement/retour?langue={s.langue}"
+        try:
+            created = paiement.creer(site_id, s.compte, retour)
+        except paiement.PaiementErreur as err:
+            alert_owner("Paiement FedaPay impossible", f"Site : {site_id}\nErreur : {err}")
+            raise HTTPException(503, t(s, "paiement_indispo", contact=contact_text(s.langue))) from None
+        s.say("youpii", t(s, "paiement_ouvert", montant=montant_text(), mois=config.PRO_MOIS, site=site_label(site_id)))
+        return {"url": created["url"]}
+
+    @app.post("/api/paiement/fedapay")
+    async def fedapay_webhook(request: Request):
+        raw = await request.body()
+        if len(raw) > 200_000 or not paiement.signature_valide(
+                raw, request.headers.get("x-fedapay-signature", ""), coffre.lire("YOUPII_FEDAPAY_WEBHOOK_SECRET")):
+            raise HTTPException(400, "signature invalide")
+        tx_id = paiement.transaction_du_webhook(raw)
+        if tx_id is None:
+            return {"ok": True}  # autre événement : rien à faire
+        try:
+            result = paiement.verifier(tx_id, apply_payment)
+        except paiement.PaiementErreur as err:
+            alert_owner("Paiement FedaPay à vérifier", f"Transaction {tx_id} : {err}")
+            raise HTTPException(503, "à réessayer") from None
+        return {"ok": True, "resultat": result}
+
+    @app.get("/api/paiement/{tx}/statut")
+    def payment_status(tx: str):
+        """Pour l'événement Purchase du pixel : payé ou non, montant et devise. Rien d'autre."""
+        known = paiement.lire(tx) if tx.isdigit() else None
+        if not known or known.get("statut") != "applique":
+            return {"paye": False}
+        return {"paye": True, "valeur": known.get("montant", 0), "devise": known.get("devise", "XOF")}
+
+    @app.get("/paiement/retour", response_class=HTMLResponse)
+    def payment_return(id: str = "", langue: str = "fr"):
+        """Retour du client après la page FedaPay : on relit la transaction, jamais la page."""
+        lang = langues.langue(langue)
+        key, site, fin = "paiement_attente", "", ""
+        if id.isdigit() and paiement.lire(id):
+            try:
+                result = paiement.verifier(int(id), apply_payment)
+            except paiement.PaiementErreur as err:
+                alert_owner("Paiement FedaPay à vérifier", f"Transaction {id} : {err}")
+                result = "en_attente"
+            known = paiement.lire(id) or {}
+            site = site_label(known.get("site", ""))
+            fin = offre.read(known.get("site", "")).get("fin", "")
+            key = {"paye": "paiement_recu", "deja": "paiement_recu", "echec": "paiement_echec"}.get(result, key)
+        # Le chat enverra l'événement Purchase du pixel (après consentement), sans donnée personnelle.
+        paid = f"&paye={int(id)}" if key == "paiement_recu" else ""
+        import html as _html
+        text = _html.escape(langues.chat_text(lang, key, site=site, fin=fin) if key == "paiement_recu"
+                            else langues.chat_text(lang, key))
+        title = _html.escape(langues.chat_text(lang, "paiement_titre"))
+        back = _html.escape(langues.chat_text(lang, "paiement_retour"))
+        return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+                f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>'
+                '<style>body{font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;'
+                'line-height:1.5;color:#1d2430}a{display:inline-block;margin-top:18px;padding:10px 18px;'
+                'border-radius:8px;background:#1d2430;color:#fff;text-decoration:none}</style></head>'
+                f'<body><h1>{title}</h1><p>{text}</p><a href="/?langue={lang}{paid}">{back}</a></body></html>')
+
     # --- Pages -----------------------------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -1010,6 +1144,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 "anti_robot": robot_site_key if robot_secret else "",
                 "meta_pixel": config.META_PIXEL,
                 # Noms des événements et valeur de l'offre Pro (aucune donnée personnelle).
+                "paiement_en_ligne": paiement.actif(),
                 "pixel": {"prefixe": config.PIXEL_PREFIXE, "pro_valeur": config.PRO_PRIX_VALEUR,
                           "devise": config.PIXEL_DEVISE},
                 "offre": {"prix": config.PRIX_AN, "mois": config.MOIS_GRATUITS, "domaine": base_domain(),
