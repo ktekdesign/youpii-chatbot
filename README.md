@@ -468,7 +468,7 @@ créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
   (systemd-creds, clé de la machine `/var/lib/systemd/credential.secret`, à copier hors du
   serveur) ; le service `youpi-secrets` les déchiffre en mémoire au démarrage, avant Docker,
   dans `/run/youpii/secrets` (uid 10001, 0400), monté sur `/run/secrets` dans le conteneur.
-  Youpi les lit dans ces fichiers (`youpii/coffre.py`) : ils ne sont ni dans les variables
+  Scripts et installation : `deploy/secrets/`. Youpi les lit dans ces fichiers (`youpii/coffre.py`) : ils ne sont ni dans les variables
   d'environnement ni dans `docker inspect`. Après un changement : `docker restart youpii`.
   Sans eux au démarrage, une alerte est envoyée.
 - **Sites gourmands** : chaque site a ses plafonds, posés à la création et remis au passage en
