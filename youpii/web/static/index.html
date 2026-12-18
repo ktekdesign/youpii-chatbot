@@ -323,14 +323,33 @@ function pixelStart() {
   fbq('init', cfg.meta_pixel); fbq('track', 'PageView');
 }
 const tracked = new Set(JSON.parse(localStorage.getItem('youpii_events') || '[]'));
-function track(name, once) {
+// Événements personnalisés : préfixe de la marque (YoupiStartChat...). Jamais de donnée personnelle
+// dans les paramètres : seulement la valeur de l'offre Pro et sa devise.
+function track(name, once, params) {
   if (!pixelOn || !window.fbq) return;
-  const key = name + ':' + (sid || '');
+  const full = ((cfg.pixel || {}).prefixe || '') + name;
+  const key = full + ':' + (sid || '');
   if (once && tracked.has(key)) return;
   if (once) { tracked.add(key); localStorage.setItem('youpii_events', JSON.stringify([...tracked].slice(-50))); }
-  fbq('trackCustom', name);
+  if (params) fbq('trackCustom', full, params); else fbq('trackCustom', full);
 }
-document.addEventListener('click', e => { if (e.target.closest('#upgrade,[data-upgrade]')) track('UpgradeClick'); });
+function upgradeParams() {
+  const p = cfg.pixel || {};  // prix Pro lu dans la configuration, le même que celui affiché
+  return p.pro_valeur > 0 ? {value: p.pro_valeur, currency: p.devise || 'XOF'} : undefined;
+}
+document.addEventListener('click', e => { if (e.target.closest('#upgrade,[data-upgrade]')) track('UpgradeClick', false, upgradeParams()); });
+// Paramètres utm_* de l'adresse d'arrivée : gardés pendant la visite, rattachés au site créé
+// par le serveur, jamais envoyés au pixel.
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id'];
+function landingUtm() {
+  const found = {};
+  UTM_KEYS.forEach(k => { const v = PARAMS.get(k); if (v) found[k] = v.slice(0, 150); });
+  try {
+    if (Object.keys(found).length) sessionStorage.setItem('youpi_utm', JSON.stringify(found));
+    return JSON.parse(sessionStorage.getItem('youpi_utm') || '{}');
+  } catch (e) { return found; }
+}
+const UTM = landingUtm();
 function waLink(number, text) { return 'https://wa.me/' + (number || '') + '?text=' + encodeURIComponent(text); }
 function offerVars() { const o = cfg.offre || {}; return {mois: o.mois || 12, domaine: o.domaine || '', prix: o.prix || ''}; }
 function renderOffer() {
@@ -528,7 +547,7 @@ function reset() {
 async function start() {
   $('note').textContent = ''; starting = true; updateGo();
   try {
-    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang, confidentialite: $('consent').checked})).id;
+    sid = (await api('/api/sessions', {code: $('code').value, robot: robotToken, langue: lang, confidentialite: $('consent').checked, utm: UTM})).id;
     localStorage.setItem('youpii_sid', sid);
     pixelStart(); track('StartChat', true);
     showChat(); render(); poll();

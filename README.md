@@ -190,8 +190,19 @@ l'erreur par e-mail (`YOUPII_ALERTE_EMAIL`). Pour effacer un essai raté ou un s
 ### Pixel Meta
 
 Avec `YOUPII_META_PIXEL`, le pixel est chargé quand le visiteur coche la politique de
-confidentialité (qui le mentionne) : `PageView`, puis `StartChat`, `SiteGenerated`,
-`SitePublished` (une fois par conversation) et `UpgradeClick`.
+confidentialité (qui le mentionne) : `PageView`, puis `YoupiStartChat`, `YoupiSiteGenerated`,
+`YoupiSitePublished` (une fois par conversation, seulement quand le site répond vraiment en ligne)
+et `YoupiUpgradeClick` (avec `value` = prix Pro en vigueur et `currency` = `XOF`). Aucun
+paramètre ne contient de donnée personnelle.
+
+- `YOUPII_PIXEL_PREFIXE` (défaut `Youpi`) : préfixe des événements ; vide = anciens noms
+  (`StartChat`...), par exemple sur l'ancien domaine pendant la migration.
+- `YOUPII_PRO_PRIX_VALEUR` : valeur envoyée avec `YoupiUpgradeClick`. Par défaut, le nombre de
+  `YOUPII_PRO_PRIX` (« 30 000 » → 30000) : l'événement suit le prix affiché.
+- `YOUPII_PIXEL_DEVISE` (défaut `XOF`) : code ISO de la devise.
+
+Les paramètres `utm_*` de l'adresse d'arrivée sont gardés pendant la visite, puis rangés avec
+le site (`utm.json`) et dans le compte du client (`comptes.json`). Ils ne sont pas envoyés au pixel.
 
 ### Offre Pro : domaine propre et e-mails
 

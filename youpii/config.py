@@ -164,3 +164,10 @@ SUIVI_BANDEAU = os.environ.get("YOUPII_SUIVI_BANDEAU", "1").strip() != "0"
 
 # Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
 META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())
+# Préfixe des événements personnalisés du pixel (YoupiStartChat, YoupiSiteGenerated...). Vide = anciens noms.
+PIXEL_PREFIXE = "".join(c for c in os.environ.get("YOUPII_PIXEL_PREFIXE", "Youpi") if c.isalnum())
+# Valeur de l'offre Pro envoyée avec YoupiUpgradeClick : par défaut, le nombre du prix affiché
+# (YOUPII_PRO_PRIX), pour suivre automatiquement tout changement de prix. Devise ISO 4217.
+PIXEL_DEVISE = (os.environ.get("YOUPII_PIXEL_DEVISE", "XOF").strip().upper() or "XOF")[:3]
+_valeur = os.environ.get("YOUPII_PRO_PRIX_VALEUR", "").strip() or "".join(c for c in _prix if c.isdigit())
+PRO_PRIX_VALEUR = float(_valeur.replace(",", ".")) if _valeur else 0.0

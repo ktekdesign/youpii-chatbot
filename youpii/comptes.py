@@ -226,6 +226,17 @@ def count_modification(email: str) -> int:
         return months[_month()]
 
 
+def record_utm(email: str, site_id: str, utm: dict) -> None:
+    """Origine publicitaire (paramètres utm_*) du site créé par ce compte."""
+    if not utm:
+        return
+    with _lock:
+        data = _load()
+        account = data.setdefault(email, {"cree": time.strftime("%Y-%m-%d"), "sites": []})
+        account.setdefault("utm", {}).setdefault(site_id, dict(utm))
+        _save(data)
+
+
 def record_free_site(email: str, site_id: str) -> None:
     """Site créé gratuitement par ce compte : compté pour toujours, même s'il est supprimé ensuite."""
     with _lock:

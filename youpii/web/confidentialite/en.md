@@ -45,7 +45,7 @@ Your information may be processed by the platforms we use to receive your reques
 
 - Anthropic (United States), whose artificial intelligence Claude runs the conversation and writes your website from your answers;
 - Cloudflare, for the security of the service (anti-robot protection) and for putting websites online;
-- Meta (Facebook pixel), once you accept this policy, to measure how well our ads work (page views, chat started, website created, website published). The content of the chat is never sent;
+- Meta (Facebook pixel), once you accept this policy, to measure how well our ads work (page views, chat started, website created, website published). The content of the chat and your contact details are never sent. If you arrive through an ad, its origin ("utm" parameters) is kept with your website to measure our campaigns;
 - our rented servers in Europe, which host the service and the websites.
 
 Photo searches (Pixabay, Pexels) use keywords and do not transmit your personal information.

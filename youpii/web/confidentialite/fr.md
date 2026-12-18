@@ -45,7 +45,7 @@ Vos informations peuvent être traitées par les plateformes que nous utilisons 
 
 - Anthropic (États-Unis), dont l'intelligence artificielle Claude mène la discussion et rédige votre site à partir de vos réponses ;
 - Cloudflare, pour la sécurité du service (protection anti-robot) et la mise en ligne des sites ;
-- Meta (pixel Facebook), une fois la présente politique acceptée, pour mesurer l'efficacité de nos publicités (pages vues, début de la discussion, site créé, site publié). Le contenu de la discussion n'est jamais transmis ;
+- Meta (pixel Facebook), une fois la présente politique acceptée, pour mesurer l'efficacité de nos publicités (pages vues, début de la discussion, site créé, site publié). Le contenu de la discussion et vos coordonnées ne sont jamais transmis. Si vous arrivez par une publicité, son origine (paramètres « utm ») est gardée avec votre site pour mesurer nos campagnes ;
 - nos serveurs loués en Europe, qui hébergent le service et les sites.
 
 La recherche de photos (Pixabay, Pexels) se fait à partir de mots-clés et ne transmet pas vos informations personnelles.

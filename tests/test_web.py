@@ -888,3 +888,47 @@ def test_interview_state_round_trip():
     assert restored.messages[1]["content"][1] == {"type": "tool_use", "id": "t1", "name": "proposer_choix",
                                                  "input": {"question": "Q", "options": ["a", "b"]}}
     assert restored.pending_choice == "t1"
+
+
+def test_pixel_config_has_prefix_and_real_pro_value_without_personal_data(web):
+    from youpii import config
+    cfg = web.get("/api/config").json()
+    assert cfg["pixel"] == {"prefixe": "Youpi", "pro_valeur": config.PRO_PRIX_VALEUR, "devise": "XOF"}
+    assert config.PRO_PRIX_VALEUR == 30000.0  # « 30 000 » par défaut : nombre lu dans le prix affiché
+
+
+def test_pixel_event_names_in_chat_page():
+    from pathlib import Path
+    import youpii.web as w
+    page = (Path(w.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+    for name in ("StartChat", "SiteGenerated", "SitePublished", "UpgradeClick"):
+        assert f"track('{name}'" in page
+    assert "'Youpi" not in page.split("function track")[1].split("function upgradeParams")[0]  # pas de nom en dur
+    assert "track('SitePublished', true)" in page and "st.etat === 'en_ligne'" in page
+    assert "utm: UTM" in page
+
+
+def test_utm_are_kept_with_the_site_and_the_account(web_comptes, mails, brief, monkeypatch):
+    import json
+    from youpii import comptes
+    from youpii.web import app as webapp
+
+    monkeypatch.setattr(parcours, "online_ready", lambda: True)
+    monkeypatch.setattr(parcours, "go_online", lambda site_id, progress, **k: parcours.OnlineResult(
+        "https://x.youpihosting.com", 1, "a", "p", parcours.store(site_id).dir))
+    utm = {"utm_source": "facebook", "utm_campaign": "lancement", "email": "x@y.bj", "utm_term": "a" * 500}
+    sid = web_comptes.post("/api/sessions", json={"confidentialite": True, "utm": utm}).json()["id"]
+    wait(web_comptes, sid)
+    say(web_comptes, sid, webapp.NON)
+    data = say(web_comptes, sid, "go")
+    site = data["site"]
+    kept = json.loads((parcours.store(site).dir / "utm.json").read_text())
+    assert kept == {"utm_source": "facebook", "utm_campaign": "lancement", "utm_term": "a" * 150}
+    data = publish(web_comptes, sid)
+    assert data["etat"] == "verification"
+    if not mails:
+        say(web_comptes, sid, "pub@exemple.bj")
+    email = mails[-1][0]
+    data = say(web_comptes, sid, mails[-1][1])
+    assert data["etat"] == "en_ligne"
+    assert comptes.find(email)["utm"][site] == kept

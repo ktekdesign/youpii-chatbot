@@ -9,6 +9,7 @@ afficher les nouveaux messages.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -30,7 +31,7 @@ log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
 PURGE_DELAY = config.PURGE_DELAI  # secondes : regroupe les modifications faites d'affilée dans l'admin
-POLICY_VERSION = "2026-12-18d"  # à changer quand le texte de la politique change
+POLICY_VERSION = "2026-12-18e"  # à changer quand le texte de la politique change
 
 MAX_TEXT = config.MESSAGE_MAX_CARACTERES  # caractères par message
 MAX_TURNS = config.MESSAGES_MAX  # messages du client par session (le coût de l'API reste borné)
@@ -102,6 +103,7 @@ class ChatSession:
     consentement: dict = field(default_factory=dict)  # version et date de la politique acceptée
     depense: float = 0.0  # dollars d'IA dépensés par cette conversation
     hors_sujet: int = 0  # messages sans rapport avec le site
+    utm: dict = field(default_factory=dict)  # origine publicitaire (utm_*), jamais envoyée au pixel
     vu: float = field(default_factory=time.time)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -127,6 +129,31 @@ class Start(BaseModel):
     confidentialite: bool = False  # politique de confidentialité acceptée
     langue: str = Field(default="fr", max_length=10)
     robot: str = Field(default="", max_length=2048)  # jeton Cloudflare Turnstile
+    utm: dict = Field(default_factory=dict)  # paramètres utm_* de l'adresse d'arrivée
+
+
+UTM_CLES = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id")
+
+
+def read_utm(site_id: str) -> dict:
+    try:
+        return clean_utm(json.loads((parcours.store(site_id).dir / "utm.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
+
+
+def clean_utm(raw) -> dict:
+    """Garde seulement les paramètres utm_* connus, en texte court et lisible."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key in UTM_CLES:
+        value = raw.get(key)
+        if isinstance(value, str):
+            value = "".join(c for c in value if c.isprintable())[:150].strip()
+            if value:
+                out[key] = value
+    return out
 
 
 class Lang(BaseModel):
@@ -566,6 +593,10 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         consent_file = parcours.store(s.site_id).dir / "consentement.json"
         consent_file.write_text(json.dumps(s.consentement), encoding="utf-8")
+        if s.utm:  # origine publicitaire de la conversation, gardée avec le site
+            (parcours.store(s.site_id).dir / "utm.json").write_text(json.dumps(s.utm), encoding="utf-8")
+            if s.compte:
+                comptes.record_utm(s.compte, s.site_id, s.utm)
         # Décision de Christian : la création compte dans le budget du site et du jour, pas
         # dans celui de la conversation (sauf YOUPII_BUDGET_CONVERSATION_CREATION=1).
         conversation = _SessionSpend(s) if config.BUDGET_CONVERSATION_CREATION else None
@@ -832,6 +863,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             comptes.add_site(email, s.site_id, getattr(result, "ispc_username", ""))
             if not paid:  # compté dans le quota de sites gratuits, même s'il est supprimé ensuite
                 comptes.record_free_site(email, s.site_id)
+            comptes.record_utm(email, s.site_id, read_utm(s.site_id) or s.utm)
         s.etat = "en_ligne"
         s.en_ligne = {"url": result.url, "admin": result.url + "/wp-admin/",
                       "utilisateur": result.admin_user, "mot_de_passe": result.admin_password}
@@ -977,6 +1009,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         return {"code_requis": bool(access_code), "mise_en_ligne_possible": parcours.online_ready(),
                 "anti_robot": robot_site_key if robot_secret else "",
                 "meta_pixel": config.META_PIXEL,
+                # Noms des événements et valeur de l'offre Pro (aucune donnée personnelle).
+                "pixel": {"prefixe": config.PIXEL_PREFIXE, "pro_valeur": config.PRO_PRIX_VALEUR,
+                          "devise": config.PIXEL_DEVISE},
                 "offre": {"prix": config.PRIX_AN, "mois": config.MOIS_GRATUITS, "domaine": base_domain(),
                           "whatsapp": config.WHATSAPP_SUPPORT, "paiement": config.PAIEMENT_INFO}}
 
@@ -1071,7 +1106,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             raise HTTPException(503, langues.chat_text(lang, "budget_jour")) from None
         purge()
         s = ChatSession(id=secrets.token_urlsafe(16), interview=make_interview(), langue=lang,
-                        consentement={"version": POLICY_VERSION, "date": time.strftime("%Y-%m-%d %H:%M:%S")})
+                        consentement={"version": POLICY_VERSION, "date": time.strftime("%Y-%m-%d %H:%M:%S")},
+                        utm=clean_utm(body.utm))
         sessions[s.id] = s
         if verification_first():
             # Adresse e-mail vérifiée par code avant tout échange avec l'IA (quotas par client).
