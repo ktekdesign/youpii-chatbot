@@ -98,9 +98,9 @@ def chat_editable(site_id: str) -> bool:
     if not is_online(site_id):
         return True
     data = read(site_id)
-    if data.get("formule") != PAYANT:
+    if data.get("formule") != PAYANT or data.get("suspendu_le"):
         return False
     fin = data.get("fin")
     if not fin:
         return True
-    return datetime.date.fromisoformat(fin) >= datetime.date.today() - datetime.timedelta(days=config.GRACE_JOURS)
+    return datetime.date.fromisoformat(fin) >= datetime.date.today() - datetime.timedelta(days=config.PRO_GRACE_JOURS)

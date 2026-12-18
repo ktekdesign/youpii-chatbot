@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import shutil
 from dataclasses import dataclass
 
 from . import comptes, config, offre, parcours
@@ -20,7 +21,7 @@ log = logging.getLogger("youpii.expiration")
 @dataclass
 class Action:
     site_id: str
-    kind: str  # rappel_gratuit, rappel_pro, suppression
+    kind: str  # rappel_gratuit, rappel_pro, suppression, suspension, rappel_suppression_pro, suppression_pro
     days: int  # jours restants (négatif : expiré depuis)
     fin: str
 
@@ -36,6 +37,19 @@ def due(today: datetime.date | None = None) -> list[Action]:
         days = (datetime.date.fromisoformat(fin) - today).days
         if formule == offre.GRATUIT and days < -config.GRACE_JOURS:
             actions.append(Action(site_id, "suppression", days, fin))
+            continue
+        if formule == offre.PAYANT and days < -config.PRO_GRACE_JOURS:
+            # Offre Pro non renouvelée : suspension, rappel avant suppression, puis suppression.
+            left = config.PRO_SUPPRESSION_JOURS + days  # jours restants avant la suppression
+            if not data.get("suspendu_le"):
+                actions.append(Action(site_id, "suspension", left, fin))
+            elif left <= 0:
+                actions.append(Action(site_id, "suppression_pro", left, fin))
+            else:
+                sent = set(data.get("rappels_suppression", []))
+                reached = [d for d in config.RAPPELS_JOURS if left <= d]
+                if reached and min(reached) not in sent:
+                    actions.append(Action(site_id, "rappel_suppression_pro", min(reached), fin))
             continue
         sent = set(data.get("rappels", []))
         # Le plus petit seuil atteint, une seule fois (pas de rafale si la tâche a manqué des jours).
@@ -79,6 +93,56 @@ MAILS = {
                   "Olá,\n\nO plano Pro do seu site {url} termina em {fin} (faltam {days} dias). "
                   "Para renovar ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
     },
+    "suspension": {
+        "fr": ("Votre site est suspendu",
+               "Bonjour,\n\nL'offre Pro de votre site {url} s'est terminée le {fin} : le site et ses adresses e-mail sont suspendus. "
+               "Ils seront supprimés définitivement le {suppression} si l'offre n'est pas renouvelée.\n\n"
+               "Pour tout réactiver ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+        "en": ("Your website is suspended",
+               "Hello,\n\nThe Pro plan of your website {url} ended on {fin}: the website and its email addresses are suspended. "
+               "They will be permanently deleted on {suppression} unless the plan is renewed.\n\n"
+               "To reactivate everything ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+        "pt": ("O seu site está suspenso",
+               "Olá,\n\nA oferta Pro do seu site {url} terminou a {fin}: o site e os seus endereços de e-mail estão suspensos. "
+               "Serão apagados definitivamente a {suppression} se a oferta não for renovada.\n\n"
+               "Para reativar tudo ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+        "pt-BR": ("Seu site está suspenso",
+                  "Olá,\n\nO plano Pro do seu site {url} terminou em {fin}: o site e os e-mails dele estão suspensos. "
+                  "Eles serão apagados definitivamente em {suppression} se o plano não for renovado.\n\n"
+                  "Para reativar tudo ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+    },
+    "rappel_suppression_pro": {
+        "fr": ("Votre site sera supprimé le {suppression}",
+               "Bonjour,\n\nVotre site {url} est suspendu depuis la fin de son offre Pro ({fin}). Il sera supprimé définitivement, "
+               "avec ses adresses e-mail et leurs messages, le {suppression} (dans {days} jours).\n\n"
+               "Pour le garder ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+        "en": ("Your website will be deleted on {suppression}",
+               "Hello,\n\nYour website {url} has been suspended since its Pro plan ended ({fin}). It will be permanently deleted, "
+               "with its email addresses and their messages, on {suppression} (in {days} days).\n\n"
+               "To keep it ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+        "pt": ("O seu site será apagado a {suppression}",
+               "Olá,\n\nO seu site {url} está suspenso desde o fim da oferta Pro ({fin}). Será apagado definitivamente, "
+               "com os endereços de e-mail e as suas mensagens, a {suppression} (dentro de {days} dias).\n\n"
+               "Para o manter ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+        "pt-BR": ("Seu site será apagado em {suppression}",
+                  "Olá,\n\nSeu site {url} está suspenso desde o fim do plano Pro ({fin}). Ele será apagado definitivamente, "
+                  "com os e-mails e as mensagens, em {suppression} (daqui a {days} dias).\n\n"
+                  "Para mantê-lo ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+    },
+    "suppression_pro": {
+        "fr": ("Votre site a été supprimé",
+               "Bonjour,\n\nL'offre Pro de votre site {url} s'est terminée le {fin} sans être renouvelée : le site, sa base de données "
+               "et ses adresses e-mail ont été supprimés.\n\nPour un nouveau site :\n{contact}\n\nL'équipe Ktekdesign"),
+        "en": ("Your website has been deleted",
+               "Hello,\n\nThe Pro plan of your website {url} ended on {fin} and was not renewed: the website, its database "
+               "and its email addresses have been deleted.\n\nFor a new website:\n{contact}\n\nThe Ktekdesign team"),
+        "pt": ("O seu site foi apagado",
+               "Olá,\n\nA oferta Pro do seu site {url} terminou a {fin} sem ser renovada: o site, a base de dados "
+               "e os endereços de e-mail foram apagados.\n\nPara um novo site:\n{contact}\n\nA equipa Ktekdesign"),
+        "pt-BR": ("Seu site foi apagado",
+                  "Olá,\n\nO plano Pro do seu site {url} terminou em {fin} sem renovação: o site, o banco de dados "
+                  "e os e-mails foram apagados.\n\nPara um novo site:\n{contact}\n\nEquipe Ktekdesign"),
+    },
     "suppression": {
         "fr": ("Votre site gratuit a été supprimé",
                "Bonjour,\n\nLa période gratuite de votre site {url} s'est terminée le {fin} : il a été supprimé. "
@@ -111,13 +175,65 @@ def mail_for(action: Action) -> tuple[str, str]:
     contact = (f"WhatsApp : https://wa.me/{config.WHATSAPP_SUPPORT}" if config.WHATSAPP_SUPPORT else "")
     if config.PAIEMENT_INFO:
         contact = (contact + "\n" if contact else "") + config.PAIEMENT_INFO
+    suppression = (datetime.date.fromisoformat(action.fin)
+                   + datetime.timedelta(days=config.PRO_SUPPRESSION_JOURS)).isoformat()
     values = {"fin": action.fin, "url": _url(action.site_id), "days": action.days, "prix": config.PRIX_AN,
+              "suppression": suppression,
               "emails": config.PRO_EMAILS, "contact": contact}
     return subject.format(**values), body.format(**values)
 
 
+def set_active(site_id: str, active: bool, prov: Provisioner | None = None, progress=print) -> None:
+    """Suspend (active=False) ou réactive le site web et la messagerie d'un site dans ISPConfig.
+    Rien n'est effacé : fichiers, base et e-mails restent jusqu'à la suppression."""
+    from .provision import WEB_READONLY
+
+    site = OnlineSite.load(parcours.store(site_id).dir / "en_ligne.json")
+    if not site:
+        return
+    flag = "y" if active else "n"
+    prov = prov or Provisioner(ProvisionConfig.from_env(), progress=progress)
+    try:
+        if site.ispc_domain_id:
+            web = prov.ispc.call("sites_web_domain_get", primary_id=site.ispc_domain_id)
+            params = {k: v for k, v in web.items() if k not in WEB_READONLY}
+            params["active"] = flag
+            prov.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
+                           primary_id=site.ispc_domain_id, params=params)
+        mail_id = offre.read(site_id).get("mail_domain_id")
+        if mail_id:
+            mail = prov.ispc.call("mail_domain_get", primary_id=int(mail_id))
+            params = {k: v for k, v in (mail or {}).items() if k not in ("domain_id",)}
+            params["active"] = flag
+            prov.ispc.call("mail_domain_update", client_id=site.ispc_client_id,
+                           primary_id=int(mail_id), params=params)
+    finally:
+        try:
+            prov.ispc.logout()
+        except ProvisionError:
+            pass
+    if active:
+        offre.update(site_id, suspendu_le="", rappels_suppression=[])
+        log.warning("site réactivé : %s", site_id)
+    else:
+        offre.update(site_id, suspendu_le=datetime.date.today().isoformat())
+        log.warning("site Pro expiré suspendu : %s (%s)", site_id, site.domain)
+
+
+def suspend_site(site_id: str, prov: Provisioner | None = None, progress=print) -> None:
+    set_active(site_id, False, prov, progress)
+
+
+def resume_if_suspended(site_id: str, prov: Provisioner | None = None, progress=print) -> bool:
+    """Après un paiement : réactive le site s'il était suspendu. True s'il l'a été."""
+    if not offre.read(site_id).get("suspendu_le"):
+        return False
+    set_active(site_id, True, prov, progress)
+    return True
+
+
 def delete_site(site_id: str, prov: Provisioner | None = None, progress=print) -> None:
-    """Supprime l'hébergement d'un site (ISPConfig, base, DNS). Les versions Youpi restent."""
+    """Supprime le site : hébergement ISPConfig (web, base, e-mails), DNS de notre zone et données Youpi."""
     st = parcours.store(site_id)
     path = st.dir / "en_ligne.json"
     site = OnlineSite.load(path)
@@ -131,27 +247,47 @@ def delete_site(site_id: str, prov: Provisioner | None = None, progress=print) -
             prov.ispc.call("sites_database_user_delete", primary_id=int(row["database_user_id"]))
         if site.ispc_domain_id:
             prov.ispc.call("sites_web_domain_delete", primary_id=site.ispc_domain_id)
+        # Offre Pro : boîtes e-mail (et leurs messages) puis domaine de messagerie.
+        data = offre.read(site_id)
+        for mailuser_id in (data.get("emails") or {}).values():
+            prov.ispc.call("mail_user_delete", primary_id=int(mailuser_id))
+        if data.get("mail_domain_id"):
+            prov.ispc.call("mail_domain_delete", primary_id=int(data["mail_domain_id"]))
     finally:
         try:
             prov.ispc.logout()
         except ProvisionError:
             pass
-    if site.domain.endswith("." + prov.cfg.domaine):
-        prov.cf.delete_record(site.domain)
-    path.unlink()  # contient des mots de passe devenus inutiles
-    offre.update(site_id, formule=offre.SUPPRIME, supprime_le=datetime.date.today().isoformat())
+    data = offre.read(site_id)
+    # Sous-domaines de notre zone (adresse du site, ancienne adresse avant le domaine propre).
+    # Le DNS du domaine propre appartient au client : on n'y touche pas.
+    for name in {site.domain, data.get("ancien_domaine") or ""}:
+        if name and name.endswith("." + prov.cfg.domaine):
+            prov.cf.delete_record(name)
+    # Données Youpi du site (versions, brief, mots de passe) : effacées avec le site, comme
+    # l'annonce la politique de confidentialité. Seule la trace de la suppression reste.
+    for child in list(st.dir.iterdir()):
+        if child.name == "offre.json":
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    offre._write(site_id, {"formule": offre.SUPPRIME, "supprime_le": datetime.date.today().isoformat(),
+                           "fin": data.get("fin", ""), "ancienne_formule": data.get("formule", "")})
     account = comptes.account_of(site_id)
     if account:
         comptes.remove_site(account, site_id)
-    log.warning("site gratuit expiré supprimé : %s (%s)", site_id, site.domain)
+    log.warning("site supprimé : %s (%s)", site_id, site.domain)
 
 
 def run(apply: bool = False, today: datetime.date | None = None, send=None, delete=None,
-        progress=print) -> list[Action]:
+        progress=print, suspend=None) -> list[Action]:
     """Rappels et suppressions dus. Sans `apply`, liste seulement."""
     actions = due(today)
     send = send or (comptes.send_mail if comptes.mail_ready() else None)
     delete = delete or delete_site
+    suspend = suspend or suspend_site
     for action in actions:
         progress(f"{action.kind} : {action.site_id} (fin {action.fin}, {action.days} j)")
         if not apply:
@@ -159,8 +295,13 @@ def run(apply: bool = False, today: datetime.date | None = None, send=None, dele
         email = comptes.account_of(action.site_id)
         mail = mail_for(action)
         try:
-            if action.kind == "suppression":
+            if action.kind in ("suppression", "suppression_pro"):
                 delete(action.site_id)
+            elif action.kind == "suspension":
+                suspend(action.site_id)
+            elif action.kind == "rappel_suppression_pro":
+                data = offre.read(action.site_id)
+                offre.update(action.site_id, rappels_suppression=sorted({*data.get("rappels_suppression", []), action.days}))
             else:
                 offre.update(action.site_id, rappels=sorted({*offre.read(action.site_id).get("rappels", []), action.days}))
             if email and send:

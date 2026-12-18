@@ -235,8 +235,8 @@ def mailboxes(site_id: str) -> list[str]:
 
 def mail_domain(site_id: str) -> str:
     data = offre.read(site_id)
-    if data.get("formule") != offre.PAYANT or not data.get("mail_domain_id"):
-        return ""
+    if data.get("formule") != offre.PAYANT or not data.get("mail_domain_id") or data.get("suspendu_le"):
+        return ""  # pas d'offre Pro, ou offre expirée (messagerie suspendue)
     return data.get("domaine", "")
 
 

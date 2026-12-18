@@ -49,6 +49,9 @@ DKIM_SELECTOR = os.environ.get("YOUPII_DKIM_SELECTOR", "default").strip() or "de
 # Expiration : rappels par e-mail N jours avant la fin, suppression des sites gratuits expirés.
 RAPPELS_JOURS = [int(x) for x in os.environ.get("YOUPII_RAPPELS_JOURS", "30,7,1").split(",") if x.strip()]
 GRACE_JOURS = int(os.environ.get("YOUPII_GRATUIT_GRACE_JOURS", "0"))  # délai après la fin avant suppression
+# Offre Pro non renouvelée : site et e-mails suspendus après ce délai, puis supprimés.
+PRO_GRACE_JOURS = int(os.environ.get("YOUPII_PRO_GRACE_JOURS", "0"))  # délai après la fin avant suspension
+PRO_SUPPRESSION_JOURS = int(os.environ.get("YOUPII_PRO_SUPPRESSION_JOURS", "365"))  # après la fin, avant suppression
 EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche quotidienne dans le chat
 
 # Adresse qui reçoit les alertes (mise en ligne en échec...). Vide = journal seulement.

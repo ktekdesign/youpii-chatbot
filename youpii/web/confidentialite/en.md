@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 17 December 2026
+Last updated: 18 December 2026
 
 Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekhosting.com and our website-building assistant Youpi, and how we use it.
 
@@ -57,6 +57,13 @@ We do not share your information with any third party for marketing purposes.
 We keep contact requests for 12 months at most, unless you become a customer, in which case we keep the information needed to manage your account for the duration of the service and the applicable legal obligations.
 
 Your conversation with Youpi is deleted from our servers at the latest 24 hours after your last message. Your website's information and its versions are kept as long as the website exists, or until you ask for them to be deleted.
+
+End of hosting:
+
+- **Free website**: at the end of the free period shown when the website was created, the website is deleted unless it has moved to the Pro plan. We let you know by email before that date.
+- **Pro plan**: if the plan is not renewed when it ends, the website and its email addresses are suspended (they are no longer reachable, but nothing is erased). Renewing during the suspension reactivates everything. Without renewal, they are permanently deleted one year after the end date. We let you know by email before the end date, when the website is suspended and before deletion.
+
+Deleting a website permanently erases the website, its database, its email addresses and their messages, its addresses with us (subdomain) and the information kept by Youpi (versions, answers given in the conversation). We only keep the deletion date and the website's plan. The DNS records of your own domain name remain under your control.
 
 ## Your rights
 

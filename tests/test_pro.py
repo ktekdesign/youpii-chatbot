@@ -27,6 +27,8 @@ class FakeISPC:
         if method == "sites_web_domain_get":
             return {"domain_id": 12, "domain": "s.youpii.africa", "document_root": "/var/www/clients/client7/web12/",
                     "system_user": "web12", "system_group": "client7", "sys_userid": 1}
+        if method == "mail_domain_get":
+            return {"domain_id": params["primary_id"], "domain": "atelier.com", "active": "y", "dkim": "y"}
         if method == "mail_user_get":
             return {"mailuser_id": params["primary_id"], "email": "x", "password": "$hash"}
         if method in ("sites_database_get",):
@@ -218,7 +220,7 @@ def test_free_site_has_no_mailboxes(site):
 
 def test_expiration_reminders_then_deletion(site, monkeypatch):
     monkeypatch.setattr(config, "RAPPELS_JOURS", [30, 7])
-    monkeypatch.setattr(config, "GRACE_JOURS", 0)
+    monkeypatch.setattr(config, "PRO_GRACE_JOURS", 0)
     fin = datetime.date.fromisoformat(offre.read(site)["fin"])
     sent, deleted = [], []
     send = lambda to, subject, body: sent.append((to, subject, body))  # noqa: E731
@@ -253,6 +255,51 @@ def test_delete_site_removes_hosting(site):
     assert offre.read(site)["formule"] == "supprime"
     assert not (parcours.store(site).dir / "en_ligne.json").exists()
     assert comptes.find("ama@exemple.bj")["sites"] == []
+    # Données Youpi effacées avec le site (politique de confidentialité), trace gardée.
+    assert [p.name for p in parcours.store(site).dir.iterdir()] == ["offre.json"]
+
+
+def test_expired_pro_is_suspended_then_deleted_after_a_year(site, monkeypatch):
+    monkeypatch.setattr(config, "PRO_GRACE_JOURS", 0)
+    monkeypatch.setattr(config, "PRO_SUPPRESSION_JOURS", 365)
+    monkeypatch.setattr(config, "RAPPELS_JOURS", [30, 7, 1])
+    offre.set_formule(site, "payant", "2027-01-01")
+    offre.update(site, mail_domain_id=55, emails={"contact@atelier.com": 77}, domaine="atelier.com")
+    fin = datetime.date(2027, 1, 1)
+    sent, deleted = [], []
+
+    def send(to, subject, body):
+        sent.append((to, subject, body))
+
+    prov, _ = provisioner()
+    suspend = lambda s: expiration.suspend_site(s, prov=prov)  # noqa: E731
+    run = lambda d: expiration.run(apply=True, today=d, send=send, delete=deleted.append, suspend=suspend)  # noqa: E731
+    assert [a.kind for a in run(fin)] == ["rappel_pro"]  # dernier jour payé : rappel, pas de suspension
+    assert [a.kind for a in run(fin + datetime.timedelta(days=1))] == ["suspension"]
+    updates = [p for m, p in prov.ispc.calls if m.endswith("_update")]
+    assert [u["params"]["active"] for u in updates] == ["n", "n"]  # site web et messagerie
+    assert "suspendu" in sent[-1][2] and "2028-01-01" in sent[-1][2]
+    assert offre.read(site)["suspendu_le"] and not offre.chat_editable(site) and pro.mail_domain(site) == ""
+    assert run(fin + datetime.timedelta(days=2)) == []
+    assert [a.kind for a in run(fin + datetime.timedelta(days=340))] == ["rappel_suppression_pro"]
+    assert run(fin + datetime.timedelta(days=341)) == []
+    assert [a.kind for a in run(fin + datetime.timedelta(days=365))] == ["suppression_pro"]
+    assert deleted == [site]
+
+    # Renouvellement avant la suppression : tout est réactivé.
+    prov2, _ = provisioner()
+    assert expiration.resume_if_suspended(site, prov=prov2)
+    assert [p["params"]["active"] for m, p in prov2.ispc.calls if m.endswith("_update")] == ["y", "y"]
+    assert not offre.read(site)["suspendu_le"]
+
+
+def test_deleting_a_pro_site_removes_mailboxes_and_mail_domain(site):
+    offre.set_formule(site, "payant", "2027-01-01")
+    offre.update(site, mail_domain_id=55, emails={"contact@atelier.com": 77}, ancien_domaine="s.youpii.africa")
+    prov, _ = provisioner()
+    expiration.delete_site(site, prov=prov)
+    calls = prov.ispc.calls
+    assert ("mail_user_delete", {"primary_id": 77}) in calls and ("mail_domain_delete", {"primary_id": 55}) in calls
 
 
 def test_pro_renewal_extends_from_current_end(site):
@@ -312,7 +359,7 @@ def test_paid_year_starts_today_when_leaving_free_period(tmp_path, monkeypatch):
 def test_expired_pro_is_no_longer_editable_with_the_chat(tmp_path, monkeypatch):
     from youpii import config, offre
     monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
-    monkeypatch.setattr(config, "GRACE_JOURS", 0)
+    monkeypatch.setattr(config, "PRO_GRACE_JOURS", 0)
     monkeypatch.setattr(offre, "is_online", lambda site_id: True)
     (tmp_path / "s2").mkdir()
     offre.set_formule("s2", "payant", "2020-01-01")

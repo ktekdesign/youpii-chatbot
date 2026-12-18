@@ -352,6 +352,18 @@ def cmd_comptes(args) -> None:
         print("Aucun compte.")
 
 
+def _resume(site_id: str) -> None:
+    """Paiement reçu pour un site suspendu : site et e-mails réactivés."""
+    from . import expiration
+    from .provision import ProvisionError
+
+    try:
+        if expiration.resume_if_suspended(site_id):
+            print("Site et e-mails réactivés.")
+    except ProvisionError as err:
+        sys.exit(f"Réactivation impossible : {err}")
+
+
 def cmd_offre(args) -> None:
     from . import offre
 
@@ -362,6 +374,8 @@ def cmd_offre(args) -> None:
             offre.set_formule(args.site, args.formule, args.fin or "")
         except ValueError as err:
             sys.exit(str(err))
+        if args.formule == offre.PAYANT:
+            _resume(args.site)
     data = offre.read(args.site)
     print(f"{args.site} : formule {data.get('formule', 'aucune (pas encore en ligne)')}"
           + (f", jusqu'au {data['fin']}" if data.get("fin") else ""))
@@ -381,6 +395,7 @@ def cmd_pro(args) -> None:
     if data.get("formule") != offre.PAYANT or args.renouveler:
         data = offre.set_formule(args.site, offre.PAYANT, args.fin or "")
         print(f"Offre Pro enregistrée jusqu'au {data['fin']}.")
+        _resume(args.site)
     try:
         result = pro.activate(args.site, args.domaine, force_dns=args.forcer_dns)
     except ProvisionError as err:
@@ -411,7 +426,7 @@ def cmd_expiration(args) -> None:
 
 
 def cmd_supprimer(args) -> None:
-    """Supprime l'hébergement d'un site (essai raté, résidu de test) : base, site ISPConfig, DNS."""
+    """Supprime un site (essai raté, résidu de test) : base, site ISPConfig, e-mails, DNS, données Youpi."""
     import json
 
     from . import expiration, offre
@@ -430,11 +445,11 @@ def cmd_supprimer(args) -> None:
         sys.exit(f"« {site_id} » n'a rien sur le serveur.")
     domain = json.loads(state.read_text(encoding="utf-8")).get("domain", "")
     if not args.oui:
-        sys.exit(f"Supprimerait {domain} (site {site_id}) : base, site ISPConfig et DNS. "
+        sys.exit(f"Supprimerait {domain} (site {site_id}) : base, site ISPConfig, e-mails, DNS et versions Youpi. "
                  "Irréversible : relancez avec --oui pour le faire.")
     expiration.delete_site(site_id)
     offre.update(site_id, formule=offre.SUPPRIME)
-    print(f"{domain} supprimé du serveur. Les versions Youpi de « {site_id} » restent.")
+    print(f"{domain} supprimé du serveur, avec les données Youpi de « {site_id} ».")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -525,7 +540,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--sans-email", action="store_true")
     p.set_defaults(func=cmd_pro)
 
-    p = sub.add_parser("expiration", help="Rappels de fin de période et suppression des sites gratuits expirés")
+    p = sub.add_parser("expiration", help="Rappels, suppression des sites gratuits expirés, suspension puis suppression des sites Pro non renouvelés")
     p.add_argument("--appliquer", action="store_true", help="Sans cette option, liste seulement")
     p.set_defaults(func=cmd_expiration)
 

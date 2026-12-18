@@ -1,6 +1,6 @@
 # Politique de confidentialité
 
-Dernière mise à jour : 17 décembre 2026
+Dernière mise à jour : 18 décembre 2026
 
 Ktekdesign (« nous ») respecte votre vie privée. Cette politique explique quelles informations nous collectons lorsque vous nous contactez, notamment via nos formulaires publicitaires (Facebook / Instagram), notre site ktekhosting.com et notre assistant de création de sites Youpi, et comment nous les utilisons.
 
@@ -57,6 +57,13 @@ Nous ne partageons vos informations avec aucun tiers à des fins de prospection 
 Nous conservons les demandes de contact pendant 12 mois maximum, sauf si vous devenez client, auquel cas nous conservons les informations nécessaires à la gestion de votre compte pendant la durée du service et les obligations légales applicables.
 
 La discussion avec Youpi est effacée de nos serveurs au plus tard 24 heures après votre dernier message. Les informations de votre site et ses versions sont conservées tant que le site existe, ou jusqu'à ce que vous demandiez leur suppression.
+
+Fin de l'hébergement :
+
+- **Site gratuit** : à la fin de la période gratuite indiquée lors de la création du site, le site est supprimé s'il n'est pas passé à l'offre Pro. Nous vous prévenons par e-mail avant cette date.
+- **Offre Pro** : si l'offre n'est pas renouvelée à son échéance, le site et ses adresses e-mail sont suspendus (ils ne sont plus accessibles, mais rien n'est effacé). Un renouvellement pendant la suspension réactive tout. Sans renouvellement, ils sont supprimés définitivement un an après l'échéance. Nous vous prévenons par e-mail avant l'échéance, au moment de la suspension et avant la suppression.
+
+La suppression d'un site efface définitivement le site, sa base de données, ses adresses e-mail et leurs messages, ses adresses chez nous (sous-domaine) et les informations conservées par Youpi (versions, réponses données dans la discussion). Nous gardons seulement la date de suppression et la formule du site. Les enregistrements DNS de votre propre nom de domaine restent sous votre contrôle.
 
 ## Vos droits
 

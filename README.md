@@ -262,11 +262,20 @@ serveur mail.
 ### Fin des périodes
 
 `youpii expiration` liste ce qui est dû ; `youpii expiration --appliquer` le fait :
-rappels par e-mail `YOUPII_RAPPELS_JOURS` jours avant la fin (gratuit et Pro, une fois
-chacun), et **suppression des sites gratuits expirés** depuis plus de
-`YOUPII_GRATUIT_GRACE_JOURS` jours : base, utilisateur de base, site ISPConfig,
-enregistrement Cloudflare, puis e-mail au client. Les versions Youpi restent dans
-`versions/`. Les sites Pro ne sont jamais supprimés automatiquement. Avec
+
+- rappels par e-mail `YOUPII_RAPPELS_JOURS` jours avant la fin (gratuit et Pro, une fois chacun) ;
+- **site gratuit expiré** depuis plus de `YOUPII_GRATUIT_GRACE_JOURS` jours : supprimé ;
+- **offre Pro non renouvelée** : site et messagerie **suspendus** (`active=n` dans ISPConfig)
+  `YOUPII_PRO_GRACE_JOURS` jours après la fin, rappels avant la suppression, puis
+  **suppression** `YOUPII_PRO_SUPPRESSION_JOURS` jours (365) après la fin. Un paiement
+  enregistré pendant la suspension (`youpii offre <site> payant` ou `youpii pro ... --renouveler`)
+  réactive tout.
+
+Une suppression efface la base, son utilisateur, le site ISPConfig, les boîtes et le domaine
+de messagerie, les sous-domaines Cloudflare de notre zone et les données Youpi du site
+(versions, brief) ; seul `offre.json` garde la date. Le DNS du domaine propre du client n'est
+pas touché. Chaque étape envoie un e-mail au client. C'est ce qu'annonce la politique de
+confidentialité. Avec
 `YOUPII_EXPIRATION_AUTO=1`, le chat le fait une fois par jour.
 
 Pendant l'aperçu, chaque message est d'abord classé par un petit appel Haiku : question

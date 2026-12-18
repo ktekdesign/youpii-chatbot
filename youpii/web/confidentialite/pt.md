@@ -1,6 +1,6 @@
 # Política de privacidade
 
-Última atualização: 17 de dezembro de 2026
+Última atualização: 18 de dezembro de 2026
 
 A Ktekdesign («nós») respeita a sua privacidade. Esta política explica que informações recolhemos quando nos contacta, nomeadamente através dos nossos formulários publicitários (Facebook / Instagram), do nosso site ktekhosting.com e do nosso assistente de criação de sites Youpi, e como as utilizamos.
 
@@ -57,6 +57,13 @@ Não partilhamos as suas informações com terceiros para fins de prospeção co
 Conservamos os pedidos de contacto durante 12 meses no máximo, exceto se se tornar cliente, caso em que conservamos as informações necessárias à gestão da sua conta durante o serviço e as obrigações legais aplicáveis.
 
 A conversa com o Youpi é apagada dos nossos servidores no máximo 24 horas após a sua última mensagem. As informações do seu site e as suas versões são conservadas enquanto o site existir, ou até pedir a sua eliminação.
+
+Fim do alojamento:
+
+- **Site gratuito**: no fim do período gratuito indicado na criação do site, o site é apagado se não tiver passado para a oferta Pro. Avisamos por e-mail antes dessa data.
+- **Oferta Pro**: se a oferta não for renovada no fim do prazo, o site e os seus endereços de e-mail são suspensos (deixam de estar acessíveis, mas nada é apagado). Uma renovação durante a suspensão reativa tudo. Sem renovação, são apagados definitivamente um ano após o fim do prazo. Avisamos por e-mail antes do fim do prazo, no momento da suspensão e antes da eliminação.
+
+A eliminação de um site apaga definitivamente o site, a sua base de dados, os seus endereços de e-mail e as suas mensagens, os seus endereços connosco (subdomínio) e as informações guardadas pelo Youpi (versões, respostas dadas na conversa). Guardamos apenas a data de eliminação e a oferta do site. Os registos DNS do seu próprio domínio continuam sob o seu controlo.
 
 ## Os seus direitos
 
