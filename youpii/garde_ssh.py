@@ -21,6 +21,9 @@ _ROOT_SEGMENTS = [re.compile(x) for x in (
     rf"test -d {_SITE_DIR}/web",
     r"test -x /usr/local/bin/(wp|youpi-wpcron)",
     r"test -f /etc/cron\.d/youpi-wpcron",
+    # Forme du site (cœur WordPress commun ou WordPress du site) et présence du cœur : lecture seule.
+    rf"test -f {_SITE_DIR}/(private|web)/wp-config\.php",
+    r"test -f /[A-Za-z0-9._/-]+/current(-pilote)?/wp-load\.php",
     rf"mkdir -p {_SITE_DIR}/tmp",
     rf"chown web\d+:client\d+ ({_SITE_DIR}/tmp|/tmp/youpii-theme-[0-9a-f]+\.zip)",
     rf"rm -f ({_SITE_DIR}/web/(index|standard_index)\.html ?)+",

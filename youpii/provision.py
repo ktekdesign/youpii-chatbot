@@ -27,7 +27,7 @@ from typing import Callable, Protocol
 
 import httpx
 
-from . import coffre, config
+from . import coffre, config, wp_commun
 from .langues import LOCALES_WP
 
 log = logging.getLogger("youpii.provision")
@@ -700,6 +700,19 @@ for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
   timeout 300 nice -n 10 sudo -u "$owner" -- env HOME="$base/tmp" WP_CLI_CACHE_DIR="$base/tmp/.wp-cli/cache" \
     "$PHP" /usr/local/bin/wp --path="$dir" cron event run --due-now --quiet >/dev/null 2>&1
 done
+# Sites du cœur WordPress commun : configuration dans private/, cœur dans __DIR__COMMUN.
+for cfg in /var/www/clients/client*/web*/private/wp-config.php; do
+  base=${cfg%/private/wp-config.php}
+  [ -L "$base" ] || [ -L "$base/private" ] || [ -L "$cfg" ] || [ -L "$base/web" ] && continue
+  [ -f "$cfg" ] && [ -f "$base/web/index.php" ] || continue
+  grep -q DISABLE_WP_CRON "$cfg" || continue
+  owner=$(stat -c %U "$cfg")
+  case "$owner" in web[0-9]*) ;; *) continue ;; esac
+  [ "$owner" = "$(stat -c %U "$base/web")" ] || continue
+  if grep -q "/current-pilote/" "$base/web/index.php"; then l=current-pilote; else l=current; fi
+  timeout 300 nice -n 10 sudo -u "$owner" -- env -C "$base" HOME="$base/tmp" WP_CLI_CACHE_DIR="$base/tmp/.wp-cli/cache" \
+    YOUPI_SITE_CONFIG="$cfg" "$PHP" /usr/local/bin/wp --path="__DIR__COMMUN/$l" cron event run --due-now --quiet >/dev/null 2>&1
+done
 """
 def server_setup_script() -> str:
     """Script root, lancé une fois sur le serveur à l'installation (deploy/preparer-serveur.sh) :
@@ -710,11 +723,16 @@ def server_setup_script() -> str:
             # Utilisateur sans droits pour le SFTP de Youpi (deploy/youpi-ssh-garde).
             + "id youpi-depot >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent "
               "--shell /usr/sbin/nologin youpi-depot\n"
-            + "cat > /usr/local/bin/youpi-wpcron.tmp <<'YOUPI_FIN'\n" + WPCRON_SCRIPT + "YOUPI_FIN\n"
+            + "cat > /usr/local/bin/youpi-wpcron.tmp <<'YOUPI_FIN'\n"
+            + WPCRON_SCRIPT.replace("__DIR__COMMUN", wp_commun.coeur_dir()) + "YOUPI_FIN\n"
             + "chmod 755 /usr/local/bin/youpi-wpcron.tmp && mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron\n"
             + "cat > /etc/cron.d/youpi-wpcron <<'YOUPI_FIN'\n" + wpcron_crontab() + "YOUPI_FIN\n"
             + "chmod 644 /etc/cron.d/youpi-wpcron\n"
-            + "echo 'Serveur prêt pour les sites Youpi (WP-CLI, tâches planifiées).'\n")
+            # Cœur WordPress commun : outil root de mise à jour, chargeur, extension commune.
+            + "cat > /usr/local/sbin/youpi-wp-coeur.tmp <<'YOUPI_FIN'\n" + wp_commun.coeur_script() + "YOUPI_FIN\n"
+            + "chmod 700 /usr/local/sbin/youpi-wp-coeur.tmp && mv /usr/local/sbin/youpi-wp-coeur.tmp /usr/local/sbin/youpi-wp-coeur\n"
+            + "/usr/local/sbin/youpi-wp-coeur preparer\n"
+            + "echo 'Serveur prêt pour les sites Youpi (WP-CLI, tâches planifiées, cœur WordPress commun).'\n")
 
 
 def wpcron_crontab() -> str:
@@ -1041,8 +1059,12 @@ class Provisioner:
                 "(ex. apt install php8.2-mysql) ou indiquez le PHP à utiliser dans YOUPII_WP_PHP."
             ) from err
 
-    def wp_command(self, shell: Shell, web: dict) -> str:
-        """Commande WP-CLI lancée en tant qu'utilisateur du site."""
+    def wp_command(self, shell: Shell, web: dict, commun: bool | None = None) -> str:
+        """Commande WP-CLI lancée en tant qu'utilisateur du site (cœur commun ou WordPress du site)."""
+        if commun is None:
+            commun = self.uses_shared_core(shell, web)
+        if commun:
+            return wp_commun.wp_cli(web, self.cfg.wp_php or self._find_php(shell))
         q = shlex.quote
         docroot = web["document_root"].rstrip("/") + "/web"
         # HOME et cache de WP-CLI dans le dossier tmp du site (créé par ISPConfig, propre à
@@ -1052,13 +1074,45 @@ class Provisioner:
         return (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
                 f"{q(php)} /usr/local/bin/wp --path={q(docroot)}")
 
-    def _server_limits(self, shell: Shell, site: OnlineSite, wp: str) -> None:
+    @staticmethod
+    def _exists(shell: Shell, path: str) -> bool:
+        try:
+            shell.run(f"test -f {shlex.quote(path)}", timeout=30)
+            return True
+        except ProvisionError:
+            return False
+
+    def uses_shared_core(self, shell: Shell, web: dict) -> bool:
+        """Le site utilise le cœur commun ? Un site déjà installé garde sa forme ; un nouveau
+        site suit YOUPII_WP_COMMUN."""
+        base = web["document_root"].rstrip("/")
+        if self._exists(shell, base + "/private/wp-config.php"):
+            return True
+        if self._exists(shell, base + "/web/wp-config.php"):
+            return False
+        return config.WP_COMMUN
+
+    def shared_core_vhost(self, site: "OnlineSite", web: dict) -> dict:
+        """Directives Apache et open_basedir du site pour le cœur commun (ISPConfig les applique
+        en une minute environ). Ne réécrit le site que si quelque chose change."""
+        directives = wp_commun.merge_directives(web.get("apache_directives", ""), wp_commun.apache_directives(web))
+        basedir = wp_commun.merge_open_basedir(web.get("php_open_basedir", ""))
+        if directives == web.get("apache_directives") and basedir == web.get("php_open_basedir"):
+            return web
+        params = {k: v for k, v in web.items() if k not in WEB_READONLY}
+        params.update(apache_directives=directives, php_open_basedir=basedir)
+        self.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
+                       primary_id=site.ispc_domain_id, params=params)
+        return {**web, "apache_directives": directives, "php_open_basedir": basedir}
+
+    def _server_limits(self, shell: Shell, site: OnlineSite, wp: str, config_file: str = "") -> None:
         """Tâches WordPress par cron système et plafond de connexions à la base.
         Ne bloque pas la mise en ligne : en cas d'échec, simple avertissement."""
         try:
             # Le cron système (installé une fois par deploy/preparer-serveur.sh) remplace WP-Cron.
             shell.run("test -x /usr/local/bin/youpi-wpcron && test -f /etc/cron.d/youpi-wpcron")
-            shell.run(f"{wp} config set DISABLE_WP_CRON true --raw --type=constant")
+            where = f" --config-file={shlex.quote(config_file)}" if config_file else ""
+            shell.run(f"{wp} config set DISABLE_WP_CRON true --raw --type=constant{where}")
         except ProvisionError as err:
             self.progress(f"Attention : tâches planifiées de WordPress non réglées ({err}).")
         limit = config.DB_CONNEXIONS_MAX
@@ -1120,7 +1174,7 @@ class Provisioner:
         owner = f"{web['system_user']}:{web['system_group']}"
         q = shlex.quote
         home = web["document_root"].rstrip("/") + "/tmp"
-        wp = self.wp_command(shell, web)
+        user = q(web["system_user"])
         try:
             # ISPConfig crée le dossier du site et la base par tâche planifiée (environ une minute).
             self._retry(lambda: shell.run(f"test -d {q(docroot)}", timeout=30), "Le dossier du site n'a pas été créé par ISPConfig")
@@ -1129,6 +1183,22 @@ class Provisioner:
                 shell.run("test -x /usr/local/bin/wp", timeout=30)
             except ProvisionError as err:
                 raise ProvisionError("WP-CLI absent du serveur : lancer deploy/preparer-serveur.sh (une fois, en root)") from err
+            commun = self.uses_shared_core(shell, web)
+            site_config = wp_commun.config_path(web) if commun else docroot + "/wp-config.php"
+            if commun:
+                if not self._exists(shell, wp_commun.coeur(web.get("domain", "")) + "/wp-load.php"):
+                    raise ProvisionError("Cœur WordPress commun absent du serveur : lancer deploy/preparer-serveur.sh "
+                                         "(une fois, en root)")
+                web = self.shared_core_vhost(site, web)
+                # wp-content du site, fichiers d'entrée et .htaccess : écrits par l'utilisateur du
+                # site, à chaque mise en ligne (un changement de lien pilote/courant suit).
+                content = docroot + "/wp-content"
+                shell.run(f"sudo -u {user} -- mkdir -p " + " ".join(
+                    q(f"{content}/{d}") for d in ("themes", "plugins", "uploads", "languages")))
+                for name in wp_commun.ENTREES:
+                    shell.run(f"sudo -u {user} -- sh -c {q('cat > ' + q(docroot + '/' + name))}",
+                              stdin=wp_commun.entree(name, web.get("domain", "")))
+            wp = self.wp_command(shell, web, commun)
             locale = LOCALES_WP.get(lang, "fr_FR")
             installed = "wordpress" in site.etapes
             if not installed:
@@ -1140,9 +1210,15 @@ class Provisioner:
             if not installed:
                 # Page par défaut d'ISPConfig à retirer avant de télécharger WordPress.
                 shell.run(f"rm -f {q(docroot)}/index.html {q(docroot)}/standard_index.html")
+            if not installed and commun:
+                # Configuration du site (mot de passe de la base compris) par l'entrée standard,
+                # dans private/ : hors du dossier web, lisible par le site seul.
+                shell.run(f"sudo -u {user} -- sh -c {q('umask 077 && cat > ' + q(site_config))}",
+                          stdin=wp_commun.site_config(web, site.db_name, site.db_user, site.db_password,
+                                                      WP_CONFIG_EXTRA))
+            elif not installed:
                 # Archive .tar.gz officielle, déjà dans la langue du site, extraite avec tar :
                 # pas besoin de l'extension PHP zip. Archive anglaise si la traduite est indisponible.
-                user = q(web["system_user"])
                 tarball = WP_TARBALLS.get(locale, WP_TARBALL)
                 fetch = f"(curl -fsSL {tarball} || curl -fsSL {WP_TARBALLS['en_US']})"
                 shell.run(
@@ -1157,6 +1233,7 @@ class Provisioner:
                 )
                 shell.run(f"sudo -u {q(web['system_user'])} -- php -r {q(SET_DBPASS_PHP)} "
                           f"{q(docroot + '/wp-config.php')}", stdin=site.db_password + "\n")
+            if not installed:
                 site.wp_admin_user = site.wp_admin_user or "admin-" + secrets.token_hex(3)
                 site.wp_admin_password = site.wp_admin_password or password()
                 install = (
@@ -1193,8 +1270,8 @@ class Provisioner:
             shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
             # wp-config.php (mot de passe de la base) lisible par le site seul, pas par Apache.
             # Fait par l'utilisateur du site : un lien symbolique posé par le client ne mène nulle part.
-            shell.run(f"sudo -u {q(web['system_user'])} -- chmod 600 {q(docroot + '/wp-config.php')}")
-            self._server_limits(shell, site, wp)
+            shell.run(f"sudo -u {q(web['system_user'])} -- chmod 600 {q(site_config)}")
+            self._server_limits(shell, site, wp, site_config if commun else "")
             if not site.wp_app_password:
                 site.wp_app_password = shell.run(
                     f"{wp} user application-password create {q(site.wp_admin_user)} youpii --porcelain"

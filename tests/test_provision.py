@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from youpii import config
 from youpii.plan import Brief
 from youpii.provision import (
     Cloudflare,
@@ -158,18 +159,28 @@ class FakeCloudflare:
         return httpx.Response(200, json={"success": True, "result": ruleset})
 
 
+@pytest.fixture(autouse=True)
+def _wordpress_classique(monkeypatch):
+    """Tests écrits pour un WordPress par site ; ceux du cœur commun l'activent eux-mêmes."""
+    monkeypatch.setattr(config, "WP_COMMUN", False)
+
+
 class FakeShell:
-    def __init__(self, installed: bool = False):
+    def __init__(self, installed: bool = False, files: tuple = ()):
         self.commands: list[str] = []
         self.stdins: list = []
         self.uploads: list[str] = []
         self.installed = installed
+        # Fichiers wp-config.php présents sur le « serveur » (forme du site déjà installé).
+        self.files = set(files)
 
     def run(self, command: str, timeout: int = 300, stdin=None) -> str:
         self.commands.append(command)
         from youpii.provision import command_allowed
         assert command_allowed(command), f"commande SSH hors liste blanche : {command[:200]}"
         self.stdins.append(stdin)
+        if command.startswith("test -f ") and command.endswith("/wp-config.php") and command[8:] not in self.files:
+            raise ProvisionError("absent")
         if command.endswith("core is-installed") and not self.installed:
             raise ProvisionError("pas installé")
         if "extension_loaded" in command:
@@ -726,3 +737,93 @@ def test_every_setting_is_documented_in_the_example_env():
     ignored = {"YOUPII_PRIX_AN", "YOUPII_REDIS_URL", "YOUPII_DBPASS"}  # ancien nom, fixé par compose, marque interne
     missing = sorted(v for v in used - ignored if v not in example and not v.endswith(("SMTP", "TELEGRAM")))
     assert not missing, missing
+
+
+# --- Cœur WordPress commun ------------------------------------------------------------------
+
+def test_new_site_uses_shared_wordpress_core(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "WP_COMMUN", True)
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    joined = "\n".join(shell.commands)
+    base = "/var/www/clients/client7/web12"
+
+    # Pas de WordPress copié dans le site : WP-CLI travaille sur le cœur, avec la config du site.
+    assert "tar -xz" not in joined and "config create" not in joined
+    assert f"sudo -u web12 -- env -C {base} " in joined
+    assert f"YOUPI_SITE_CONFIG={base}/private/wp-config.php" in joined
+    assert "--path=/opt/youpi-wp/current core install" in joined
+    assert "test -f /opt/youpi-wp/current/wp-load.php" in joined
+
+    # Configuration dans private/, écrite par l'utilisateur du site, par l'entrée standard.
+    i = next(k for k, c in enumerate(shell.commands) if f"{base}/private/wp-config.php" in c and "cat >" in c)
+    assert shell.commands[i].startswith("sudo -u web12 -- sh -c ") and "umask 077" in shell.commands[i]
+    cfg = shell.stdins[i]
+    assert site.db_password in cfg and "define('DB_NAME', 'c7wp12');" in cfg
+    assert f"define('WP_CONTENT_DIR', '{base}/web/wp-content');" in cfg
+    assert "DISALLOW_FILE_EDIT" in cfg and "DISALLOW_FILE_MODS" not in cfg and "require_once ABSPATH" not in cfg
+    assert "HTTP_X_FORWARDED_PROTO" in cfg
+    assert f"chmod 600 {base}/private/wp-config.php" in joined
+    assert f"--config-file={base}/private/wp-config.php" in joined  # DISABLE_WP_CRON
+    for secret in (site.db_password, site.wp_admin_password, site.purge_secret):
+        assert secret not in joined
+
+    # Fichiers d'entrée et wp-content du site, sans lien symbolique.
+    entries = [shell.stdins[k] for k, c in enumerate(shell.commands) if c.endswith(f"{base}/web/index.php'")]
+    assert entries and "require '/opt/youpi-wp/current/wp-blog-header.php';" in entries[0]
+    assert f"{base}/web/wp-content/uploads" in joined and "ln -s" not in joined
+    assert "web/.htaccess" in joined
+
+    # ISPConfig : /wp-admin et /wp-includes depuis le cœur, PHP-FPM du site, open_basedir.
+    update = [b for n, b in ispc.calls if n == "sites_web_domain_update"][-1]["params"]
+    assert "Alias /wp-admin /opt/youpi-wp/current/wp-admin" in update["apache_directives"]
+    assert "proxy:unix:/var/lib/php8.4-fpm/web12.sock|fcgi://localhost" in update["apache_directives"]
+    assert update["php_open_basedir"].endswith("/opt/youpi-wp")
+
+
+def test_existing_classic_site_keeps_its_wordpress(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "WP_COMMUN", True)
+    shell = FakeShell(installed=True, files=("/var/www/clients/client7/web12/web/wp-config.php",))
+    site = _site("studio-lagune", "youpii.africa")
+    site.wp_app_password = "deja"
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(FakeISPConfig(), FakeCloudflare(), shell).run(brief(), site, str(zip_path))
+    joined = "\n".join(shell.commands)
+    assert "--path=/var/www/clients/client7/web12/web" in joined and "/opt/youpi-wp" not in joined
+
+
+def test_pilot_sites_and_directive_merge(monkeypatch):
+    from youpii import wp_commun
+
+    monkeypatch.setattr(config, "WP_COMMUN_PILOTES", {"pilote.youpihosting.com"})
+    web = {"document_root": "/var/www/clients/client3/web9/", "domain": "pilote.youpihosting.com",
+           "domain_id": 9, "system_user": "web9"}
+    block = wp_commun.apache_directives(web)
+    assert "/opt/youpi-wp/current-pilote/wp-admin" in block
+    assert "current-pilote/wp-blog-header.php" in wp_commun.entree("index.php", web["domain"])
+    merged = wp_commun.merge_directives("Header set X-Test 1\n" + block + "\n", block)
+    assert merged.count(wp_commun.DEBUT) == 1 and merged.startswith("Header set X-Test 1")
+    assert wp_commun.merge_open_basedir("/a:/opt/youpi-wp") == "/a:/opt/youpi-wp"
+    with pytest.raises(ValueError):
+        wp_commun.base_of({"document_root": "/etc"})
+
+
+def test_shared_core_server_side_tools():
+    from youpii import garde_ssh, wp_commun
+    from youpii.provision import server_setup_script
+
+    script = server_setup_script()
+    assert "/usr/local/sbin/youpi-wp-coeur preparer" in script
+    assert "private/wp-config.php" in script and "YOUPI_SITE_CONFIG" in script  # youpi-wpcron
+    coeur = wp_commun.coeur_script()
+    assert "sha1sum -c" in coeur and "mysqldump" in coeur and "mv -T" in coeur and ".production" in coeur
+    assert "Require all denied" in coeur and "posix_geteuid" in coeur and "update_core" in coeur
+    assert "__DIR__COMMUN" not in coeur
+    # Youpi ne peut que tester la présence du cœur : ni installer ni basculer une version.
+    assert garde_ssh.command_allowed("test -f /opt/youpi-wp/current/wp-load.php")
+    assert not garde_ssh.command_allowed("/usr/local/sbin/youpi-wp-coeur basculer 7.3")
+    assert not garde_ssh.command_allowed("test -f /etc/shadow")

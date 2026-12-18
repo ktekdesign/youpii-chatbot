@@ -123,6 +123,16 @@ JOURNAUX_JOURS = int(os.environ.get("YOUPII_JOURNAUX_JOURS", "10"))
 # Tâches planifiées de WordPress lancées par le système toutes les N minutes.
 WPCRON_MINUTES = int(os.environ.get("YOUPII_WPCRON_MINUTES", "10"))
 
+# Cœur WordPress commun à tous les sites (voir youpii/wp_commun.py et README) : 1 = les
+# nouveaux sites l'utilisent (les sites déjà installés autrement gardent leur WordPress).
+WP_COMMUN = os.environ.get("YOUPII_WP_COMMUN", "1").strip().lower() in ("1", "oui", "true", "yes")
+WP_COMMUN_DIR = os.environ.get("YOUPII_WP_COMMUN_DIR", "/opt/youpi-wp").strip()
+# Socket PHP-FPM du site ({id} = numéro du site dans ISPConfig) : ISPConfig n'a pas de variable.
+WP_COMMUN_SOCKET = os.environ.get("YOUPII_WP_COMMUN_SOCKET", "/var/lib/php8.4-fpm/web{id}.sock").strip()
+# Sites pilotes (adresses séparées par des virgules) : ils passent avant les autres sur une
+# nouvelle version de WordPress (youpi-wp-coeur pilote VERSION).
+WP_COMMUN_PILOTES = {d.strip().lower() for d in os.environ.get("YOUPII_WP_COMMUN_PILOTES", "").split(",") if d.strip()}
+
 # Cache Cloudflare des sites : pages (jours en périphérie, secondes dans le navigateur),
 # fichiers statiques (jours).
 CACHE_PAGES_JOURS = int(os.environ.get("YOUPII_CACHE_PAGES_JOURS", "7"))

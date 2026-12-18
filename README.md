@@ -508,6 +508,38 @@ corrigez puis relancez la même commande : Youpi reprend là où il s'était arr
 **Ce fichier contient les mots de passe du client (ISPConfig, base, admin WordPress) :
 ne le partagez pas et ne le mettez pas dans Git.**
 
+### Cœur WordPress commun
+
+Tous les sites partagent un seul WordPress, à root et en lecture seule, dans `/opt/youpi-wp/<version>`
+(`YOUPII_WP_COMMUN=1`, réglage par défaut). Chaque site garde chez lui sa configuration
+(`private/wp-config.php`, 600, hors du dossier web), son `wp-content` (thème, extensions, médias,
+langues), son `.htaccess` et de petits fichiers d'entrée (`index.php`, `wp-login.php`…) qui
+chargent le cœur. `/wp-admin` et `/wp-includes` sont servis depuis le cœur par des directives
+Apache que Youpi pose sur le site dans ISPConfig, avec le PHP-FPM du site (le code tourne
+toujours sous l'utilisateur du site ; `open_basedir` reçoit `/opt/youpi-wp`). Gains : OPcache
+partagé (le cœur ne prend sa place en mémoire qu'une fois) et environ 125 Mo de disque par site.
+Le client garde ses extensions et ses thèmes ; seule la mise à jour de WordPress lui est retirée
+(extension commune `/opt/youpi-wp/commun/mu-plugins/youpi-commun.php`).
+
+Le cœur s'installe avec `deploy/preparer-serveur.sh`, puis se gère en root sur le serveur
+(jamais par Youpi, dont la liste blanche SSH ne permet que de vérifier sa présence) :
+
+```bash
+youpi-wp-coeur lister                 # versions, liens current / current-pilote, sites
+youpi-wp-coeur installer 7.3          # télécharge (sha1 vérifié), sans rien activer
+youpi-wp-coeur pilote 7.3             # d'abord les sites pilotes (YOUPII_WP_COMMUN_PILOTES)
+youpi-wp-coeur basculer 7.3           # puis tous les autres
+youpi-wp-coeur retour 7.2 [pilote]    # en cas de souci
+```
+
+Chaque bascule sauvegarde d'abord les bases des sites concernés dans `/var/backups/youpi-wp/`,
+remplace le lien d'un coup, recharge PHP-FPM, lance `wp core update-db` sur chaque site et
+vérifie que sa page d'accueil répond. Une base mise à jour ne redescend pas toute seule : en cas
+de retour, restaurer les sauvegardes. Un site passe sur la file pilote (ou en sort) à sa
+prochaine mise en ligne par Youpi. Les sites déjà installés avec leur propre WordPress le
+gardent. Médias : sur le disque du site pour l'instant (passage à Cloudflare R2 prévu, dans
+l'extension commune, avec une clé détenue par Youpi seul).
+
 ### Prérequis sur le serveur
 
 - ISPConfig 3.2 : *Système > Utilisateurs distants*, créer un utilisateur avec au moins les
