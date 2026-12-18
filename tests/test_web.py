@@ -23,6 +23,9 @@ class FakeInterview:
             return InterviewTurn(reply="Quelles pages ?", choix=Choice("Quelles pages ?", ["Accueil", "Contact"], True))
         return InterviewTurn(reply="Merci, je crée votre site.", brief=self.brief)
 
+    def to_state(self):
+        return {"turns": self.turns}
+
 
 def wait(client, sid):
     for _ in range(200):
@@ -819,3 +822,67 @@ def test_purge_endpoint_checks_signature_and_groups_requests(web, plan, monkeypa
         assert web.post("/api/purge/studio", json={"ts": ts, "sig": sig}).status_code == 204
     _time.sleep(0.3)
     assert no_cloudflare_purge == ["studio.ktekhosting.com"]
+
+
+def test_conversation_survives_a_restart(tmp_path, monkeypatch, brief, plan):
+    """Mise à jour du chat : la conversation reprend là où elle était (Redis)."""
+    from youpii.web.etat import MemoryStore
+
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_WEB_CODE", raising=False)
+    monkeypatch.setattr(parcours, "generate", lambda b, site_id, progress: (parcours.store(site_id).save(plan), plan))
+    store = MemoryStore()
+
+    def restore(state):
+        interview = FakeInterview(brief)
+        interview.turns = state["turns"]
+        return interview
+
+    def app():
+        return TestClient(create_app(interview_factory=lambda: FakeInterview(brief), store=store,
+                                     restore_interview=restore))
+
+    first = app()
+    sid = first.post("/api/sessions", json={"confidentialite": True}).json()["id"]
+    before = wait(first, sid)
+    first.app.state.save_sessions()
+    assert sid in store.data
+
+    second = app()  # nouveau processus : rien en mémoire
+    again = second.get(f"/api/sessions/{sid}").json()
+    assert again["messages"] == before["messages"]
+    second.post(f"/api/sessions/{sid}/messages", json={"texte": "Studio Lagune"})
+    data = wait(second, sid)
+    assert data["site"] and data["etat"] == "apercu"
+
+    # Travail en cours pendant le redémarrage : le client est prévenu et peut relancer.
+    import json
+
+    second.app.state.save_sessions()
+    state = json.loads(store.data[sid])
+    state["occupe"], state["boot"] = True, "ancien"
+    store.data[sid] = json.dumps(state)
+    third = app()
+    data = third.get(f"/api/sessions/{sid}").json()
+    assert not data["occupe"] and data["messages"][-1]["role"] == "erreur"
+    assert third.get("/api/sessions/inconnue-1234").status_code == 404
+
+
+def test_interview_state_round_trip():
+    from anthropic.types import TextBlock, ToolUseBlock
+
+    from youpii.ai import Interview
+
+    interview = Interview(client=None, messages=[
+        {"role": "user", "content": "Bonjour"},
+        {"role": "assistant", "content": [TextBlock(type="text", text="Quel nom ?"),
+                                          ToolUseBlock(type="tool_use", id="t1", name="proposer_choix",
+                                                       input={"question": "Q", "options": ["a", "b"]})]},
+    ], pending_choice="t1")
+    import json
+
+    state = json.loads(json.dumps(interview.to_state()))
+    restored = Interview.from_state(state)
+    assert restored.messages[1]["content"][1] == {"type": "tool_use", "id": "t1", "name": "proposer_choix",
+                                                 "input": {"question": "Q", "options": ["a", "b"]}}
+    assert restored.pending_choice == "t1"

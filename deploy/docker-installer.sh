@@ -12,7 +12,7 @@ command -v docker >/dev/null || { echo "Installez d'abord Docker : https://docs.
 docker compose version >/dev/null || { echo "Il manque le plugin docker compose."; exit 1; }
 
 # 1. Dossier des données (sites générés, photos, mots de passe clients, clé SSH)
-mkdir -p "$DATA/versions" "$DATA/ssh"
+mkdir -p "$DATA/versions" "$DATA/ssh" "$DATA/redis"
 
 # 2. Clé SSH réservée à Youpi, acceptée par root seulement depuis ce serveur
 KEY="$DATA/ssh/id_ed25519"
@@ -29,7 +29,7 @@ if [ ! -s "$DATA/ssh/known_hosts" ]; then
   grep -q "$attendu" "$DATA/ssh/known_hosts" || { echo "Clé SSH inattendue sur 127.0.0.1 : arrêt."; rm -f "$DATA/ssh/known_hosts"; exit 1; }
 fi
 chown -R "$UID_YOUPII" "$DATA"
-chmod 700 "$DATA" "$DATA/ssh"
+chmod 700 "$DATA" "$DATA/ssh" "$DATA/redis"
 
 # 3. Réglages (à remplir une fois)
 if [ ! -f /etc/youpii.env ]; then
@@ -38,8 +38,11 @@ if [ ! -f /etc/youpii.env ]; then
   exit 0
 fi
 
-# 4. Construction et démarrage
+# 4. Construction et démarrage. Limites CPU/RAM : docker compose ne lit pas /etc/youpii.env
+# pour ses propres réglages, on recopie seulement ces deux lignes dans .env (sans secret).
 cd "$SRC"
+grep -E '^YOUPII_(CPUS|RAM)=' /etc/youpii.env > .env || true
+chmod 600 .env
 docker compose up -d --build
 sleep 5
 docker compose ps

@@ -325,6 +325,23 @@ class Interview:
             self._tool_result(call.id, "Brief refusé :\n- " + "\n- ".join(problems), error=True)
         raise YoupiError("L'entretien n'a pas pu être finalisé. Réessayez.")
 
+    def to_state(self) -> dict:
+        """État JSON de l'entretien (blocs de réponse de l'API convertis en dictionnaires)."""
+        def block(b):
+            return b if isinstance(b, dict) else b.model_dump(mode="json", exclude_none=True)
+
+        messages = []
+        for m in self.messages:
+            content = m["content"]
+            if isinstance(content, list):
+                content = [block(b) for b in content]
+            messages.append({"role": m["role"], "content": content})
+        return {"messages": messages, "pending_choice": self.pending_choice}
+
+    @classmethod
+    def from_state(cls, state: dict) -> "Interview":
+        return cls(messages=list(state.get("messages", [])), pending_choice=state.get("pending_choice", ""))
+
     def _tool_result(self, tool_use_id: str, content: str, error: bool = False) -> None:
         result = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
         if error:

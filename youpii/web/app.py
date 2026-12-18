@@ -376,7 +376,8 @@ def site_label(site_id: str) -> str:
 def create_app(interview_factory: Callable[[], object] | None = None,
                send_code: Callable[[str, str], None] | None = None,
                check_robot: Callable[[str, str, str], bool] | None = None,
-               classify: Callable[[str, str], object] | None = None) -> FastAPI:
+               classify: Callable[[str, str], object] | None = None,
+               store=None, restore_interview: Callable[[dict], object] | None = None) -> FastAPI:
     """`interview_factory`, `send_code` et `check_robot` permettent aux tests de simuler
     l'entretien, l'e-mail et la vérification anti-robot."""
     from ..ai import Interview
@@ -392,12 +393,27 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             return ai.classify_request(text, offer)
     support_whatsapp = config.WHATSAPP_SUPPORT
     sessions: dict[str, ChatSession] = {}
+    # Conversations sauvegardées (Redis) : reprises après un redémarrage du chat.
+    from . import etat
+
+    saved = store if store is not None else etat.store_from_env()
+    boot = secrets.token_hex(8)
+    unrestore = restore_interview or Interview.from_state
+    saved_hash: dict[str, int] = {}
     access_code = os.environ.get("YOUPII_WEB_CODE", "")
     robot_site_key = os.environ.get("YOUPII_TURNSTILE_SITE", "")
     robot_secret = os.environ.get("YOUPII_TURNSTILE_SECRET", "")
     is_human = check_robot or turnstile_check
     per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
-    app = FastAPI(title="Youpi", docs_url=None, redoc_url=None)
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        if saved is not None:  # arrêt du chat (mise à jour) : dernière sauvegarde
+            save_sessions()
+
+    app = FastAPI(title="Youpi", docs_url=None, redoc_url=None, lifespan=lifespan)
 
     @app.middleware("http")
     async def security_headers(request, call_next):
@@ -418,6 +434,34 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         now = time.time()
         for sid in [k for k, v in list(sessions.items()) if now - v.vu > SESSION_TTL and not v.occupe]:
             sessions.pop(sid, None)
+
+    def save_sessions() -> None:
+        """Enregistre les conversations qui ont changé depuis la dernière fois."""
+        import json
+
+        for sid, s in list(sessions.items()):
+            try:
+                state = etat.dump(s, boot)
+                h = hash(json.dumps(state, sort_keys=True, ensure_ascii=False, default=str))
+                if saved_hash.get(sid) != h:
+                    saved.save(sid, state, SESSION_TTL)
+                    saved_hash[sid] = h
+            except Exception as err:  # noqa: BLE001 - une conversation en cours d'écriture : au prochain tour
+                log.warning("conversation non sauvegardée : %s", type(err).__name__)
+                if "redis" in type(err).__module__:
+                    alertes.alert("Redis injoignable : les conversations ne sont plus sauvegardées",
+                                  type(err).__name__, key="redis")
+        for sid in [k for k in saved_hash if k not in sessions]:
+            saved_hash.pop(sid, None)
+
+    def save_loop() -> None:
+        while True:
+            time.sleep(2)
+            save_sessions()
+
+    if saved is not None:
+        threading.Thread(target=save_loop, daemon=True).start()
+    app.state.save_sessions = save_sessions if saved is not None else (lambda: None)
 
     def purge_loop() -> None:
         while True:
@@ -443,6 +487,13 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
     def get(sid: str) -> ChatSession:
         s = sessions.get(sid)
+        if not s and saved is not None and re.fullmatch(r"[A-Za-z0-9_-]{10,64}", sid):
+            state = saved.load(sid)
+            if state:
+                s, interrupted = etat.restore(sid, state, boot, make_interview, unrestore, ChatSession, comptes.PendingCode)
+                s = sessions.setdefault(sid, s)
+                if interrupted:  # le chat a redémarré pendant un travail : le client relance
+                    s.say("erreur", t(s, "erreur"))
         if not s:
             raise HTTPException(404, "Conversation introuvable. Recommencez.")
         s.vu = time.time()

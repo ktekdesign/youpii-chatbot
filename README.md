@@ -197,6 +197,16 @@ adresse, voir la liste, changer un mot de passe, supprimer une adresse (avec con
 Les mots de passe sont affichés une seule fois, avec `YOUPII_WEBMAIL_URL` et
 `YOUPII_MAIL_HOTE`.
 
+### Conversations sauvegardées (Redis)
+
+Avec Docker, un Redis réservé à Youpi (`youpii-redis`) tourne à côté du chat. Il n'a aucun
+port réseau, seulement un socket dans `/opt/youpii/donnees/redis`. Chaque conversation y
+est enregistrée (toutes les 2 s si elle a changé, et à l'arrêt du chat), puis expire après
+24 h d'inactivité. Une mise à jour (`docker compose up -d --build`) ou un redémarrage ne
+coupe donc plus les clients. Un travail en cours au moment du redémarrage (génération,
+mise en ligne) est perdu : le client voit un message d'erreur et peut relancer.
+Sans `YOUPII_REDIS_URL` (hors Docker), les conversations restent en mémoire seulement.
+
 ### Alertes et suivi des erreurs
 
 - **E-mail** (`YOUPII_ALERTE_EMAIL`) et **Telegram** (`YOUPII_TELEGRAM_TOKEN`,

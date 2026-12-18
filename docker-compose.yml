@@ -15,11 +15,15 @@ services:
     environment:
       YOUPII_VERSIONS_DIR: /donnees/versions
       YOUPII_SSH_KEY: /donnees/ssh/id_ed25519
+      # Conversations sauvegardées : une mise à jour ou un redémarrage ne coupe personne.
+      YOUPII_REDIS_URL: unix:///donnees/redis/redis.sock
+    depends_on:
+      - redis
     volumes:
       - /opt/youpii/donnees:/donnees
     # Le chat (Chromium pour lire les sites exemples) ne doit jamais ralentir les sites des
-    # clients sur le même serveur : CPU et mémoire plafonnés (réglables à l'installation,
-    # ex. YOUPII_CPUS=3 YOUPII_RAM=3g docker compose up -d).
+    # clients sur le même serveur : CPU et mémoire plafonnés. Réglables par YOUPII_CPUS et
+    # YOUPII_RAM dans /etc/youpii.env : l'installateur les recopie dans .env (lu par compose).
     cpus: ${YOUPII_CPUS:-2}
     mem_limit: ${YOUPII_RAM:-2g}
     pids_limit: 512
@@ -27,6 +31,30 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Redis réservé à Youpi : aucun port réseau, seulement un socket dans le dossier des
+  # données (lisible par l'utilisateur de Youpi seul). Les conversations y expirent après 24 h.
+  redis:
+    image: redis:7-alpine
+    container_name: youpii-redis
+    restart: unless-stopped
+    network_mode: none
+    user: "10001:10001"
+    command: ["redis-server", "--port", "0",
+              "--unixsocket", "/donnees/redis/redis.sock", "--unixsocketperm", "700",
+              "--dir", "/donnees/redis", "--save", "60 1", "--appendonly", "no",
+              "--maxmemory", "200mb", "--maxmemory-policy", "volatile-ttl"]
+    volumes:
+      - /opt/youpii/donnees/redis:/donnees/redis
+    mem_limit: 256m
+    read_only: true
     security_opt:
       - no-new-privileges:true
     logging:

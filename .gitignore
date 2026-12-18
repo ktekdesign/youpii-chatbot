@@ -7,3 +7,4 @@ brief.json
 en_ligne.json
 *.zip
 build/
+.env
