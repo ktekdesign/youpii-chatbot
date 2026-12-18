@@ -85,13 +85,18 @@ def command_allowed(command: str) -> bool:
 
 # Transfert du thème (SFTP) : demandé comme sous-système, vu ici sous ces noms.
 SFTP = ("internal-sftp", "/usr/lib/openssh/sftp-server", "/usr/lib/sftp-server")
+SFTP_USER = "youpi-depot"  # créé par deploy/preparer-serveur.sh
 
 
 def main() -> None:
     """Commande forcée côté serveur : exécute la commande demandée seulement si elle est permise."""
     command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
     if command in SFTP:
-        os.execv(SFTP[1], [SFTP[1]])
+        # Jamais de SFTP en root (il lirait ou écrirait n'importe quel fichier) : utilisateur
+        # système youpi-depot, sans shell ni droit ailleurs que dans /tmp.
+        os.execv("/usr/bin/setpriv", ["/usr/bin/setpriv", f"--reuid={SFTP_USER}", "--regid=nogroup",
+                                      "--clear-groups", "--reset-env", SFTP[1], "-d", "/tmp"])
+        return
     if not command_allowed(command):
         sys.stderr.write("youpi-ssh-garde : commande refusée\n")
         import syslog

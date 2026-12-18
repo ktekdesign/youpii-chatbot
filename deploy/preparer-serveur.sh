@@ -8,6 +8,7 @@
 set -eu
 [ "$(id -u)" = 0 ] || { echo "À lancer en root." >&2; exit 1; }
 test -x /usr/local/bin/wp || (t=$(mktemp) && curl -fsSL -o "$t" https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar && echo 'be928f6b8ca1e8dfb9d2f4b75a13aa4aee0896f8a9a0a1c45cd5d2c98605e6172e6d014dda2e27f88c98befc16c040cbb2bd1bfa121510ea5cdf5f6a30fe8832  '"$t" | sha512sum -c --quiet - && install -m 755 -o root -g root "$t" /usr/local/bin/wp; r=$?; rm -f "$t"; exit $r)
+id youpi-depot >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin youpi-depot
 cat > /usr/local/bin/youpi-wpcron.tmp <<'YOUPI_FIN'
 #!/bin/sh
 # Youpi : tâches planifiées des sites WordPress (WP-Cron désactivé dans wp-config.php).

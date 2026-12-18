@@ -206,3 +206,7 @@ def test_server_side_guard_runs_allowed_commands_only(monkeypatch):
     with pytest.raises(SystemExit) as err:
         garde_ssh.main()
     assert err.value.code == 126 and len(calls) == 1
+    # SFTP : jamais en root.
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", "internal-sftp")
+    garde_ssh.main()
+    assert calls[-1][0] == "/usr/bin/setpriv" and "--reuid=youpi-depot" in calls[-1]

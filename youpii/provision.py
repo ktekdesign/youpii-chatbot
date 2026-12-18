@@ -670,6 +670,9 @@ def server_setup_script() -> str:
     dossiers des sites de ses clients."""
     return ("#!/bin/sh\nset -eu\n"
             + wp_cli_install_command() + "\n"
+            # Utilisateur sans droits pour le SFTP de Youpi (deploy/youpi-ssh-garde).
+            + "id youpi-depot >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent "
+              "--shell /usr/sbin/nologin youpi-depot\n"
             + "cat > /usr/local/bin/youpi-wpcron.tmp <<'YOUPI_FIN'\n" + WPCRON_SCRIPT + "YOUPI_FIN\n"
             + "chmod 755 /usr/local/bin/youpi-wpcron.tmp && mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron\n"
             + "cat > /etc/cron.d/youpi-wpcron <<'YOUPI_FIN'\n" + wpcron_crontab() + "YOUPI_FIN\n"
