@@ -2,6 +2,8 @@
 
 import os
 
+from . import coffre
+
 # Modèles choisis dans le document de conception : Haiku pour l'entretien
 # (bon marché, conversationnel), Sonnet pour générer et corriger le site.
 INTERVIEW_MODEL = os.environ.get("YOUPII_INTERVIEW_MODEL", "claude-haiku-5-5")
@@ -53,12 +55,12 @@ EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
 # Alertes aussi sur Telegram : jeton du bot (@BotFather) et discussion qui les reçoit
 # (`youpii telegram` affiche l'identifiant après un message envoyé au bot).
-TELEGRAM_TOKEN = os.environ.get("YOUPII_TELEGRAM_TOKEN", "").strip()
+TELEGRAM_TOKEN = coffre.lire("YOUPII_TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.environ.get("YOUPII_TELEGRAM_CHAT_ID", "").strip()
 # Une même alerte n'est renvoyée qu'après ce délai (secondes) : pas de rafale.
 ALERTE_DELAI = int(os.environ.get("YOUPII_ALERTE_DELAI", "1800"))
 # Suivi des erreurs Sentry (ou GlitchTip) : vide = désactivé.
-SENTRY_DSN = os.environ.get("YOUPII_SENTRY_DSN", "").strip()
+SENTRY_DSN = coffre.lire("YOUPII_SENTRY_DSN")
 # Pause avant le nouvel essai automatique d'une mise en ligne en échec (secondes)
 REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
 # Adresse de Youpi vue depuis les sites WordPress (même VPS) : le thème y demande de vider

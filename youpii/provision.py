@@ -27,7 +27,7 @@ from typing import Callable, Protocol
 
 import httpx
 
-from . import config
+from . import coffre, config
 from .langues import LOCALES_WP
 
 log = logging.getLogger("youpii.provision")
@@ -83,7 +83,8 @@ class ProvisionConfig:
 
     @classmethod
     def from_env(cls, env: dict | None = None) -> "ProvisionConfig":
-        env = os.environ if env is None else env
+        # Sur le serveur, les secrets (mot de passe ISPConfig, jeton Cloudflare) sont des fichiers.
+        env = {**os.environ, **coffre.tous()} if env is None else env
         missing = [name for name in cls.REQUIRED if not env.get(name)]
         if missing:
             raise ProvisionError("Réglages manquants pour la mise en ligne : " + ", ".join(missing) + " (voir README).")

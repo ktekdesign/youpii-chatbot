@@ -43,6 +43,10 @@ fi
 cd "$SRC"
 grep -E '^YOUPII_(CPUS|RAM|REDIS_MEMOIRE|REDIS_RAM)=' /etc/youpii.env > .env || true
 chmod 600 .env
+if [ ! -d /run/youpii/secrets ]; then
+  echo "!! /run/youpii/secrets n'existe pas : lancer systemctl start youpi-secrets" >&2
+  exit 1
+fi
 docker compose up -d --build
 sleep 5
 docker compose ps

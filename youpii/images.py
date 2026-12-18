@@ -11,7 +11,6 @@ Sans clé, les images restent vides et le rendu les ignore.
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +18,7 @@ from typing import Callable
 
 import httpx
 
+from . import coffre
 from .plan import Image, SitePlan
 
 PIXABAY_URL = "https://pixabay.com/api/"
@@ -68,9 +68,9 @@ def _pexels(query: str, key: str, http: httpx.Client, count: int) -> list[Candid
 
 
 def provider_name() -> str | None:
-    if os.environ.get("PIXABAY_API_KEY"):
+    if coffre.lire("PIXABAY_API_KEY"):
         return "Pixabay"
-    if os.environ.get("PEXELS_API_KEY"):
+    if coffre.lire("PEXELS_API_KEY"):
         return "Pexels"
     return None
 
@@ -113,8 +113,8 @@ def fill_stock_images(plan: SitePlan, media_dir: str | Path, http: httpx.Client 
     Avec `choose`, plusieurs photos sont proposées à l'IA, qui garde celle qui correspond
     à l'activité du client et à la section (ou demande une autre recherche, ou aucune)."""
     http = http or httpx.Client(timeout=30, follow_redirects=True)
-    pixabay_key = os.environ.get("PIXABAY_API_KEY")
-    pexels_key = os.environ.get("PEXELS_API_KEY")
+    pixabay_key = coffre.lire("PIXABAY_API_KEY")
+    pexels_key = coffre.lire("PEXELS_API_KEY")
     count = 8 if choose else 3
     if pixabay_key:
         search = lambda q: _pixabay(q, pixabay_key, http, count)  # noqa: E731

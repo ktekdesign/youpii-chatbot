@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import alertes, comptes, config, langues, offre, parcours, pro
+from .. import alertes, coffre, comptes, config, langues, offre, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -400,9 +400,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     boot = secrets.token_hex(8)
     unrestore = restore_interview or Interview.from_state
     saved_hash: dict[str, int] = {}
-    access_code = os.environ.get("YOUPII_WEB_CODE", "")
+    access_code = coffre.lire("YOUPII_WEB_CODE")
     robot_site_key = os.environ.get("YOUPII_TURNSTILE_SITE", "")
-    robot_secret = os.environ.get("YOUPII_TURNSTILE_SECRET", "")
+    robot_secret = coffre.lire("YOUPII_TURNSTILE_SECRET")
     is_human = check_robot or turnstile_check
     per_ip = IpLimiter(config.CONVERSATIONS_PAR_HEURE)
     from contextlib import asynccontextmanager
@@ -906,7 +906,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 from .. import provision
 
                 # Seuls les réglages Cloudflare servent ici (pas besoin d'ISPConfig ni de SSH).
-                cfg = SimpleNamespace(cf_token=os.environ.get("YOUPII_CF_TOKEN", ""),
+                cfg = SimpleNamespace(cf_token=coffre.lire("YOUPII_CF_TOKEN"),
                                       cf_zone_id=os.environ.get("YOUPII_CF_ZONE_ID", ""),
                                       domaine=base_domain())
                 provision.purge_site(site, cfg)
@@ -1117,6 +1117,13 @@ def serve(host: str = "", port: int = 0) -> None:
     import uvicorn
 
     alertes.init_sentry()
+    absents = [n for n in ("ANTHROPIC_API_KEY", "YOUPII_ISPC_PASSWORD", "YOUPII_CF_TOKEN") if not coffre.lire(n)]
+    if absents:
+        # Ex. service youpi-secrets en échec au démarrage du serveur : le chat ne peut pas travailler.
+        log.error("secrets absents : %s", ", ".join(absents))
+        alertes.alert("Youpi démarre sans ses secrets",
+                      f"Secrets absents : {', '.join(absents)}. Vérifier « systemctl status youpi-secrets » "
+                      "et « youpi-secret », puis « docker restart youpii ».", key="secrets-absents")
     # Un seul processus : les conversations en cours sont gardées en mémoire.
     # Derrière le proxy (Apache/Nginx) local, on fait confiance à ses en-têtes X-Forwarded-*.
     uvicorn.run(create_app(), host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")

@@ -42,3 +42,9 @@ def quiet_alerts(monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "")
     monkeypatch.setattr(config, "SENTRY_DSN", "")
     alertes._last.clear()
+
+
+@pytest.fixture(autouse=True)
+def empty_secrets_dir(tmp_path_factory, monkeypatch):
+    """Jamais de vrais secrets de la machine (/run/secrets) pendant les tests."""
+    monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path_factory.mktemp("secrets")))

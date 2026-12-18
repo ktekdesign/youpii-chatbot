@@ -21,6 +21,8 @@ services:
       - redis
     volumes:
       - /opt/youpii/donnees:/donnees
+      # Secrets déchiffrés en mémoire par le service youpi-secrets (lisibles par l'uid 10001 seul)
+      - /run/youpii/secrets:/run/secrets:ro
     # Le chat (Chromium pour lire les sites exemples) ne doit jamais ralentir les sites des
     # clients sur le même serveur : CPU et mémoire plafonnés. Réglables par YOUPII_CPUS et
     # YOUPII_RAM dans /etc/youpii.env : l'installateur les recopie dans .env (lu par compose).

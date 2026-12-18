@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from . import config, phones
+from . import coffre, config, phones
 from .plan import POLICES_TEXTE, POLICES_TITRES, Brief, SitePlan, Style
 
 # Repli automatique côté serveur si Sonnet 5.5 refuse une demande par sécurité.
@@ -209,7 +209,8 @@ Si la demande ne peut pas être faite, renvoie {"operations": []}."""
 
 
 def _client() -> anthropic.Anthropic:
-    return anthropic.Anthropic()
+    # Clé lue dans le dossier des secrets ; sinon le SDK cherche ANTHROPIC_API_KEY lui-même.
+    return anthropic.Anthropic(api_key=coffre.lire("ANTHROPIC_API_KEY") or None)
 
 
 # --- Entretien guidé ------------------------------------------------------------

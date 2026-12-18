@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from email.message import EmailMessage
 from pathlib import Path
 
-from . import config
+from . import coffre, config
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 CODE_TTL = config.CODE_MINUTES * 60  # validité d'un code (YOUPII_CODE_MINUTES)
@@ -169,7 +169,7 @@ def send_mail(email: str, subject: str, body: str) -> None:
     tls = os.environ.get("YOUPII_SMTP_TLS", "starttls").lower()  # starttls, ssl ou aucun
     port = int(os.environ.get("YOUPII_SMTP_PORT") or {"ssl": 465, "aucun": 25}.get(tls, 587))
     user = os.environ.get("YOUPII_SMTP_USER", "")
-    password = os.environ.get("YOUPII_SMTP_PASSWORD", "")
+    password = coffre.lire("YOUPII_SMTP_PASSWORD")
 
     msg = EmailMessage()
     msg["From"] = os.environ["YOUPII_SMTP_FROM"]

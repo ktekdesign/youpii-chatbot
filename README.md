@@ -463,6 +463,14 @@ créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
   un service d'envoi (Brevo, Mailgun, SES) dont le domaine expéditeur est authentifié.
 - **Ressources** : le conteneur est plafonné (`YOUPII_CPUS`, défaut 2 ; `YOUPII_RAM`, défaut 2g)
   pour ne jamais ralentir les sites clients du même serveur.
+- **Secrets** (clés Anthropic/Pixabay, mots de passe ISPConfig/SMTP, jetons Cloudflare/Telegram,
+  Turnstile, Sentry) : jamais en clair dans `/etc/youpii.env`. `youpi-secret NOM` les chiffre
+  (systemd-creds, clé de la machine `/var/lib/systemd/credential.secret`, à copier hors du
+  serveur) ; le service `youpi-secrets` les déchiffre en mémoire au démarrage, avant Docker,
+  dans `/run/youpii/secrets` (uid 10001, 0400), monté sur `/run/secrets` dans le conteneur.
+  Youpi les lit dans ces fichiers (`youpii/coffre.py`) : ils ne sont ni dans les variables
+  d'environnement ni dans `docker inspect`. Après un changement : `docker restart youpii`.
+  Sans eux au démarrage, une alerte est envoyée.
 - **Sites gourmands** : chaque site a ses plafonds, posés à la création et remis au passage en
   Pro. PHP à la demande, `YOUPII_PHP_PROCESSUS_GRATUIT` (3) / `_PRO` (6) processus au plus,
   `YOUPII_PHP_MEMOIRE_GRATUIT` (256M) / `_PRO` (512M) par requête, `YOUPII_PHP_DUREE_MAX` (60 s).
