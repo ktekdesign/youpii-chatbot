@@ -10,6 +10,7 @@ dependencies = [
   "paramiko>=3.4",
   "fastapi>=0.115",
   "uvicorn>=0.30",
+  "sentry-sdk>=2.0",
 ]
 
 [project.optional-dependencies]

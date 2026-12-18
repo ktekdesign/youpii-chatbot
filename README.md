@@ -197,6 +197,19 @@ adresse, voir la liste, changer un mot de passe, supprimer une adresse (avec con
 Les mots de passe sont affichés une seule fois, avec `YOUPII_WEBMAIL_URL` et
 `YOUPII_MAIL_HOTE`.
 
+### Alertes et suivi des erreurs
+
+- **E-mail** (`YOUPII_ALERTE_EMAIL`) et **Telegram** (`YOUPII_TELEGRAM_TOKEN`,
+  `YOUPII_TELEGRAM_CHAT_ID`) : mise en ligne en échec, IA indisponible (clé refusée,
+  crédit épuisé, limite atteinte, panne), photos Pixabay en erreur, toute erreur pendant une
+  conversation, tâche quotidienne d'expiration, vidage du cache, anti-robots injoignable.
+  Une même alerte n'est renvoyée qu'après `YOUPII_ALERTE_DELAI` secondes (30 min par défaut).
+- Telegram : créez un bot avec @BotFather, mettez son jeton dans `YOUPII_TELEGRAM_TOKEN`,
+  écrivez « bonjour » au bot, puis `docker exec youpii youpii telegram` affiche l'identifiant
+  à mettre dans `YOUPII_TELEGRAM_CHAT_ID`. La même commande envoie ensuite une alerte de test.
+- **Sentry** (`YOUPII_SENTRY_DSN`, facultatif) : chaque erreur avec sa trace. Les adresses
+  e-mail, cookies, IP et corps des requêtes sont retirés avant l'envoi.
+
 ### Serveur mail séparé
 
 Pour mettre les e-mails des clients sur un autre serveur que les sites :

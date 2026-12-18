@@ -167,5 +167,8 @@ def run(apply: bool = False, today: datetime.date | None = None, send=None, dele
                 send(email, *mail)
         except Exception as err:  # un site en échec ne bloque pas les autres
             log.exception("expiration de %s impossible", action.site_id)
+            from . import alertes
+
+            alertes.report(err, f"{action.kind} du site {action.site_id} impossible.")
             progress(f"  échec : {err}")
     return actions

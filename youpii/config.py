@@ -51,6 +51,14 @@ EXPIRATION_AUTO = os.environ.get("YOUPII_EXPIRATION_AUTO", "0") == "1"  # tâche
 
 # Adresse qui reçoit les alertes (mise en ligne en échec...). Vide = journal seulement.
 ALERTE_EMAIL = os.environ.get("YOUPII_ALERTE_EMAIL", "")
+# Alertes aussi sur Telegram : jeton du bot (@BotFather) et discussion qui les reçoit
+# (`youpii telegram` affiche l'identifiant après un message envoyé au bot).
+TELEGRAM_TOKEN = os.environ.get("YOUPII_TELEGRAM_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("YOUPII_TELEGRAM_CHAT_ID", "").strip()
+# Une même alerte n'est renvoyée qu'après ce délai (secondes) : pas de rafale.
+ALERTE_DELAI = int(os.environ.get("YOUPII_ALERTE_DELAI", "1800"))
+# Suivi des erreurs Sentry (ou GlitchTip) : vide = désactivé.
+SENTRY_DSN = os.environ.get("YOUPII_SENTRY_DSN", "").strip()
 # Pause avant le nouvel essai automatique d'une mise en ligne en échec (secondes)
 REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
 # Adresse de Youpi vue depuis les sites WordPress (même VPS) : le thème y demande de vider

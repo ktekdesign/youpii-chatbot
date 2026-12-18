@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import comptes, config, langues, offre, parcours, pro
+from .. import alertes, comptes, config, langues, offre, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -48,7 +48,11 @@ def turnstile_check(secret: str, token: str, ip: str) -> bool:
         r = httpx.post(TURNSTILE_VERIFY, data={"secret": secret, "response": token, "remoteip": ip}, timeout=10)
         return bool(r.json().get("success"))
     except (httpx.HTTPError, ValueError) as err:
-        log.warning("vérification anti-robot impossible : %s", err)
+        log.warning("vérification anti-robot impossible : %s", type(err).__name__)
+        from .. import alertes
+
+        alertes.alert("Anti-robots (Turnstile) injoignable : les visiteurs ne peuvent pas démarrer le chat",
+                      type(err).__name__, key="turnstile")
         return False
 
 
@@ -299,14 +303,10 @@ def friendly(err: Exception, lang: str = "fr") -> str:
 
 
 def alert_owner(subject: str, body: str) -> None:
-    """Prévient l'équipe (YOUPII_ALERTE_EMAIL) ; ne bloque jamais le client."""
-    log.error("ALERTE %s\n%s", subject, body)
-    if not config.ALERTE_EMAIL or not comptes.mail_ready():
-        return
-    try:
-        comptes.send_mail(config.ALERTE_EMAIL, "[Youpi] " + subject, body)
-    except Exception:  # noqa: BLE001
-        log.exception("alerte non envoyée")
+    """Prévient l'équipe (e-mail et Telegram) ; ne bloque jamais le client."""
+    from .. import alertes
+
+    alertes.alert(subject, body)
 
 
 # Réponses aux questions sur le compte (boutons radio), en français ; voir langues.CHAT
@@ -433,8 +433,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         while True:
             try:
                 expiration.run(apply=True, progress=log.warning)
-            except Exception:
+            except Exception as err:  # noqa: BLE001
                 log.exception("tâche d'expiration en échec")
+                alertes.report(err, "Tâche quotidienne des rappels et suppressions en échec.")
             time.sleep(24 * 3600)
 
     if config.EXPIRATION_AUTO:
@@ -459,6 +460,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 job()
             except Exception as err:  # noqa: BLE001 - on prévient le client au lieu de planter
                 s.say("erreur", friendly(err, s.langue))
+                alertes.report(err, f"Conversation : étape « {s.etat} », site {s.site_id or '-'}.")
             finally:
                 s.occupe = False
 
@@ -678,6 +680,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                     s.say("etape", t(s, "pub_reessai"))
                     time.sleep(config.REESSAI_SECONDES)
                     continue
+                alertes.capture(err)
                 alert_owner(f"mise en ligne en échec : {s.site_id}",
                             f"Site : {s.site_id}\nAdresse : {s.adresse}.{base_domain()}\nCompte : {s.compte or '-'}\n"
                             f"Erreur : {type(err).__name__}: {err}\n\nReprise : youpii mettre-en-ligne {s.site_id}")
@@ -856,8 +859,9 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                                       cf_zone_id=os.environ.get("YOUPII_CF_ZONE_ID", ""),
                                       domaine=base_domain())
                 provision.purge_site(site, cfg)
-            except Exception:  # noqa: BLE001
+            except Exception as err:  # noqa: BLE001
                 log.exception("vidage du cache de %s en échec", site_id)
+                alertes.report(err, f"Vidage du cache Cloudflare de {site_id} en échec.")
 
         with purge_lock:
             if site_id in purge_timers:
@@ -1060,6 +1064,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
 
+    alertes.init_sentry()
     # Un seul processus : les conversations en cours sont gardées en mémoire.
     # Derrière le proxy (Apache/Nginx) local, on fait confiance à ses en-têtes X-Forwarded-*.
     uvicorn.run(create_app(), host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1")

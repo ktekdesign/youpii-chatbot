@@ -31,3 +31,14 @@ def no_cloudflare_purge(monkeypatch):
     purged = []
     monkeypatch.setattr(provision, "purge_site", lambda site, cfg, cf=None: purged.append(site.domain))
     return purged
+
+
+@pytest.fixture(autouse=True)
+def quiet_alerts(monkeypatch):
+    """Alertes : jamais de Telegram ni de Sentry réels, et pas d'anti-rafale entre deux tests."""
+    from youpii import alertes, config
+
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "")
+    monkeypatch.setattr(config, "SENTRY_DSN", "")
+    alertes._last.clear()

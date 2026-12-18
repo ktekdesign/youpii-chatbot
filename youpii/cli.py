@@ -311,6 +311,25 @@ def cmd_compte(args) -> None:
     print(f"Le site « {args.site} » est rangé dans le compte {email}.")
 
 
+def cmd_telegram(args) -> None:
+    """Trouve l'identifiant de la discussion Telegram, puis envoie une alerte de test."""
+    from . import alertes, config
+
+    if not config.TELEGRAM_TOKEN:
+        sys.exit("YOUPII_TELEGRAM_TOKEN n'est pas réglé (jeton donné par @BotFather).")
+    if not config.TELEGRAM_CHAT_ID:
+        chats = alertes.telegram_chat_ids()
+        if not chats:
+            sys.exit("Aucun message reçu par le bot : écrivez-lui « bonjour » dans Telegram, puis relancez.")
+        print("Discussions qui ont écrit au bot (mettez l'identifiant dans YOUPII_TELEGRAM_CHAT_ID) :")
+        for chat_id, name in chats:
+            print(f"  {chat_id}  {name}")
+        return
+    config.ALERTE_DELAI = 0
+    alertes.alert("alerte de test", "Si vous lisez ceci, les alertes de Youpi arrivent bien.")
+    print("Alerte de test envoyée (Telegram" + (" et e-mail" if config.ALERTE_EMAIL else "") + ").")
+
+
 def cmd_email_test(args) -> None:
     from . import comptes
 
@@ -482,6 +501,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("email-test", help="Envoyer un e-mail de test avec les réglages YOUPII_SMTP_*")
     p.add_argument("email")
     p.set_defaults(func=cmd_email_test)
+
+    p = sub.add_parser("telegram", help="Alertes Telegram : trouver l'identifiant de discussion, puis tester")
+    p.set_defaults(func=cmd_telegram)
 
     p = sub.add_parser("comptes", help="Lister les comptes clients et leurs sites")
     p.set_defaults(func=cmd_comptes)
