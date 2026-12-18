@@ -2,7 +2,7 @@
 
 Last updated: 18 December 2026
 
-Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekhosting.com and our website-building assistant Youpi, and how we use it.
+Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekdesign.com and our website-building assistant Youpi, and how we use it.
 
 ## Information we collect
 
@@ -77,4 +77,4 @@ You may at any time ask to access, correct or delete your personal information, 
 
 Ktekdesign
 Email: contact@ktekdesign.com
-Website: ktekhosting.com
+Website: ktekdesign.com

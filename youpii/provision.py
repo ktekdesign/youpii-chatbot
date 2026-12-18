@@ -119,10 +119,10 @@ def slugify(text: str, max_len: int = 30) -> str:
 
 
 def clean_domain(value: str) -> str:
-    """« https://youpii.ktekhosting.com/ » -> « youpii.ktekhosting.com ». Refuse le reste."""
+    """« https://youpii.youpihosting.com/ » -> « youpii.youpihosting.com ». Refuse le reste."""
     domain = re.sub(r"^[a-z]+://", "", value.strip().lower()).split("/")[0].strip(".")
     if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}", domain):
-        raise ProvisionError(f"YOUPII_DOMAINE invalide : « {value} ». Exemple attendu : ktekhosting.com")
+        raise ProvisionError(f"YOUPII_DOMAINE invalide : « {value} ». Exemple attendu : youpihosting.com")
     return domain
 
 

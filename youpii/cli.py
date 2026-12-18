@@ -580,7 +580,7 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=cmd_script_serveur)
 
     p = sub.add_parser("supprimer", help="Supprimer du serveur un site (essai raté, résidu de test)")
-    p.add_argument("site", help="Identifiant du site ou son adresse (ex. atelier.ktekhosting.com)")
+    p.add_argument("site", help="Identifiant du site ou son adresse (ex. atelier.youpihosting.com)")
     p.add_argument("--oui", action="store_true", help="Confirmer la suppression (irréversible)")
     p.set_defaults(func=cmd_supprimer)
 

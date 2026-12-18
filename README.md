@@ -250,7 +250,7 @@ Pour mettre les e-mails des clients sur un autre serveur que les sites :
 1. Installez ce serveur avec ISPConfig en mode multiserveur, comme serveur secondaire du
    serveur web (le maître), avec seulement le rôle « mail ».
 2. Dans `/etc/youpii.env`, réglez `YOUPII_ISPC_MAIL_SERVER_ID` (numéro du serveur mail dans
-   Système > Serveurs) et `YOUPII_MAIL_HOTE` (son nom, ex. `mail.ktekhosting.com`, avec un
+   Système > Serveurs) et `YOUPII_MAIL_HOTE` (son nom, ex. `mail.youpihosting.com`, avec un
    PTR qui pointe vers ce nom).
 3. Sur le serveur web, Postfix reste installé pour les e-mails de WordPress (formulaires,
    mots de passe oubliés) : faites-les passer par le serveur mail (`relayhost`), ou gardez

@@ -2,7 +2,7 @@
 
 Última atualização: 18 de dezembro de 2026
 
-A Ktekdesign («nós») respeita a sua privacidade. Esta política explica que informações recolhemos quando nos contacta, nomeadamente através dos nossos formulários publicitários (Facebook / Instagram), do nosso site ktekhosting.com e do nosso assistente de criação de sites Youpi, e como as utilizamos.
+A Ktekdesign («nós») respeita a sua privacidade. Esta política explica que informações recolhemos quando nos contacta, nomeadamente através dos nossos formulários publicitários (Facebook / Instagram), do nosso site ktekdesign.com e do nosso assistente de criação de sites Youpi, e como as utilizamos.
 
 ## Informações recolhidas
 
@@ -77,4 +77,4 @@ Pode a qualquer momento pedir o acesso, a retificação ou a eliminação das su
 
 Ktekdesign
 E-mail: contact@ktekdesign.com
-Site: ktekhosting.com
+Site: ktekdesign.com

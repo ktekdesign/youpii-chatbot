@@ -30,7 +30,7 @@ log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
 PURGE_DELAY = config.PURGE_DELAI  # secondes : regroupe les modifications faites d'affilée dans l'admin
-POLICY_VERSION = "2026-12-18b"  # à changer quand le texte de la politique change
+POLICY_VERSION = "2026-12-18c"  # à changer quand le texte de la politique change
 
 MAX_TEXT = config.MESSAGE_MAX_CARACTERES  # caractères par message
 MAX_TURNS = config.MESSAGES_MAX  # messages du client par session (le coût de l'API reste borné)
@@ -183,7 +183,7 @@ def base_domain() -> str:
 
     value = os.environ.get("YOUPII_DOMAINE", "").strip()
     if not value:
-        return "ktekhosting.com"  # développement et tests ; le serveur refuse de démarrer sans (serve)
+        return "youpihosting.com"  # développement et tests ; le serveur refuse de démarrer sans (serve)
     try:
         return clean_domain(value)
     except ProvisionError as err:
@@ -198,7 +198,7 @@ def parcours_slug(site_id: str) -> str:
 
 
 def clean_address(text: str, domain: str) -> str:
-    """Ce que le client tape (« Mon Atelier », « mon-atelier.ktekhosting.com ») -> « mon-atelier »."""
+    """Ce que le client tape (« Mon Atelier », « mon-atelier.youpihosting.com ») -> « mon-atelier »."""
     from ..provision import slugify
 
     text = text.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0]
