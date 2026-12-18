@@ -2,7 +2,7 @@
 
 Last updated: 18 December 2026
 
-Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekdesign.com and our website-building assistant Youpi, and how we use it.
+Ktekdesign ("we") respects your privacy. This policy explains what information we collect when you contact us, in particular through our advertising forms (Facebook / Instagram), our website ktekdesign.com and our website-building assistant Youpi, and how we use it. Youpi is a product of KTEKDESIGN.
 
 ## Information we collect
 

@@ -149,16 +149,16 @@ def mail_ready() -> bool:
 CODE_MAIL = {
     "fr": ("Votre code Youpi : {code}",
            "Bonjour,\n\nVoici votre code pour retrouver vos sites dans Youpi : {code}\n\n"
-           "Il est valable {minutes} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\nL'équipe Youpi\n"),
+           "Il est valable {minutes} minutes. Si vous n'avez rien demandé, ignorez ce message.\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)\n"),
     "en": ("Your Youpi code: {code}",
            "Hello,\n\nHere is your code to access your websites in Youpi: {code}\n\n"
-           "It is valid for {minutes} minutes. If you did not ask for it, ignore this message.\n\nThe Youpi team\n"),
+           "It is valid for {minutes} minutes. If you did not ask for it, ignore this message.\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)\n"),
     "pt": ("O seu código Youpi: {code}",
            "Olá,\n\nEste é o seu código para aceder aos seus sites no Youpi: {code}\n\n"
-           "É válido durante {minutes} minutos. Se não o pediu, ignore esta mensagem.\n\nA equipa Youpi\n"),
+           "É válido durante {minutes} minutos. Se não o pediu, ignore esta mensagem.\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)\n"),
     "pt-BR": ("Seu código Youpi: {code}",
               "Olá,\n\nAqui está seu código para acessar seus sites no Youpi: {code}\n\n"
-              "Ele vale por {minutes} minutos. Se você não pediu, ignore esta mensagem.\n\nEquipe Youpi\n"),
+              "Ele vale por {minutes} minutos. Se você não pediu, ignore esta mensagem.\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)\n"),
 }
 
 

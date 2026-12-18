@@ -30,7 +30,7 @@ log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
 PURGE_DELAY = config.PURGE_DELAI  # secondes : regroupe les modifications faites d'affilée dans l'admin
-POLICY_VERSION = "2026-12-18c"  # à changer quand le texte de la politique change
+POLICY_VERSION = "2026-12-18d"  # à changer quand le texte de la politique change
 
 MAX_TEXT = config.MESSAGE_MAX_CARACTERES  # caractères par message
 MAX_TURNS = config.MESSAGES_MAX  # messages du client par session (le coût de l'API reste borné)

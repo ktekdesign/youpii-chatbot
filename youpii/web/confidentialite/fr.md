@@ -2,7 +2,7 @@
 
 Dernière mise à jour : 18 décembre 2026
 
-Ktekdesign (« nous ») respecte votre vie privée. Cette politique explique quelles informations nous collectons lorsque vous nous contactez, notamment via nos formulaires publicitaires (Facebook / Instagram), notre site ktekdesign.com et notre assistant de création de sites Youpi, et comment nous les utilisons.
+Ktekdesign (« nous ») respecte votre vie privée. Cette politique explique quelles informations nous collectons lorsque vous nous contactez, notamment via nos formulaires publicitaires (Facebook / Instagram), notre site ktekdesign.com et notre assistant de création de sites Youpi, et comment nous les utilisons. Youpi est un produit de KTEKDESIGN.
 
 ## Informations collectées
 

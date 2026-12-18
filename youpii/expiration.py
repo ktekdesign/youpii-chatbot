@@ -65,97 +65,97 @@ MAILS = {
         "fr": ("Votre site gratuit expire le {fin}",
                "Bonjour,\n\nVotre site {url} est gratuit jusqu'au {fin} (encore {days} jours). Ensuite, il sera supprimé.\n\n"
                "Pour le garder, passez à l'offre Pro ({prix}/an) : votre propre nom de domaine, {emails} e-mails professionnels "
-               "et les modifications avec Youpi.\n{contact}\n\nL'équipe Ktekdesign"),
+               "et les modifications avec Youpi.\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your free website expires on {fin}",
                "Hello,\n\nYour website {url} is free until {fin} ({days} days left). After that, it will be deleted.\n\n"
                "To keep it, switch to the Pro plan ({prix}/year): your own domain name, {emails} professional email addresses "
-               "and edits with Youpi.\n{contact}\n\nThe Ktekdesign team"),
+               "and edits with Youpi.\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("O seu site gratuito expira a {fin}",
                "Olá,\n\nO seu site {url} é gratuito até {fin} (faltam {days} dias). Depois, será apagado.\n\n"
                "Para o manter, passe para a oferta Pro ({prix}/ano): o seu próprio domínio, {emails} e-mails profissionais "
-               "e alterações com o Youpi.\n{contact}\n\nA equipa Ktekdesign"),
+               "e alterações com o Youpi.\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu site grátis expira em {fin}",
                   "Olá,\n\nSeu site {url} é grátis até {fin} (faltam {days} dias). Depois disso, ele será apagado.\n\n"
                   "Para mantê-lo, passe para o plano Pro ({prix}/ano): seu próprio domínio, {emails} e-mails profissionais "
-                  "e edições com o Youpi.\n{contact}\n\nEquipe Ktekdesign"),
+                  "e edições com o Youpi.\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
     "rappel_pro": {
         "fr": ("Votre offre Pro se termine le {fin}",
                "Bonjour,\n\nL'offre Pro de votre site {url} se termine le {fin} (encore {days} jours). "
-               "Pour la renouveler ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+               "Pour la renouveler ({prix}/an) :\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your Pro plan ends on {fin}",
                "Hello,\n\nThe Pro plan of your website {url} ends on {fin} ({days} days left). "
-               "To renew it ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+               "To renew it ({prix}/year):\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("A sua oferta Pro termina a {fin}",
                "Olá,\n\nA oferta Pro do seu site {url} termina a {fin} (faltam {days} dias). "
-               "Para a renovar ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+               "Para a renovar ({prix}/ano):\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu plano Pro termina em {fin}",
                   "Olá,\n\nO plano Pro do seu site {url} termina em {fin} (faltam {days} dias). "
-                  "Para renovar ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+                  "Para renovar ({prix}/ano):\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
     "suspension": {
         "fr": ("Votre site est suspendu",
                "Bonjour,\n\nL'offre Pro de votre site {url} s'est terminée le {fin} : le site et ses adresses e-mail sont suspendus. "
                "Ils seront supprimés définitivement le {suppression} si l'offre n'est pas renouvelée.\n\n"
-               "Pour tout réactiver ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+               "Pour tout réactiver ({prix}/an) :\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your website is suspended",
                "Hello,\n\nThe Pro plan of your website {url} ended on {fin}: the website and its email addresses are suspended. "
                "They will be permanently deleted on {suppression} unless the plan is renewed.\n\n"
-               "To reactivate everything ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+               "To reactivate everything ({prix}/year):\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("O seu site está suspenso",
                "Olá,\n\nA oferta Pro do seu site {url} terminou a {fin}: o site e os seus endereços de e-mail estão suspensos. "
                "Serão apagados definitivamente a {suppression} se a oferta não for renovada.\n\n"
-               "Para reativar tudo ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+               "Para reativar tudo ({prix}/ano):\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu site está suspenso",
                   "Olá,\n\nO plano Pro do seu site {url} terminou em {fin}: o site e os e-mails dele estão suspensos. "
                   "Eles serão apagados definitivamente em {suppression} se o plano não for renovado.\n\n"
-                  "Para reativar tudo ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+                  "Para reativar tudo ({prix}/ano):\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
     "rappel_suppression_pro": {
         "fr": ("Votre site sera supprimé le {suppression}",
                "Bonjour,\n\nVotre site {url} est suspendu depuis la fin de son offre Pro ({fin}). Il sera supprimé définitivement, "
                "avec ses adresses e-mail et leurs messages, le {suppression} (dans {days} jours).\n\n"
-               "Pour le garder ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+               "Pour le garder ({prix}/an) :\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your website will be deleted on {suppression}",
                "Hello,\n\nYour website {url} has been suspended since its Pro plan ended ({fin}). It will be permanently deleted, "
                "with its email addresses and their messages, on {suppression} (in {days} days).\n\n"
-               "To keep it ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+               "To keep it ({prix}/year):\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("O seu site será apagado a {suppression}",
                "Olá,\n\nO seu site {url} está suspenso desde o fim da oferta Pro ({fin}). Será apagado definitivamente, "
                "com os endereços de e-mail e as suas mensagens, a {suppression} (dentro de {days} dias).\n\n"
-               "Para o manter ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+               "Para o manter ({prix}/ano):\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu site será apagado em {suppression}",
                   "Olá,\n\nSeu site {url} está suspenso desde o fim do plano Pro ({fin}). Ele será apagado definitivamente, "
                   "com os e-mails e as mensagens, em {suppression} (daqui a {days} dias).\n\n"
-                  "Para mantê-lo ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+                  "Para mantê-lo ({prix}/ano):\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
     "suppression_pro": {
         "fr": ("Votre site a été supprimé",
                "Bonjour,\n\nL'offre Pro de votre site {url} s'est terminée le {fin} sans être renouvelée : le site, sa base de données "
-               "et ses adresses e-mail ont été supprimés.\n\nPour un nouveau site :\n{contact}\n\nL'équipe Ktekdesign"),
+               "et ses adresses e-mail ont été supprimés.\n\nPour un nouveau site :\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your website has been deleted",
                "Hello,\n\nThe Pro plan of your website {url} ended on {fin} and was not renewed: the website, its database "
-               "and its email addresses have been deleted.\n\nFor a new website:\n{contact}\n\nThe Ktekdesign team"),
+               "and its email addresses have been deleted.\n\nFor a new website:\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("O seu site foi apagado",
                "Olá,\n\nA oferta Pro do seu site {url} terminou a {fin} sem ser renovada: o site, a base de dados "
-               "e os endereços de e-mail foram apagados.\n\nPara um novo site:\n{contact}\n\nA equipa Ktekdesign"),
+               "e os endereços de e-mail foram apagados.\n\nPara um novo site:\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu site foi apagado",
                   "Olá,\n\nO plano Pro do seu site {url} terminou em {fin} sem renovação: o site, o banco de dados "
-                  "e os e-mails foram apagados.\n\nPara um novo site:\n{contact}\n\nEquipe Ktekdesign"),
+                  "e os e-mails foram apagados.\n\nPara um novo site:\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
     "suppression": {
         "fr": ("Votre site gratuit a été supprimé",
                "Bonjour,\n\nLa période gratuite de votre site {url} s'est terminée le {fin} : il a été supprimé. "
-               "Pour remettre un site en ligne avec l'offre Pro ({prix}/an) :\n{contact}\n\nL'équipe Ktekdesign"),
+               "Pour remettre un site en ligne avec l'offre Pro ({prix}/an) :\n{contact}\n\nL'équipe Youpi\nYoupi est un produit de KTEKDESIGN (ktekdesign.com)"),
         "en": ("Your free website has been deleted",
                "Hello,\n\nThe free period of your website {url} ended on {fin}: it has been deleted. "
-               "To put a website back online with the Pro plan ({prix}/year):\n{contact}\n\nThe Ktekdesign team"),
+               "To put a website back online with the Pro plan ({prix}/year):\n{contact}\n\nThe Youpi team\nYoupi is a product of KTEKDESIGN (ktekdesign.com)"),
         "pt": ("O seu site gratuito foi apagado",
                "Olá,\n\nO período gratuito do seu site {url} terminou a {fin}: foi apagado. "
-               "Para voltar a pôr um site online com a oferta Pro ({prix}/ano):\n{contact}\n\nA equipa Ktekdesign"),
+               "Para voltar a pôr um site online com a oferta Pro ({prix}/ano):\n{contact}\n\nA equipa Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
         "pt-BR": ("Seu site grátis foi apagado",
                   "Olá,\n\nO período grátis do seu site {url} terminou em {fin}: ele foi apagado. "
-                  "Para colocar um site no ar de novo com o plano Pro ({prix}/ano):\n{contact}\n\nEquipe Ktekdesign"),
+                  "Para colocar um site no ar de novo com o plano Pro ({prix}/ano):\n{contact}\n\nEquipe Youpi\nO Youpi é um produto da KTEKDESIGN (ktekdesign.com)"),
     },
 }
 

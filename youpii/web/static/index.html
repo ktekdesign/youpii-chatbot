@@ -54,6 +54,7 @@ a{color:var(--a)}
 .btn.light{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
 .btn.small{padding:8px 14px;font-size:13px}
 .note{font-size:13px;color:var(--err);min-height:1em}
+.byline{font-size:12px;color:#8a8f98;text-align:center;margin-top:18px}.byline a{color:inherit;font-weight:600;text-decoration:none}.byline a:hover{text-decoration:underline}
 
 /* Messages */
 .msgs{flex:1;overflow-y:auto;padding:22px 18px 8px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
@@ -179,6 +180,7 @@ a{color:var(--a)}
       <button class="btn" id="go" data-t="go">Commencer</button>
       <div class="note" id="note"></div>
       <div class="help hidden" id="help"></div>
+      <p class="byline"><span data-t="byline">Youpi est un produit de</span> <a href="https://ktekdesign.com" target="_blank" rel="noopener">KTEKDESIGN</a></p>
     </div>
     <div class="msgs hidden" id="msgs" aria-live="polite"></div>
     <form class="composer hidden" id="composer">
@@ -216,7 +218,7 @@ const $ = id => document.getElementById(id);
 
 // --- Langue de l'interface : celle du navigateur, ou choisie en haut à droite ---------------
 const I18N = {
-  fr: {consent:"J'ai lu et j'accepte la", policy:"politique de confidentialité", tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
+  fr: {byline:'Youpi est un produit de', consent:"J'ai lu et j'accepte la", policy:"politique de confidentialité", tagline:'Votre site web en discutant', new:'Nouveau site', tab_chat:'Discussion', tab_site:'Mon site',
     h1a:'Votre site web,', h1b:'créé en discutant.',
     intro:"Répondez à quelques questions sur votre activité. Youpi écrit les textes, choisit les photos et compose votre site. Vous le corrigez en lui parlant, puis vous le mettez en ligne.",
     s1:'Parlez-nous de votre activité (10 minutes)', s2:'Découvrez votre site et demandez des changements', s3:'Mettez-le en ligne en un clic', s4:'Prêt pour vos publicités : pixels Meta, Google et TikTok, contacts mesurés',
@@ -236,7 +238,7 @@ const I18N = {
     free_until:"Gratuit jusqu'au {fin}. Ensuite {prix}/an pour le garder.", comeback:"Pour le modifier, connectez-vous à l'administration WordPress ci-dessous. Avec l'offre Pro ({prix}/an), vous pourrez aussi le modifier en discutant avec Youpi.",
     share_text:'Découvrez notre nouveau site : {url}', upgrade_text:"Bonjour, je veux l'offre Pro ({prix}/an) pour mon site {url}. Comment payer ?",
     help_text:"Bonjour, j'ai une question sur Youpi.", publishing:'Préparation de la mise en ligne...'},
-  en: {consent:'I have read and accept the', policy:'privacy policy', tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
+  en: {byline:'Youpi is a product of', consent:'I have read and accept the', policy:'privacy policy', tagline:'Your website, built by chatting', new:'New website', tab_chat:'Chat', tab_site:'My website',
     h1a:'Your website,', h1b:'built by chatting.',
     intro:'Answer a few questions about your business. Youpi writes the texts, picks the photos and designs your website. You change it by talking to it, then put it online.',
     s1:'Tell us about your business (10 minutes)', s2:'See your website and ask for changes', s3:'Put it online in one click', s4:'Ready for your ads: Meta, Google and TikTok pixels, contacts tracked',
@@ -256,7 +258,7 @@ const I18N = {
     free_until:'Free until {fin}. Then {prix}/year to keep it.', comeback:'To edit it, log in to the WordPress administration below. With the Pro plan ({prix}/year), you can also edit it by chatting with Youpi.',
     share_text:'Check out our new website: {url}', upgrade_text:'Hello, I want the Pro plan ({prix}/year) for my website {url}. How do I pay?',
     help_text:'Hello, I have a question about Youpi.', publishing:'Getting ready to go online...'},
-  pt: {consent:'Li e aceito a', policy:'política de privacidade', tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
+  pt: {byline:'O Youpi é um produto da', consent:'Li e aceito a', policy:'política de privacidade', tagline:'O seu site, criado a conversar', new:'Novo site', tab_chat:'Conversa', tab_site:'O meu site',
     h1a:'O seu site,', h1b:'criado a conversar.',
     intro:'Responda a algumas perguntas sobre a sua atividade. O Youpi escreve os textos, escolhe as fotos e compõe o seu site. Altera-o falando com ele e depois põe-no online.',
     s1:'Fale-nos da sua atividade (10 minutos)', s2:'Veja o seu site e peça alterações', s3:'Ponha-o online com um clique', s4:'Pronto para a sua publicidade: píxeis Meta, Google e TikTok, contactos medidos',
@@ -276,7 +278,7 @@ const I18N = {
     free_until:'Grátis até {fin}. Depois {prix}/ano para o manter.', comeback:'Para o alterar, entre na administração do WordPress abaixo. Com a oferta Pro ({prix}/ano), também o pode alterar a conversar com o Youpi.',
     share_text:'Conheça o nosso novo site: {url}', upgrade_text:'Olá, quero a oferta Pro ({prix}/ano) para o meu site {url}. Como pago?',
     help_text:'Olá, tenho uma pergunta sobre o Youpi.', publishing:'A preparar a publicação...'},
-  'pt-BR': {consent:'Li e aceito a', policy:'política de privacidade', tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
+  'pt-BR': {byline:'O Youpi é um produto da', consent:'Li e aceito a', policy:'política de privacidade', tagline:'Seu site, criado conversando', new:'Novo site', tab_chat:'Conversa', tab_site:'Meu site',
     h1a:'Seu site,', h1b:'criado conversando.',
     intro:'Responda algumas perguntas sobre o seu negócio. O Youpi escreve os textos, escolhe as fotos e monta o seu site. Você muda o que quiser conversando com ele e depois coloca no ar.',
     s1:'Conte sobre o seu negócio (10 minutos)', s2:'Veja seu site e peça mudanças', s3:'Coloque no ar com um clique', s4:'Pronto para seus anúncios: pixels Meta, Google e TikTok, contatos medidos',
