@@ -65,5 +65,15 @@ REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
 # le cache Cloudflare quand le client modifie son site dans l'admin. Vide = désactivé.
 PURGE_URL = os.environ.get("YOUPII_PURGE_URL", "http://127.0.0.1:8000")
 
+# Plafonds par site, pour qu'un site gourmand ne ralentisse pas les autres (voir README).
+# Processus PHP simultanés, mémoire par requête, durée maximale d'une requête (secondes).
+PHP_PROCESSUS_GRATUIT = int(os.environ.get("YOUPII_PHP_PROCESSUS_GRATUIT", "3"))
+PHP_PROCESSUS_PRO = int(os.environ.get("YOUPII_PHP_PROCESSUS_PRO", "6"))
+PHP_MEMOIRE_GRATUIT = os.environ.get("YOUPII_PHP_MEMOIRE_GRATUIT", "256M").strip()
+PHP_MEMOIRE_PRO = os.environ.get("YOUPII_PHP_MEMOIRE_PRO", "512M").strip()
+PHP_DUREE_MAX = int(os.environ.get("YOUPII_PHP_DUREE_MAX", "60"))
+# Connexions simultanées à MariaDB par site (0 = pas de limite).
+DB_CONNEXIONS_MAX = int(os.environ.get("YOUPII_DB_CONNEXIONS_MAX", "15"))
+
 # Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
 META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())

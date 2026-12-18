@@ -139,6 +139,11 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
             taken = prov.ispc.web_domain_by_name(domain)
             if taken and int(taken["domain_id"]) != site.ispc_domain_id:
                 raise ProvisionError(f"Le domaine {domain} existe déjà dans ISPConfig (autre client).")
+        # Plafonds PHP de l'offre Pro (plus de processus et de mémoire que le site gratuit).
+        if not data.get("php_pro"):
+            progress("Ressources de l'offre Pro...")
+            prov.apply_php_limits(site, pro=True)
+            offre.update(site_id, php_pro=True)
         old_domain, old_url = site.domain, site.url
         if not result.bascule:
             progress(f"Site web {domain} dans ISPConfig...")

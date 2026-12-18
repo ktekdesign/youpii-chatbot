@@ -149,6 +149,9 @@ def test_activate_with_cloudflare_zone(site):
     assert dkim and dkim[0][2].startswith("v=DKIM1; t=s; k=rsa; p=MII")
     assert ("TXT", "_dmarc.atelier.com", "v=DMARC1; p=quarantine; adkim=r; aspf=r") in zone.records
     assert any("search-replace https://s.youpii.africa https://atelier.com" in c for c in shell.commands)
+    updates = [c[1]["params"] for c in prov.ispc.calls if c[0] == "sites_web_domain_update"]
+    assert updates[0]["pm_max_children"] == config.PHP_PROCESSUS_PRO and "memory_limit = 512M" in updates[0]["custom_php_ini"]
+    assert offre.read(site).get("php_pro") is True
     data = offre.read(site)
     assert data["domaine"] == "atelier.com" and data["mail_domain_id"] and data["ancien_domaine"] == "s.youpii.africa"
     assert OnlineSite.load(parcours.store(site).dir / "en_ligne.json").url == "https://atelier.com"

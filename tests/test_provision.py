@@ -621,3 +621,38 @@ def test_cli_compte_requires_code_for_new_account(tmp_path, monkeypatch):
     comptes.add_site("autre@exemple.org", "x")
     with pytest.raises(SystemExit, match="autre compte"):
         cli.main(["compte", "autre@exemple.org", "--site", "studio"])
+
+
+def test_free_site_php_limits_cron_and_db_connections(tmp_path, monkeypatch):
+    from youpii import config
+    from youpii.provision import php_limits
+    monkeypatch.setattr(config, "DB_CONNEXIONS_MAX", 15)
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell).run(brief(), site, str(zip_path))
+    web = dict(ispc.calls)["sites_web_domain_add"]["params"]
+    assert web["pm"] == "ondemand" and web["pm_max_children"] == config.PHP_PROCESSUS_GRATUIT
+    assert "memory_limit = 256M" in web["custom_php_ini"] and "max_execution_time = 60" in web["custom_php_ini"]
+    joined = "\n".join(shell.commands)
+    assert "config set DISABLE_WP_CRON true --raw" in joined
+    cron = next(i for c, i in zip(shell.commands, shell.stdins) if "/etc/cron.d/youpi-wpcron" in c)
+    assert "flock -n" in cron and "root" in cron
+    script = next(i for c, i in zip(shell.commands, shell.stdins) if "youpi-wpcron.tmp" in c)
+    assert "PHP=/usr/bin/php8.2" in script and 'sudo -u "$owner"' in script
+    assert "ALTER USER 'c7u12'@'$h' WITH MAX_USER_CONNECTIONS 15" in joined
+
+    # Passage en Pro : plus de processus et de mémoire, autres réglages PHP gardés.
+    pro_limits = php_limits(True, "upload_max_filesize = 64M\nmemory_limit = 128M")
+    assert pro_limits["pm_max_children"] == config.PHP_PROCESSUS_PRO
+    assert "upload_max_filesize = 64M" in pro_limits["custom_php_ini"]
+    assert "memory_limit = 512M" in pro_limits["custom_php_ini"] and "128M" not in pro_limits["custom_php_ini"]
+
+
+def test_invalid_php_memory_is_refused(monkeypatch):
+    from youpii import config
+    from youpii.provision import php_limits
+    monkeypatch.setattr(config, "PHP_MEMOIRE_GRATUIT", "256M\nauto_prepend_file=/tmp/x")
+    with pytest.raises(ProvisionError, match="mémoire PHP"):
+        php_limits(False)

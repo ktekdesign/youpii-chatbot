@@ -409,6 +409,34 @@ class ISPConfig:
 WEB_READONLY = ("domain_id", "sys_userid", "sys_groupid", "sys_perm_user", "sys_perm_group", "sys_perm_other")
 
 
+MEMORY_VALUE = re.compile(r"^[0-9]{1,5}[KMG]?$")
+LIMIT_INI_KEYS = ("memory_limit", "max_execution_time", "max_input_time")
+
+
+def php_limits(pro: bool, custom_php_ini: str = "") -> dict:
+    """Plafonds PHP du site selon l'offre : un site gourmand ralentit lui-même, pas les autres.
+    Processus PHP à la demande (rien quand personne ne visite), nombre maximal, mémoire et
+    durée par requête. Les autres lignes de custom_php_ini sont gardées."""
+    children = max(1, config.PHP_PROCESSUS_PRO if pro else config.PHP_PROCESSUS_GRATUIT)
+    memory = config.PHP_MEMOIRE_PRO if pro else config.PHP_MEMOIRE_GRATUIT
+    if not MEMORY_VALUE.match(memory):
+        raise ProvisionError(f"Valeur de mémoire PHP invalide : {memory!r} (ex. 256M).")
+    seconds = max(10, config.PHP_DUREE_MAX)
+    kept = [line for line in (custom_php_ini or "").splitlines()
+            if line.split("=", 1)[0].strip().lower() not in LIMIT_INI_KEYS]
+    ini = kept + [f"memory_limit = {memory}", f"max_execution_time = {seconds}", f"max_input_time = {seconds}"]
+    return {
+        "pm": "ondemand",
+        "pm_max_children": children,
+        "pm_start_servers": 1,
+        "pm_min_spare_servers": 1,
+        "pm_max_spare_servers": min(2, children),
+        "pm_process_idle_timeout": 10,
+        "pm_max_requests": 500,  # processus recyclé de temps en temps (fuites de mémoire des extensions)
+        "custom_php_ini": "\n".join(line for line in ini if line.strip()),
+    }
+
+
 def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
     """Champs du site web. Basés sur un site créé dans l'interface d'ISPConfig 3.2 ;
     à ajuster si besoin avec YOUPII_ISPC_WEB_PARAMS (fichier JSON)."""
@@ -444,20 +472,12 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "apache_directives": "",
         "nginx_directives": "",
         "php_open_basedir": "",
-        "custom_php_ini": "",
         "backup_interval": "none",
         "backup_copies": 1,
         "active": "y",
         "traffic_quota_lock": "n",
         "http_port": 80,
         "https_port": 443,
-        "pm": "ondemand",
-        "pm_max_children": 10,
-        "pm_start_servers": 2,
-        "pm_min_spare_servers": 1,
-        "pm_max_spare_servers": 5,
-        "pm_process_idle_timeout": 10,
-        "pm_max_requests": 0,
         # Options oui/non d'ISPConfig 3.2 (une valeur vide est refusée en mode strict)
         "php_fpm_use_socket": "y",
         "php_fpm_chroot": "n",
@@ -472,6 +492,7 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "rewrite_rules": "",
         "stats_password": "",
         "directive_snippets_id": 0,
+        **php_limits(pro=False),
     }
     if cfg.web_params_file:
         params.update(json.loads(Path(cfg.web_params_file).read_text(encoding="utf-8")))
@@ -570,6 +591,28 @@ WP_CONFIG_EXTRA = (
     "if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') "
     "{ $_SERVER['HTTPS'] = 'on'; }"
 )
+
+
+# Tâches planifiées de WordPress lancées par le système, toutes les 10 minutes, un site après
+# l'autre en priorité basse, au lieu du WP-Cron déclenché par les visites (qui ralentit les
+# pages et multiplie les processus PHP). Seuls les sites où DISABLE_WP_CRON est posé.
+WPCRON_SCRIPT = r"""#!/bin/sh
+# Youpi : tâches planifiées des sites WordPress (WP-Cron désactivé dans wp-config.php).
+PHP=__PHP__
+for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
+  [ -f "$cfg" ] || continue
+  grep -q DISABLE_WP_CRON "$cfg" || continue
+  dir=${cfg%/wp-config.php}
+  base=${dir%/web}
+  owner=$(stat -c %U "$dir")
+  case "$owner" in web[0-9]*) ;; *) continue ;; esac
+  timeout 300 nice -n 10 sudo -u "$owner" -- env HOME="$base/tmp" WP_CLI_CACHE_DIR="$base/tmp/.wp-cli/cache" \
+    "$PHP" /usr/local/bin/wp --path="$dir" cron event run --due-now --quiet >/dev/null 2>&1
+done
+"""
+WPCRON_CRONTAB = ("# Youpi : tâches planifiées de WordPress\n"
+                  "*/10 * * * * root flock -n /run/youpi-wpcron.lock /usr/local/bin/youpi-wpcron\n")
+DB_USER = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
 DBPASS_MARK = "__YOUPII_DBPASS__"
@@ -895,6 +938,37 @@ class Provisioner:
         return (f"sudo -u {q(web['system_user'])} -- env HOME={q(home)} WP_CLI_CACHE_DIR={q(home + '/.wp-cli/cache')} "
                 f"{q(php)} /usr/local/bin/wp --path={q(docroot)}")
 
+    def _server_limits(self, shell: Shell, site: OnlineSite, wp: str) -> None:
+        """Tâches WordPress par cron système et plafond de connexions à la base.
+        Ne bloque pas la mise en ligne : en cas d'échec, simple avertissement."""
+        q = shlex.quote
+        try:
+            shell.run(f"{wp} config set DISABLE_WP_CRON true --raw --type=constant")
+            php = self.cfg.wp_php or self._find_php(shell)
+            shell.run("cat > /usr/local/bin/youpi-wpcron.tmp && chmod 755 /usr/local/bin/youpi-wpcron.tmp "
+                      "&& mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron",
+                      stdin=WPCRON_SCRIPT.replace("__PHP__", q(php)))
+            shell.run("cat > /etc/cron.d/youpi-wpcron && chmod 644 /etc/cron.d/youpi-wpcron", stdin=WPCRON_CRONTAB)
+        except ProvisionError as err:
+            self.progress(f"Attention : tâches planifiées de WordPress non réglées ({err}).")
+        limit = config.DB_CONNEXIONS_MAX
+        if limit > 0 and site.db_user and DB_USER.match(site.db_user):
+            u = site.db_user
+            script = (f"for h in $(mysql -NBe \"SELECT Host FROM mysql.user WHERE User='{u}'\"); do "
+                      f"mysql -e \"ALTER USER '{u}'@'$h' WITH MAX_USER_CONNECTIONS {int(limit)}\"; done")
+            try:
+                shell.run(script, timeout=60)
+            except ProvisionError as err:
+                self.progress(f"Attention : limite de connexions de la base non posée ({err}).")
+
+    def apply_php_limits(self, site: OnlineSite, pro: bool) -> None:
+        """Remet les plafonds PHP du site selon l'offre (ex. passage en Pro)."""
+        web = self.ispc.call("sites_web_domain_get", primary_id=site.ispc_domain_id)
+        params = {k: v for k, v in web.items() if k not in WEB_READONLY}
+        params.update(php_limits(pro, web.get("custom_php_ini", "")))
+        self.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
+                       primary_id=site.ispc_domain_id, params=params)
+
     def raise_limits(self, client_id: int, deltas: dict) -> None:
         """Augmente des limites d'un client ISPConfig (sauf illimitées, -1)."""
         record = self.ispc.call("client_get", client_id=client_id)
@@ -987,6 +1061,7 @@ class Provisioner:
             shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no")
             # Clé lue sur l'entrée standard (pas d'argument visible dans la liste des processus).
             shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
+            self._server_limits(shell, site, wp)
             if not site.wp_app_password:
                 site.wp_app_password = shell.run(
                     f"{wp} user application-password create {q(site.wp_admin_user)} youpii --porcelain"

@@ -462,6 +462,14 @@ créé à la main (table `web_domain`) dans le fichier `YOUPII_ISPC_WEB_PARAMS`.
   un service d'envoi (Brevo, Mailgun, SES) dont le domaine expéditeur est authentifié.
 - **Ressources** : le conteneur est plafonné (`YOUPII_CPUS`, défaut 2 ; `YOUPII_RAM`, défaut 2g)
   pour ne jamais ralentir les sites clients du même serveur.
+- **Sites gourmands** : chaque site a ses plafonds, posés à la création et remis au passage en
+  Pro. PHP à la demande, `YOUPII_PHP_PROCESSUS_GRATUIT` (3) / `_PRO` (6) processus au plus,
+  `YOUPII_PHP_MEMOIRE_GRATUIT` (256M) / `_PRO` (512M) par requête, `YOUPII_PHP_DUREE_MAX` (60 s).
+  Base : `YOUPII_DB_CONNEXIONS_MAX` (15) connexions simultanées par site (`ALTER USER ... WITH
+  MAX_USER_CONNECTIONS`). WP-Cron désactivé dans chaque site (`DISABLE_WP_CRON`) et remplacé par
+  `/etc/cron.d/youpi-wpcron` (toutes les 10 min, un site après l'autre, priorité basse). Un site
+  qui dépasse ralentit lui-même au lieu de ralentir les autres. Sites existants : relancer
+  `youpii mettre-en-ligne <site>` pour poser le cron et la limite de base.
 - **Formulaires** : la limite anti-spam du formulaire de contact utilise la vraie IP du visiteur
   (en-tête `CF-Connecting-IP`, accepté seulement depuis les adresses de Cloudflare).
 
