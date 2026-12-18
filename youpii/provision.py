@@ -503,7 +503,9 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "php_fpm_chroot": "n",
         "enable_pagespeed": "n",
         "ssl_letsencrypt_exclude": "n",
-        "disable_symlinknotowner": "n",
+        # Apache ne suit que les liens symboliques du propriétaire du site : un client ne peut pas
+        # faire servir un fichier d'un autre client (ex. son wp-config.php) par un lien.
+        "disable_symlinknotowner": "y",
         "proxy_protocol": "n",
         "backup_format_web": "default",
         "backup_format_db": "gzip",
@@ -620,10 +622,12 @@ WPCRON_SCRIPT = r"""#!/bin/sh
 # Youpi : tâches planifiées des sites WordPress (WP-Cron désactivé dans wp-config.php).
 PHP=__PHP__
 for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
-  [ -f "$cfg" ] || continue
-  grep -q DISABLE_WP_CRON "$cfg" || continue
   dir=${cfg%/wp-config.php}
   base=${dir%/web}
+  # Liens symboliques refusés : le client contrôle le contenu de son dossier web.
+  [ -L "$base" ] || [ -L "$dir" ] || [ -L "$cfg" ] && continue
+  [ -f "$cfg" ] || continue
+  grep -q DISABLE_WP_CRON "$cfg" || continue
   owner=$(stat -c %U "$dir")
   case "$owner" in web[0-9]*) ;; *) continue ;; esac
   timeout 300 nice -n 10 sudo -u "$owner" -- env HOME="$base/tmp" WP_CLI_CACHE_DIR="$base/tmp/.wp-cli/cache" \
@@ -980,9 +984,11 @@ class Provisioner:
             self.progress(f"Attention : tâches planifiées de WordPress non réglées ({err}).")
         limit = config.DB_CONNEXIONS_MAX
         if limit > 0 and site.db_user and DB_USER.match(site.db_user):
+            # Requêtes écrites par MariaDB elle-même (QUOTE) : aucun hôte ne passe par le shell.
             u = site.db_user
-            script = (f"for h in $(mysql -NBe \"SELECT Host FROM mysql.user WHERE User='{u}'\"); do "
-                      f"mysql -e \"ALTER USER '{u}'@'$h' WITH MAX_USER_CONNECTIONS {int(limit)}\"; done")
+            sql = (f"SELECT CONCAT('ALTER USER ', QUOTE(User), '@', QUOTE(Host), "
+                   f"' WITH MAX_USER_CONNECTIONS {int(limit)};') FROM mysql.user WHERE User='{u}'")
+            script = f"mysql -NBe {shlex.quote(sql)} | mysql"
             try:
                 shell.run(script, timeout=60)
             except ProvisionError as err:
@@ -995,6 +1001,7 @@ class Provisioner:
         params.update(php_limits(pro, web.get("custom_php_ini", "")))
         quota = config.DISQUE_PRO_MO if pro else config.DISQUE_GRATUIT_MO
         params["hd_quota"] = quota
+        params["disable_symlinknotowner"] = "y"
         self._at_least(site.ispc_client_id, "limit_web_quota", quota)
         self.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
                        primary_id=site.ispc_domain_id, params=params)
@@ -1102,6 +1109,9 @@ class Provisioner:
             shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no")
             # Clé lue sur l'entrée standard (pas d'argument visible dans la liste des processus).
             shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
+            # wp-config.php (mot de passe de la base) lisible par le site seul, pas par Apache.
+            # Fait par l'utilisateur du site : un lien symbolique posé par le client ne mène nulle part.
+            shell.run(f"sudo -u {q(web['system_user'])} -- chmod 600 {q(docroot + '/wp-config.php')}")
             self._server_limits(shell, site, wp)
             if not site.wp_app_password:
                 site.wp_app_password = shell.run(

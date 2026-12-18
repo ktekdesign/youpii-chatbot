@@ -641,7 +641,14 @@ def test_free_site_php_limits_cron_and_db_connections(tmp_path, monkeypatch):
     assert "flock -n" in cron and "root" in cron
     script = next(i for c, i in zip(shell.commands, shell.stdins) if "youpi-wpcron.tmp" in c)
     assert "PHP=/usr/bin/php8.2" in script and 'sudo -u "$owner"' in script
-    assert "ALTER USER 'c7u12'@'$h' WITH MAX_USER_CONNECTIONS 15" in joined
+    import shlex
+    db = shlex.split(next(c for c in shell.commands if "MAX_USER_CONNECTIONS" in c))
+    assert db[:2] == ["mysql", "-NBe"] and db[-2:] == ["|", "mysql"]
+    assert "WITH MAX_USER_CONNECTIONS 15" in db[2] and "User='c7u12'" in db[2] and "QUOTE(Host)" in db[2]
+    assert "$h" not in joined  # aucun hôte lu dans MariaDB ne repasse par le shell
+    assert '[ -L "$cfg" ]' in script and '[ -L "$dir" ]' in script
+    assert web["disable_symlinknotowner"] == "y"
+    assert any(c.startswith("sudo -u ") and "chmod 600" in c and "wp-config.php" in c for c in shell.commands)
 
     # Passage en Pro : plus de processus et de mémoire, autres réglages PHP gardés.
     pro_limits = php_limits(True, "upload_max_filesize = 64M\nmemory_limit = 128M")

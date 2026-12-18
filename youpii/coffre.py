@@ -1,7 +1,8 @@
 """Secrets de Youpi (clés d'API, mots de passe, jetons).
 
 Sur le serveur, chaque secret est un fichier de /run/secrets/<NOM>, déchiffré au démarrage
-par deploy/secrets.sh (systemd-creds) et lisible seulement par l'utilisateur de Youpi. Les
+par le service youpi-secrets (systemd-creds, voir deploy/secrets/) et lisible seulement par
+l'utilisateur de Youpi. Les
 secrets ne sont donc pas dans les variables d'environnement du conteneur (ni dans
 « docker inspect », ni chez les programmes lancés par Youpi, ni dans les rapports d'erreur).
 
@@ -11,8 +12,11 @@ Ordre de lecture : fichier indiqué par <NOM>_FILE, puis /run/secrets/<NOM>
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
+
+log = logging.getLogger("youpii.coffre")
 
 # Secrets connus : seuls ces noms sont lus dans le dossier des secrets.
 SECRETS = (
@@ -37,6 +41,10 @@ def _read(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8").strip()
     except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return None
+    except PermissionError:
+        # Droits du fichier à corriger (doit appartenir à l'utilisateur de Youpi, uid 10001).
+        log.error("secret illisible (droits) : %s", path)
         return None
 
 

@@ -54,10 +54,13 @@ def set_formule(site_id: str, formule: str, fin: str = "") -> dict:
     if fin:
         datetime.date.fromisoformat(fin)  # contrôle du format AAAA-MM-JJ
     data = read(site_id)
+    before = data.get("formule")
     data["formule"] = formule
     if formule == PAYANT:
         start = datetime.date.today()
-        if data.get("formule") == PAYANT and data.get("fin") and data["fin"] > start.isoformat():
+        # Renouvellement anticipé d'une offre payante seulement : la période gratuite restante
+        # ne s'ajoute pas à l'année payée.
+        if before == PAYANT and data.get("fin") and data["fin"] > start.isoformat():
             start = datetime.date.fromisoformat(data["fin"])
         data["fin"] = fin or _plus_months(start, config.PRO_MOIS).isoformat()
         data["rappels"] = []
@@ -91,5 +94,13 @@ def is_online(site_id: str) -> bool:
 
 
 def chat_editable(site_id: str) -> bool:
-    """Modifiable avec Youpi : pas encore en ligne, ou formule payante."""
-    return not is_online(site_id) or read(site_id).get("formule") == PAYANT
+    """Modifiable avec Youpi : pas encore en ligne, ou formule payante en cours."""
+    if not is_online(site_id):
+        return True
+    data = read(site_id)
+    if data.get("formule") != PAYANT:
+        return False
+    fin = data.get("fin")
+    if not fin:
+        return True
+    return datetime.date.fromisoformat(fin) >= datetime.date.today() - datetime.timedelta(days=config.GRACE_JOURS)

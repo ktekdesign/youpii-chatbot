@@ -293,3 +293,29 @@ def test_separate_mail_server(site):
     assert cfg.mail_server_id == 3 and cfg.ispc_server_id == 1
     assert pro.mailbox_params(cfg, "contact@atelier.com", "pw", "Contact")["server_id"] == 3
     assert ProvisionConfig.from_env(ENV).mail_server_id == ProvisionConfig.from_env(ENV).ispc_server_id
+
+
+def test_paid_year_starts_today_when_leaving_free_period(tmp_path, monkeypatch):
+    import datetime
+    from youpii import config, offre
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    (tmp_path / "s1").mkdir()
+    offre.record_free("s1")  # gratuit jusque dans 12 mois
+    data = offre.set_formule("s1", "payant")
+    expected = offre._plus_months(datetime.date.today(), config.PRO_MOIS).isoformat()
+    assert data["fin"] == expected
+    # Renouvellement anticipé d'une offre payante : l'année s'ajoute à la fin en cours.
+    data = offre.set_formule("s1", "payant")
+    assert data["fin"] == offre._plus_months(datetime.date.fromisoformat(expected), config.PRO_MOIS).isoformat()
+
+
+def test_expired_pro_is_no_longer_editable_with_the_chat(tmp_path, monkeypatch):
+    from youpii import config, offre
+    monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "GRACE_JOURS", 0)
+    monkeypatch.setattr(offre, "is_online", lambda site_id: True)
+    (tmp_path / "s2").mkdir()
+    offre.set_formule("s2", "payant", "2020-01-01")
+    assert not offre.chat_editable("s2")
+    offre.set_formule("s2", "payant", "2999-01-01")
+    assert offre.chat_editable("s2")
