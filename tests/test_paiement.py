@@ -10,7 +10,7 @@ import time
 import httpx
 import pytest
 
-from youpii import comptes, config, offre, paiement, parcours
+from youpii import comptes, config, domaines, langues, offre, paiement, parcours
 
 import test_web
 from test_web import publish, say, wait
@@ -132,12 +132,53 @@ def published_site(client, mails, monkeypatch):
     return sid, site, data["compte"]
 
 
+def choose_domain(client, sid, site, monkeypatch, domain, status=domaines.LIBRE, existing=False):
+    monkeypatch.setattr(domaines, "disponible", lambda d, client=None: status)
+    assert client.post(f"/api/sessions/{sid}/pro", json={"site": site}).status_code == 200
+    data = wait(client, sid)
+    assert data["etat"] == "domaine" and data["messages"][-1]["texte"] == langues.CHAT["fr"]["domaine_question"]
+    say(client, sid, langues.CHAT["fr"]["btn_domaine_existant" if existing else "btn_domaine_nouveau"])
+    return say(client, sid, domain)
+
+
+def test_taken_domain_gets_free_suggestions_and_no_pay_button(web_comptes, mails, brief, fedapay, monkeypatch):
+    sid, site, _ = published_site(web_comptes, mails, monkeypatch)
+    monkeypatch.setattr(domaines, "suggestions", lambda d, allowed, client=None, limit=3: ["monatelier.bj"])
+    data = choose_domain(web_comptes, sid, site, monkeypatch, "monatelier.com", status=domaines.PRIS)
+    last = data["messages"][-1]
+    assert "déjà pris" in last["texte"] and last["choix"]["options"] == ["monatelier.bj"] and "payer" not in last
+    assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 409
+    monkeypatch.setattr(domaines, "disponible", lambda d, client=None: domaines.LIBRE)
+    data = say(web_comptes, sid, "monatelier.bj")
+    assert data["messages"][-1]["payer"]["etape"] == "payer"
+    assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 200
+    assert paiement.lire(max(fedapay.tx))["domaine"] == "monatelier.bj"
+
+
+def test_existing_domain_can_pay_then_whatsapp_for_setup(web_comptes, mails, brief, fedapay, monkeypatch):
+    sid, site, _ = published_site(web_comptes, mails, monkeypatch)
+    data = choose_domain(web_comptes, sid, site, monkeypatch, "https://www.MonSite.bj/", status=domaines.PRIS, existing=True)
+    assert "monsite.bj" in data["messages"][-1]["texte"] and data["messages"][-1]["payer"]["etape"] == "payer"
+    assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 200
+    order = paiement.lire(max(fedapay.tx))
+    assert order["domaine"] == "monsite.bj" and order["domaine_type"] == "existant"
+
+
+def test_domain_names_are_cleaned():
+    assert domaines.clean("https://www.MonSite.com/contact") == "monsite.com"
+    assert domaines.clean("mon site.com") is None and domaines.clean("monsite") is None
+    assert domaines.clean("café.com") is None and domaines.clean("-x.com") is None
+
+
 def test_pay_in_chat_then_webhook_activates_pro(web_comptes, mails, brief, fedapay, monkeypatch):
     sid, site, email = published_site(web_comptes, mails, monkeypatch)
     sent = []
     monkeypatch.setattr(comptes, "mail_ready", lambda: True)
     monkeypatch.setattr(comptes, "send_mail", lambda to, subject, body: sent.append((to, subject, body)))
     assert web_comptes.get("/api/config").json()["paiement_en_ligne"] is True
+    # Pas de paiement avant le choix du domaine.
+    assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 409
+    choose_domain(web_comptes, sid, site, monkeypatch, "monatelier.com")
     r = web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site})
     assert r.status_code == 200 and r.json()["url"].startswith("https://process.fedapay.com/")
     # Un autre site que ceux du compte : refusé.
@@ -152,6 +193,7 @@ def test_pay_in_chat_then_webhook_activates_pro(web_comptes, mails, brief, fedap
     assert ok.status_code == 200 and ok.json()["resultat"] == "paye"
     data = offre.read(site)
     assert data["formule"] == offre.PAYANT and data["fin"]
+    assert data["domaine_demande"] == "monatelier.com" and data["domaine_type"] == "nouveau"
     assert len(sent) == 1 and sent[0][0] == email and "Paiement reçu" in sent[0][1]
     again = web_comptes.post("/api/paiement/fedapay", content=body, headers={"X-FEDAPAY-SIGNATURE": signed(body)})
     assert again.json()["resultat"] == "deja" and offre.read(site)["fin"] == data["fin"]
@@ -165,5 +207,29 @@ def test_pay_in_chat_then_webhook_activates_pro(web_comptes, mails, brief, fedap
 def test_payments_per_conversation_are_limited(web_comptes, mails, brief, fedapay, monkeypatch):
     monkeypatch.setattr(config, "PAIEMENTS_PAR_CONVERSATION", 1)
     sid, site, _ = published_site(web_comptes, mails, monkeypatch)
+    choose_domain(web_comptes, sid, site, monkeypatch, "monatelier.com")
     assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 200
     assert web_comptes.post(f"/api/sessions/{sid}/payer", json={"site": site}).status_code == 429
+
+
+def test_availability_uses_rdap_then_dns(monkeypatch):
+    monkeypatch.setattr(domaines, "_bootstrap", {"t": 0.0, "services": {}})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "dns.json" in url:
+            return httpx.Response(200, json={"services": [[["com"], ["https://rdap.example/"]]]})
+        if url.endswith("/domain/libre.com"):
+            return httpx.Response(404)
+        if url.endswith("/domain/pris.com"):
+            return httpx.Response(200, json={})
+        if "dns-query" in url:  # pas de RDAP pour .bj : DNS sur HTTPS
+            return httpx.Response(200, json={"Status": 3 if "libre.bj" in url else 0,
+                                             "Answer": [] if "libre.bj" in url else [{"data": "ns1."}]})
+        return httpx.Response(500)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert domaines.disponible("libre.com", client) == domaines.LIBRE
+    assert domaines.disponible("pris.com", client) == domaines.PRIS
+    assert domaines.disponible("libre.bj", client) == domaines.LIBRE
+    assert domaines.disponible("pris.bj", client) == domaines.PRIS

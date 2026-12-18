@@ -344,8 +344,13 @@ document.addEventListener('click', async e => {
   if (!b || !sid) return;
   b.disabled = true;
   try {
+    if (b.dataset.etape !== 'payer') {
+      // D'abord le choix du nom de domaine, dans la discussion.
+      await api('/api/sessions/' + sid + '/pro', {site: b.dataset.payer});
+      tab('chat'); poll(); return;
+    }
     const r = await api('/api/sessions/' + sid + '/payer', {site: b.dataset.payer});
-    if (r.url && r.url.startsWith('https://')) location.href = r.url;
+    if (r.url && r.url.startsWith('https://')) { poll(); setTimeout(() => { location.href = r.url; }, 300); }
   } catch (err) {
     addMessage({role: 'youpii', texte: err.message}); b.disabled = false;
   }
@@ -438,7 +443,10 @@ function addMessage(m) {
   let extra = '';
   if (m.choix) extra += choiceForm(m);
   if (m.payer && cfg.paiement_en_ligne)
-    extra += '<br><button class="btn small" data-upgrade data-payer="' + esc(m.payer.site) + '">' + esc(m.payer.texte) + '</button>';
+    extra += '<br><button class="btn small" ' + (m.payer.etape === 'payer' ? '' : 'data-upgrade ') + 'data-payer="' + esc(m.payer.site) +
+      '" data-etape="' + esc(m.payer.etape || 'domaine') + '">' + esc(m.payer.texte) + '</button>';
+  if (m.whatsapp && cfg.offre && cfg.offre.whatsapp)
+    extra += '<br><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(waLink(cfg.offre.whatsapp, m.whatsapp.texte)) + '">' + esc(m.whatsapp.bouton) + '</a>';
   if (m.apercu) extra += '<button class="btn light small see" onclick="tab(\'site\')">' + T('see') + '</button>';
   if (m.aide && cfg.offre && cfg.offre.whatsapp)
     extra += '<br><a class="aide" target="_blank" rel="noopener" href="' + esc(waLink(cfg.offre.whatsapp, T('help_text'))) + '">' + esc(T('help')) + ' ↗</a>';
@@ -449,7 +457,7 @@ function addMessage(m) {
       '<div>' + esc(o.url) + '</div>' +
       '<div class="row"><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(waLink('', T('share_text', v))) + '">' + esc(T('share')) + '</a>' +
       (cfg.paiement_en_ligne && st.compte && st.site
-        ? '<button class="btn small light" data-upgrade data-payer="' + esc(st.site) + '">' + esc(T('upgrade', v)) + '</button>'
+        ? '<button class="btn small light" data-upgrade data-payer="' + esc(st.site) + '" data-etape="domaine">' + esc(T('upgrade', v)) + '</button>'
         : (wa ? '<a class="btn small light" data-upgrade target="_blank" rel="noopener" href="' + esc(waLink(wa, T('upgrade_text', v))) + '">' + esc(T('upgrade', v)) + '</a>' : '')) + '</div>' +
       (o.gratuit_jusqu ? '<div class="free">' + esc(T('free_until', v)) + '</div>' : '') +
       (o.gratuit_jusqu ? '<small>' + esc(T('comeback', v)) + '</small>' : '') + '<dl><dt>' + T('admin') + '</dt><dd><a target="_blank" href="' + esc(o.admin) + '">' + esc(o.admin) + '</a></dd>' +

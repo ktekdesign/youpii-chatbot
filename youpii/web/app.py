@@ -24,7 +24,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import alertes, budget, coffre, comptes, config, langues, offre, paiement, parcours, pro
+from .. import alertes, budget, coffre, comptes, config, domaines, langues, offre, paiement, parcours, pro
 from ..plan import is_remote
 
 log = logging.getLogger("youpii.web")
@@ -105,6 +105,9 @@ class ChatSession:
     hors_sujet: int = 0  # messages sans rapport avec le site
     utm: dict = field(default_factory=dict)  # origine publicitaire (utm_*), jamais envoyée au pixel
     paiements: int = 0  # paiements en ligne ouverts dans cette conversation
+    pro: dict = field(default_factory=dict)  # commande Pro en cours : site, domaine choisi, étape
+    etat_avant: str = ""  # état à retrouver si le client remet le passage en Pro à plus tard
+    verifs_domaine: int = 0  # vérifications de disponibilité faites dans cette conversation
     vu: float = field(default_factory=time.time)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -339,7 +342,15 @@ def apply_payment(site_id: str, email: str, transaction_id: int) -> None:
     from .. import expiration
 
     data = offre.set_formule(site_id, offre.PAYANT)
+    order = paiement.lire(transaction_id) or {}
+    domaine, kind = order.get("domaine", ""), order.get("domaine_type", "")
+    if domaine:
+        offre.update(site_id, domaine_demande=domaine, domaine_type=kind)
     notes = []
+    if domaine and kind == "existant":
+        notes.append(f"Domaine existant à configurer : {domaine} (le client écrit sur WhatsApp)")
+    elif domaine:
+        notes.append(f"Domaine à enregistrer : {domaine} (disponibilité vue : {order.get('dispo', '?')})")
     try:
         if expiration.resume_if_suspended(site_id, progress=lambda *_: None):
             notes.append("site et e-mails réactivés")
@@ -366,7 +377,7 @@ def apply_payment(site_id: str, email: str, transaction_id: int) -> None:
     alert_owner(f"Paiement Pro reçu : {site_id}",
                 f"Site : {site_id}\nCompte : {to or '-'}\nMontant : {montant_text()}\nTransaction FedaPay : {transaction_id}\n"
                 f"Offre Pro jusqu'au {data['fin']}.\n" + "".join(f"- {n}\n" for n in notes)
-                + f"\nÀ faire : domaine du client, puis youpii pro {site_id} --domaine <domaine>")
+                + f"\nÀ faire : youpii pro {site_id} --domaine {domaine or '<domaine>'}")
 
 
 def extensions_text(lang: str) -> str:
@@ -664,6 +675,66 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         return bool(site_id and s.compte and paiement.actif() and comptes.account_of(site_id) == s.compte
                     and offre.read(site_id).get("formule") in (offre.GRATUIT, offre.PAYANT))
 
+    def start_domain_choice(s: ChatSession, site_id: str) -> None:
+        """Avant de payer l'offre Pro : nouveau domaine (libre) ou domaine que le client a déjà."""
+        if s.etat != "domaine":
+            s.etat_avant = s.etat
+        s.etat, s.pro = "domaine", {"site": site_id, "etape": "choix"}
+        s.say("youpii", t(s, "domaine_question"),
+              choix=radio(s, "btn_domaine_nouveau", "btn_domaine_existant", "btn_plus_tard"))
+
+    def pay_button(s: ChatSession) -> dict:
+        return {"site": s.pro["site"], "texte": t(s, "btn_payer", prix=config.PRIX_AN), "etape": "payer"}
+
+    def domain_step(s: ChatSession, texte: str) -> None:
+        order = s.pro
+        if langues.answer_key(texte, "btn_plus_tard"):
+            s.etat, s.pro = s.etat_avant or "apercu", {}
+            s.say("youpii", t(s, "domaine_plus_tard"))
+            return
+        if langues.answer_key(texte, "btn_domaine_nouveau", "btn_domaine_existant"):
+            kind = "nouveau" if langues.answer_key(texte, "btn_domaine_nouveau") else "existant"
+            order.update(etape=kind, type=kind, domaine="")
+            s.say("youpii", t(s, "domaine_quel_" + kind))
+            return
+        kind = order.get("type")
+        if order.get("etape") not in ("nouveau", "existant", "paiement") or not kind:
+            start_domain_choice(s, order.get("site", s.site_id))
+            return
+        domain = domaines.clean(texte)
+        if not domain:
+            s.say("youpii", t(s, "domaine_invalide"))
+            return
+        if not pro.extension_allowed(domain):
+            s.say("youpii", t(s, "domaine_extension", liste=", ".join("." + e for e in config.PRO_EXTENSIONS)))
+            return
+        s.verifs_domaine += 1
+        if s.verifs_domaine > max(1, config.DOMAINES_VERIFS_PAR_CONVERSATION):
+            s.say("youpii", t(s, "domaine_trop", contact=contact_text(s.langue)), aide=bool(support_whatsapp))
+            return
+        status = domaines.disponible(domain)
+        if kind == "existant":
+            if status == domaines.LIBRE:
+                order.update(etape="existant", domaine="")
+                s.say("youpii", t(s, "domaine_existant_libre", domaine=domain),
+                      choix=radio(s, "btn_domaine_nouveau", "btn_plus_tard"))
+                return
+            order.update(etape="paiement", domaine=domain, dispo=status)
+            s.say("youpii", t(s, "domaine_existant_ok", domaine=domain), payer=pay_button(s))
+            return
+        if status == domaines.PRIS:
+            order.update(etape="nouveau", domaine="")
+            others = domaines.suggestions(domain, pro.extension_allowed)
+            if others:
+                s.say("youpii", t(s, "domaine_pris", domaine=domain) + t(s, "domaine_suggestions"),
+                      choix={"options": others, "multiple": False, "autre": False})
+            else:
+                s.say("youpii", t(s, "domaine_pris", domaine=domain) + t(s, "domaine_autre"))
+            return
+        order.update(etape="paiement", domaine=domain, dispo=status)
+        key = "domaine_libre" if status == domaines.LIBRE else "domaine_inconnu"
+        s.say("youpii", t(s, key, domaine=domain), payer=pay_button(s))
+
     def say_pro_offer(s: ChatSession, site_id: str = "", **extra) -> None:
         """Offre Pro : seule façon de modifier avec le chat un site déjà en ligne."""
         site_id = site_id or s.site_id or ""
@@ -671,7 +742,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             site_id = next(iter(s.sites_proposes.values()))
         online_pay = payable_site(s, site_id)
         if online_pay:
-            extra["payer"] = {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN)}
+            extra["payer"] = {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN), "etape": "domaine"}
         text = t(s, "offre_pro", prix=config.PRIX_AN, contact=contact_text(s.langue),
                  paiement=t(s, "paiement_en_ligne") if online_pay else (config.PAIEMENT_INFO or t(s, "paiement_defaut")))
         if config.PRO_EXTENSIONS:
@@ -867,7 +938,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 # Site gratuit déjà en ligne : il se modifie dans WordPress, plus avec le chat.
                 site_id = s.sites_proposes[texte]
                 url = online_url(site_id)
-                pay = {"payer": {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN)}} \
+                pay = {"payer": {"site": site_id, "texte": t(s, "btn_payer", prix=config.PRIX_AN), "etape": "domaine"}} \
                     if payable_site(s, site_id) else {}
                 s.say("youpii", t(s, "site_gratuit_bloque", site=site_label(site_id), admin=url + "/wp-admin/",
                                   prix=config.PRIX_AN),
@@ -1055,22 +1126,46 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
     # --- Paiement de l'offre Pro (FedaPay) ---------------------------------------------------
 
+    @app.post("/api/sessions/{sid}/pro")
+    def pro_order(sid: str, body: Payer):
+        """Bouton « Payer l'offre Pro » : d'abord le choix du nom de domaine, dans la discussion."""
+        s = get(sid)
+        site_id = body.site.strip()
+        if not payable_site(s, site_id):
+            raise HTTPException(403, t(s, "paiement_indispo", contact=contact_text(s.langue)))
+        if s.occupe:
+            raise HTTPException(409, t(s, "occupe"))
+        start_domain_choice(s, site_id)
+        return {"ok": True}
+
     @app.post("/api/sessions/{sid}/payer")
     def pay(sid: str, body: Payer):
         s = get(sid)
         site_id = body.site.strip()
         if not payable_site(s, site_id):
             raise HTTPException(403, t(s, "paiement_indispo", contact=contact_text(s.langue)))
+        order = s.pro
+        if s.etat != "domaine" or order.get("site") != site_id or order.get("etape") != "paiement" \
+                or not order.get("domaine"):
+            raise HTTPException(409, t(s, "domaine_d_abord"))
         if s.paiements >= max(1, config.PAIEMENTS_PAR_CONVERSATION):
             raise HTTPException(429, t(s, "paiement_trop", contact=contact_text(s.langue)))
         s.paiements += 1
         retour = f"{chat_url()}/paiement/retour?langue={s.langue}"
         try:
-            created = paiement.creer(site_id, s.compte, retour)
+            created = paiement.creer(site_id, s.compte, retour, domaine=order["domaine"],
+                                     domaine_type=order.get("type", ""))
+            if order.get("dispo"):
+                paiement._note(created["id"], dispo=order["dispo"])
         except paiement.PaiementErreur as err:
             alert_owner("Paiement FedaPay impossible", f"Site : {site_id}\nErreur : {err}")
             raise HTTPException(503, t(s, "paiement_indispo", contact=contact_text(s.langue))) from None
-        s.say("youpii", t(s, "paiement_ouvert", montant=montant_text(), mois=config.PRO_MOIS, site=site_label(site_id)))
+        extra = {}
+        if order.get("type") == "existant" and support_whatsapp:
+            extra["whatsapp"] = {"texte": t(s, "wa_domaine", site=site_label(site_id), domaine=order["domaine"]),
+                                 "bouton": t(s, "btn_wa_domaine")}
+        s.say("youpii", t(s, "paiement_ouvert", montant=montant_text(), mois=config.PRO_MOIS, site=site_label(site_id)),
+              **extra)
         return {"url": created["url"]}
 
     @app.post("/api/paiement/fedapay")
@@ -1101,7 +1196,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     def payment_return(id: str = "", langue: str = "fr"):
         """Retour du client après la page FedaPay : on relit la transaction, jamais la page."""
         lang = langues.langue(langue)
-        key, site, fin = "paiement_attente", "", ""
+        key, site, fin, known = "paiement_attente", "", "", {}
         if id.isdigit() and paiement.lire(id):
             try:
                 result = paiement.verifier(int(id), apply_payment)
@@ -1119,12 +1214,19 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                             else langues.chat_text(lang, key))
         title = _html.escape(langues.chat_text(lang, "paiement_titre"))
         back = _html.escape(langues.chat_text(lang, "paiement_retour"))
+        wa = ""
+        if key == "paiement_recu" and known.get("domaine_type") == "existant" and config.WHATSAPP_SUPPORT:
+            # Domaine que le client a déjà : la configuration se fait avec l'équipe, sur WhatsApp.
+            from urllib.parse import quote
+            msg = langues.chat_text(lang, "wa_domaine", site=site, domaine=known.get("domaine", ""))
+            wa = (f'<a style="background:#25d366" href="https://wa.me/{config.WHATSAPP_SUPPORT}?text={quote(msg)}">'
+                  f'{_html.escape(langues.chat_text(lang, "btn_wa_domaine"))}</a> ')
         return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
                 f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>'
                 '<style>body{font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;'
                 'line-height:1.5;color:#1d2430}a{display:inline-block;margin-top:18px;padding:10px 18px;'
                 'border-radius:8px;background:#1d2430;color:#fff;text-decoration:none}</style></head>'
-                f'<body><h1>{title}</h1><p>{text}</p><a href="/?langue={lang}{paid}">{back}</a></body></html>')
+                f'<body><h1>{title}</h1><p>{text}</p>{wa}<a href="/?langue={lang}{paid}">{back}</a></body></html>')
 
     # --- Pages -----------------------------------------------------------------------------
 
@@ -1282,6 +1384,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
                 verification_step(s, texte)
             elif s.etat == "emails":
                 emails_step(s, texte)
+            elif s.etat == "domaine":
+                domain_step(s, texte)
             elif s.etat == "entretien":
                 budget.verifier()
                 turn = s.interview.send(texte)

@@ -212,6 +212,12 @@ sur la page sécurisée de FedaPay. Le montant vient de `YOUPII_PRO_PRIX` (ou `Y
 - Secrets : `youpi-secret YOUPII_FEDAPAY_SECRET_KEY` (clé secrète `sk_…`) et
   `youpi-secret YOUPII_FEDAPAY_WEBHOOK_SECRET`.
 - Dans le tableau de bord FedaPay, créer le webhook `https://chat.<domaine>/api/paiement/fedapay`.
+- Avant de payer, le client choisit son nom de domaine dans la discussion. Pour un nouveau domaine,
+  Youpi vérifie qu'il est libre (RDAP de l'annuaire IANA, sinon DNS sur HTTPS) et propose des noms
+  libres s'il est pris. Pour un domaine qu'il a déjà, il paie puis écrit au support sur WhatsApp
+  (lien prérempli). Le domaine est noté dans la commande et dans `offre.json` (`domaine_demande`,
+  `domaine_type`), et l'alerte dit « Domaine à enregistrer » ou « Domaine existant à configurer ».
+  L'achat chez le registraire reste manuel.
 - `YOUPII_FEDAPAY_ENV=sandbox` pour les essais, `live` pour les vrais paiements.
 - Sécurité : la transaction est créée par Youpi et notée dans `paiements.json` (chmod 600). Le webhook
   doit être signé (`X-FEDAPAY-SIGNATURE`), puis la transaction est relue chez FedaPay : statut payé,

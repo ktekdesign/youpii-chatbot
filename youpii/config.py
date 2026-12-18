@@ -181,3 +181,10 @@ FEDAPAY_DEVISE = (os.environ.get("YOUPII_FEDAPAY_DEVISE", "XOF").strip().upper()
 CHAT_URL = os.environ.get("YOUPII_CHAT_URL", "").strip().rstrip("/")
 # Paiements en ligne lancés au plus par conversation (contre les abus).
 PAIEMENTS_PAR_CONVERSATION = int(os.environ.get("YOUPII_PAIEMENTS_PAR_CONVERSATION", "5"))
+# Choix du nom de domaine avant le paiement de l'offre Pro : disponibilité par RDAP (annuaire
+# IANA), sinon par DNS (DNS sur HTTPS) ; extensions proposées quand le nom voulu est pris.
+RDAP_BOOTSTRAP = os.environ.get("YOUPII_RDAP_BOOTSTRAP", "https://data.iana.org/rdap/dns.json").strip()
+DOH_URL = os.environ.get("YOUPII_DOH_URL", "https://cloudflare-dns.com/dns-query").strip()
+DOMAINE_EXTENSIONS_SUGGEREES = [x.strip().lower().lstrip(".") for x in os.environ.get(
+    "YOUPII_DOMAINE_EXTENSIONS_SUGGEREES", "com,bj,net,africa").split(",") if x.strip()]
+DOMAINES_VERIFS_PAR_CONVERSATION = int(os.environ.get("YOUPII_DOMAINES_VERIFS_PAR_CONVERSATION", "15"))

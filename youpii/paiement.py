@@ -119,12 +119,14 @@ class FedaPay:
         return _objet(self._call("GET", f"/transactions/{int(transaction_id)}"), "transaction")
 
 
-def creer(site_id: str, email: str, retour_url: str, fedapay: FedaPay | None = None) -> dict:
+def creer(site_id: str, email: str, retour_url: str, fedapay: FedaPay | None = None,
+          domaine: str = "", domaine_type: str = "") -> dict:
     """Crée la transaction de l'offre Pro pour ce site et renvoie {"id", "url"} (page de paiement)."""
     fp = fedapay or FedaPay()
     amount = montant()
-    tx = fp.create(f"Youpi - offre Pro {config.PRO_MOIS} mois - {site_id}", amount, retour_url, email,
-                   {"site": site_id, "formule": "pro"})
+    label = f" - {domaine}" if domaine else ""
+    tx = fp.create(f"Youpi - offre Pro {config.PRO_MOIS} mois - {site_id}{label}", amount, retour_url, email,
+                   {"site": site_id, "formule": "pro", "domaine": domaine, "domaine_type": domaine_type})
     tx_id = tx.get("id")
     if not isinstance(tx_id, int):
         raise PaiementErreur("transaction FedaPay sans identifiant")
@@ -134,7 +136,7 @@ def creer(site_id: str, email: str, retour_url: str, fedapay: FedaPay | None = N
     with _lock:
         data = _load()
         data[str(tx_id)] = {"site": site_id, "compte": email, "montant": amount, "devise": config.FEDAPAY_DEVISE,
-                            "statut": "cree", "cree_le": time.strftime("%Y-%m-%d %H:%M:%S")}
+                            "domaine": domaine, "domaine_type": domaine_type, "statut": "cree", "cree_le": time.strftime("%Y-%m-%d %H:%M:%S")}
         _save(data)
     return {"id": tx_id, "url": url}
 
