@@ -18,12 +18,14 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from . import config
+
 log = logging.getLogger("youpii.reference")
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/131.0 Safari/537.36")
-MAX_BYTES = 1_500_000
-MAX_CSS_FILES = 6
+MAX_BYTES = config.SITE_EXEMPLE_MAX_OCTETS
+MAX_CSS_FILES = config.SITE_EXEMPLE_MAX_CSS
 
 
 def is_public_url(url: str) -> bool:

@@ -668,3 +668,49 @@ def test_login_challenge_rule_lists_sites(tmp_path):
     assert len(rules) == 1 and rules[0]["action"] == "managed_challenge"
     assert rules[0]["expression"].startswith('(http.host in {"studio-lagune.youpii.africa"})')
     assert '"/wp-login.php"' in rules[0]["expression"] and "wp-json" not in rules[0]["expression"]
+
+
+def test_defaults_come_from_environment(monkeypatch, tmp_path):
+    """Les valeurs par défaut de Youpi se règlent par variables d'environnement."""
+    import importlib
+
+    from youpii import config
+    monkeypatch.setenv("YOUPII_DISQUE_GRATUIT_MO", "2048")
+    monkeypatch.setenv("YOUPII_WPCRON_MINUTES", "15")
+    monkeypatch.setenv("YOUPII_CODE_MINUTES", "30")
+    monkeypatch.setenv("YOUPII_INDICATIF_PAYS", "+225")
+    try:
+        importlib.reload(config)
+        from youpii.provision import web_domain_params, wpcron_crontab
+        assert config.DISQUE_GRATUIT_MO == 2048 and config.CODE_MINUTES == 30 and config.INDICATIF_PAYS == "225"
+        assert "*/15 * * * *" in wpcron_crontab()
+        params = web_domain_params(ProvisionConfig.from_env(ENV), "a.youpii.africa")
+        assert params["hd_quota"] == 2048
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
+def test_pro_raises_disk_quota(monkeypatch):
+    from youpii import config
+    monkeypatch.setattr(config, "DISQUE_PRO_MO", 5120)
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    site.ispc_client_id, site.ispc_domain_id = 7, 12
+    provisioner(ispc, cf, shell).apply_offer_limits(site, pro=True)
+    update = dict(ispc.calls)["sites_web_domain_update"]["params"]
+    assert update["hd_quota"] == 5120 and update["pm_max_children"] == config.PHP_PROCESSUS_PRO
+
+
+def test_every_setting_is_documented_in_the_example_env():
+    """Chaque variable YOUPII_* lue par Youpi figure dans deploy/youpii.env.exemple."""
+    import pathlib
+    import re
+    root = pathlib.Path(__file__).resolve().parent.parent
+    used = set()
+    for path in (root / "youpii").rglob("*.py"):
+        used |= set(re.findall(r"YOUPII_[A-Z0-9_]*[A-Z0-9]\b", path.read_text(encoding="utf-8")))
+    example = (root / "deploy" / "youpii.env.exemple").read_text(encoding="utf-8")
+    ignored = {"YOUPII_PRIX_AN", "YOUPII_REDIS_URL", "YOUPII_DBPASS"}  # ancien nom, fixé par compose, marque interne
+    missing = sorted(v for v in used - ignored if v not in example and not v.endswith(("SMTP", "TELEGRAM")))
+    assert not missing, missing

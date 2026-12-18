@@ -32,5 +32,6 @@ VOLUME ["/donnees"]
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/config', timeout=4)"
-CMD ["youpii", "web", "--hote", "127.0.0.1", "--port", "8000"]
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/config' % os.environ.get('YOUPII_WEB_PORT', '8000'), timeout=4)"
+# Adresse d'écoute : YOUPII_WEB_HOTE / YOUPII_WEB_PORT (défaut 127.0.0.1:8000).
+CMD ["youpii", "web"]

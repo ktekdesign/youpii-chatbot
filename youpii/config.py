@@ -63,7 +63,7 @@ SENTRY_DSN = os.environ.get("YOUPII_SENTRY_DSN", "").strip()
 REESSAI_SECONDES = int(os.environ.get("YOUPII_REESSAI_SECONDES", "30"))
 # Adresse de Youpi vue depuis les sites WordPress (même VPS) : le thème y demande de vider
 # le cache Cloudflare quand le client modifie son site dans l'admin. Vide = désactivé.
-PURGE_URL = os.environ.get("YOUPII_PURGE_URL", "http://127.0.0.1:8000")
+PURGE_URL = os.environ.get("YOUPII_PURGE_URL", f"http://127.0.0.1:{os.environ.get('YOUPII_WEB_PORT', '8000')}")
 
 # Plafonds par site, pour qu'un site gourmand ne ralentisse pas les autres (voir README).
 # Processus PHP simultanés, mémoire par requête, durée maximale d'une requête (secondes).
@@ -74,6 +74,49 @@ PHP_MEMOIRE_PRO = os.environ.get("YOUPII_PHP_MEMOIRE_PRO", "512M").strip()
 PHP_DUREE_MAX = int(os.environ.get("YOUPII_PHP_DUREE_MAX", "60"))
 # Connexions simultanées à MariaDB par site (0 = pas de limite).
 DB_CONNEXIONS_MAX = int(os.environ.get("YOUPII_DB_CONNEXIONS_MAX", "15"))
+
+# Disque par site (Mo, quota ISPConfig) : site gratuit, site Pro.
+DISQUE_GRATUIT_MO = int(os.environ.get("YOUPII_DISQUE_GRATUIT_MO", "1024"))
+DISQUE_PRO_MO = int(os.environ.get("YOUPII_DISQUE_PRO_MO", "1024"))
+# Jours de journaux Apache gardés par site.
+JOURNAUX_JOURS = int(os.environ.get("YOUPII_JOURNAUX_JOURS", "10"))
+# Tâches planifiées de WordPress lancées par le système toutes les N minutes.
+WPCRON_MINUTES = int(os.environ.get("YOUPII_WPCRON_MINUTES", "10"))
+
+# Cache Cloudflare des sites : pages (jours en périphérie, secondes dans le navigateur),
+# fichiers statiques (jours).
+CACHE_PAGES_JOURS = int(os.environ.get("YOUPII_CACHE_PAGES_JOURS", "7"))
+CACHE_NAVIGATEUR_SECONDES = int(os.environ.get("YOUPII_CACHE_NAVIGATEUR_SECONDES", "300"))
+CACHE_STATIQUES_JOURS = int(os.environ.get("YOUPII_CACHE_STATIQUES_JOURS", "365"))
+
+# Chat : longueur d'un message, messages par conversation (coût de l'IA borné), durée de
+# conservation d'une conversation inactive (la politique de confidentialité annonce 24 h),
+# conversations par adresse IP et par heure, pages par site.
+MESSAGE_MAX_CARACTERES = int(os.environ.get("YOUPII_MESSAGE_MAX_CARACTERES", "2000"))
+MESSAGES_MAX = int(os.environ.get("YOUPII_MESSAGES_MAX", "80"))
+CONVERSATION_HEURES = float(os.environ.get("YOUPII_CONVERSATION_HEURES", "24"))
+CONVERSATIONS_PAR_HEURE = int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20"))
+PAGES_MAX = int(os.environ.get("YOUPII_PAGES_MAX", "12"))
+# Délai (s) qui regroupe les modifications faites d'affilée dans l'admin avant de vider le cache.
+PURGE_DELAI = float(os.environ.get("YOUPII_PURGE_DELAI", "10"))
+
+# Codes de vérification par e-mail : validité (minutes), essais par code, envois par heure.
+CODE_MINUTES = int(os.environ.get("YOUPII_CODE_MINUTES", "15"))
+CODE_ESSAIS = int(os.environ.get("YOUPII_CODE_ESSAIS", "5"))
+CODES_PAR_HEURE = int(os.environ.get("YOUPII_CODES_PAR_HEURE", "3"))
+
+# Site exemple du client : taille lue au maximum (octets), feuilles de style lues, pages lues
+# par l'IA (outil web_fetch, chaque lecture est facturée).
+SITE_EXEMPLE_MAX_OCTETS = int(os.environ.get("YOUPII_SITE_EXEMPLE_MAX_OCTETS", "1500000"))
+SITE_EXEMPLE_MAX_CSS = int(os.environ.get("YOUPII_SITE_EXEMPLE_MAX_CSS", "6"))
+WEB_FETCH_MAX = int(os.environ.get("YOUPII_WEB_FETCH_MAX", "2"))
+
+# Indicatif téléphonique par défaut des numéros saisis sans indicatif (229 = Bénin).
+INDICATIF_PAYS = "".join(c for c in os.environ.get("YOUPII_INDICATIF_PAYS", "229") if c.isdigit()) or "229"
+
+# Adresse d'écoute par défaut de « youpii web ».
+WEB_HOTE = os.environ.get("YOUPII_WEB_HOTE", "127.0.0.1").strip() or "127.0.0.1"
+WEB_PORT = int(os.environ.get("YOUPII_WEB_PORT", "8000"))
 
 # Identifiant du pixel Meta (Facebook) : chargé seulement après acceptation de la politique.
 META_PIXEL = "".join(c for c in os.environ.get("YOUPII_META_PIXEL", "") if c.isdigit())

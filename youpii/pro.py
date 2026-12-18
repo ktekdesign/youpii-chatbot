@@ -146,7 +146,7 @@ def activate(site_id: str, domain: str, progress=print, prov: Provisioner | None
         # Plafonds PHP de l'offre Pro (plus de processus et de mémoire que le site gratuit).
         if not data.get("php_pro"):
             progress("Ressources de l'offre Pro...")
-            prov.apply_php_limits(site, pro=True)
+            prov.apply_offer_limits(site, pro=True)
             offre.update(site_id, php_pro=True)
         old_domain, old_url = site.domain, site.url
         if not result.bascule:

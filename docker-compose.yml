@@ -50,10 +50,10 @@ services:
     command: ["redis-server", "--port", "0",
               "--unixsocket", "/donnees/redis/redis.sock", "--unixsocketperm", "700",
               "--dir", "/donnees/redis", "--save", "60 1", "--appendonly", "no",
-              "--maxmemory", "200mb", "--maxmemory-policy", "volatile-ttl"]
+              "--maxmemory", "${YOUPII_REDIS_MEMOIRE:-200mb}", "--maxmemory-policy", "volatile-ttl"]
     volumes:
       - /opt/youpii/donnees/redis:/donnees/redis
-    mem_limit: 256m
+    mem_limit: ${YOUPII_REDIS_RAM:-256m}
     read_only: true
     security_opt:
       - no-new-privileges:true

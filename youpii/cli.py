@@ -278,8 +278,9 @@ def _check_code(email: str) -> bool:
 def cmd_web(args) -> None:
     from .web.app import serve
 
-    print(f"Youpi est ouvert sur http://{args.hote}:{args.port} (Ctrl+C pour arrêter)")
-    serve(args.hote, args.port)
+    host, port = args.hote or config.WEB_HOTE, args.port or config.WEB_PORT
+    print(f"Youpi est ouvert sur http://{host}:{port} (Ctrl+C pour arrêter)")
+    serve(host, port)
 
 
 def cmd_creer_site(args) -> None:
@@ -534,8 +535,8 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=cmd_supprimer)
 
     p = sub.add_parser("web", help="Lancer l'interface web du chat")
-    p.add_argument("--hote", default="127.0.0.1", help="0.0.0.0 pour l'ouvrir aux autres machines")
-    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--hote", default="", help="défaut YOUPII_WEB_HOTE (127.0.0.1) ; 0.0.0.0 pour l'ouvrir aux autres machines")
+    p.add_argument("--port", type=int, default=0)
     p.set_defaults(func=cmd_web)
 
     args = parser.parse_args(argv)

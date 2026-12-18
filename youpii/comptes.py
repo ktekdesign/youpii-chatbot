@@ -23,9 +23,9 @@ from pathlib import Path
 from . import config
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
-CODE_TTL = 15 * 60  # validité d'un code
-MAX_TRIES = 5  # essais par code
-MAX_CODES_PER_HOUR = 3  # envois par adresse
+CODE_TTL = config.CODE_MINUTES * 60  # validité d'un code (YOUPII_CODE_MINUTES)
+MAX_TRIES = config.CODE_ESSAIS  # essais par code
+MAX_CODES_PER_HOUR = config.CODES_PAR_HEURE  # envois par adresse
 
 _lock = threading.Lock()
 log = logging.getLogger("youpii.comptes")

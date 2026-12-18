@@ -12,9 +12,11 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field, field_validator
 
+from . import config
+
 # Limite de sécurité (coût et taille de réponse), pas un choix éditorial :
 # toutes les pages demandées pendant l'entretien doivent être créées.
-MAX_PAGES = 12
+MAX_PAGES = config.PAGES_MAX
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 

@@ -464,7 +464,7 @@ def _web_fetch_notes(url: str, client: anthropic.Anthropic) -> str:
                 model=config.BUILD_MODEL,
                 max_tokens=2000,
                 system=WEB_FETCH_SYSTEM,
-                tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": 2,
+                tools=[{"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": max(1, config.WEB_FETCH_MAX),
                         "max_content_tokens": 15000}],  # page lue plafonnée : coût borné
                 output_config={"effort": "low"},
                 messages=messages,

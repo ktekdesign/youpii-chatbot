@@ -29,12 +29,12 @@ from ..plan import is_remote
 log = logging.getLogger("youpii.web")
 STATIC = Path(__file__).resolve().parent / "static"
 POLICY_DIR = Path(__file__).resolve().parent / "confidentialite"
-PURGE_DELAY = 10  # secondes : regroupe les modifications faites d'affilée dans l'admin
+PURGE_DELAY = config.PURGE_DELAI  # secondes : regroupe les modifications faites d'affilée dans l'admin
 POLICY_VERSION = "2026-12-17b"  # à changer quand le texte de la politique change
 
-MAX_TEXT = 2000  # caractères par message
-MAX_TURNS = 80  # messages du client par session (le coût de l'API reste borné)
-SESSION_TTL = 24 * 3600
+MAX_TEXT = config.MESSAGE_MAX_CARACTERES  # caractères par message
+MAX_TURNS = config.MESSAGES_MAX  # messages du client par session (le coût de l'API reste borné)
+SESSION_TTL = int(config.CONVERSATION_HEURES * 3600)
 TURNSTILE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
 
@@ -404,7 +404,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     robot_site_key = os.environ.get("YOUPII_TURNSTILE_SITE", "")
     robot_secret = os.environ.get("YOUPII_TURNSTILE_SECRET", "")
     is_human = check_robot or turnstile_check
-    per_ip = IpLimiter(int(os.environ.get("YOUPII_CONVERSATIONS_PAR_HEURE", "20")))
+    per_ip = IpLimiter(config.CONVERSATIONS_PAR_HEURE)
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
@@ -1112,7 +1112,8 @@ def create_app(interview_factory: Callable[[], object] | None = None,
     return app
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+def serve(host: str = "", port: int = 0) -> None:
+    host, port = host or config.WEB_HOTE, port or config.WEB_PORT
     import uvicorn
 
     alertes.init_sentry()

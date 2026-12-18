@@ -485,6 +485,12 @@ serveur imite WordPress.
 
 ## Réglages
 
+Toutes les valeurs par défaut de Youpi se changent par variable d'environnement : la liste
+complète, avec les valeurs par défaut, est dans `deploy/youpii.env.exemple` (les lignes
+commentées de « Réglages avancés »). Un test vérifie que toute nouvelle variable y figure.
+Seuls restent fixés dans le code les éléments techniques : adresses des API, noms des
+champs ISPConfig, textes des consignes de l'IA, style du thème.
+
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
 | `YOUPII_INTERVIEW_MODEL` | Modèle de l'entretien | `claude-haiku-5-5` |

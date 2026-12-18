@@ -39,11 +39,13 @@ if [ ! -f /etc/youpii.env ]; then
 fi
 
 # 4. Construction et démarrage. Limites CPU/RAM : docker compose ne lit pas /etc/youpii.env
-# pour ses propres réglages, on recopie seulement ces deux lignes dans .env (sans secret).
+# pour ses propres réglages, on recopie seulement ces lignes dans .env (sans secret).
 cd "$SRC"
-grep -E '^YOUPII_(CPUS|RAM)=' /etc/youpii.env > .env || true
+grep -E '^YOUPII_(CPUS|RAM|REDIS_MEMOIRE|REDIS_RAM)=' /etc/youpii.env > .env || true
 chmod 600 .env
 docker compose up -d --build
 sleep 5
 docker compose ps
-curl -fsS http://127.0.0.1:8000/api/config && echo && echo ">> Youpi répond sur 127.0.0.1:8000"
+PORT=$(sed -n 's/^YOUPII_WEB_PORT=\([0-9]*\).*/\1/p' /etc/youpii.env | tail -1)
+PORT=${PORT:-8000}
+curl -fsS "http://127.0.0.1:$PORT/api/config" && echo && echo ">> Youpi répond sur 127.0.0.1:$PORT"

@@ -281,9 +281,9 @@ class Cloudflare:
     CACHE_PHASE = "http_request_cache_settings"
     CACHE_PAGES = "Youpi : cache des pages"
     CACHE_STATIC = "Youpi : cache des fichiers statiques"
-    PAGE_EDGE_TTL = 7 * 24 * 3600
-    PAGE_BROWSER_TTL = 300
-    STATIC_TTL = 365 * 24 * 3600
+    PAGE_EDGE_TTL = config.CACHE_PAGES_JOURS * 24 * 3600
+    PAGE_BROWSER_TTL = config.CACHE_NAVIGATEUR_SECONDES
+    STATIC_TTL = config.CACHE_STATIQUES_JOURS * 24 * 3600
     NO_CACHE = (
         'http.request.uri.path contains "/wp-admin" or http.request.uri.path contains "/wp-login.php" '
         'or http.request.uri.path contains "/wp-json" or http.request.uri.path contains "/wp-cron.php" '
@@ -467,7 +467,7 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "type": "vhost",
         "parent_domain_id": 0,
         "vhost_type": "name",
-        "hd_quota": 1024,
+        "hd_quota": config.DISQUE_GRATUIT_MO,
         "traffic_quota": -1,
         "cgi": "n",
         "ssi": "n",
@@ -507,7 +507,7 @@ def web_domain_params(cfg: ProvisionConfig, domain: str) -> dict:
         "backup_format_web": "default",
         "backup_format_db": "gzip",
         "backup_excludes": "",
-        "log_retention": 10,
+        "log_retention": config.JOURNAUX_JOURS,
         "rewrite_rules": "",
         "stats_password": "",
         "directive_snippets_id": 0,
@@ -629,8 +629,10 @@ for cfg in /var/www/clients/client*/web*/web/wp-config.php; do
     "$PHP" /usr/local/bin/wp --path="$dir" cron event run --due-now --quiet >/dev/null 2>&1
 done
 """
-WPCRON_CRONTAB = ("# Youpi : tâches planifiées de WordPress\n"
-                  "*/10 * * * * root flock -n /run/youpi-wpcron.lock /usr/local/bin/youpi-wpcron\n")
+def wpcron_crontab() -> str:
+    minutes = min(59, max(1, config.WPCRON_MINUTES))
+    return ("# Youpi : tâches planifiées de WordPress\n"
+            f"*/{minutes} * * * * root flock -n /run/youpi-wpcron.lock /usr/local/bin/youpi-wpcron\n")
 DB_USER = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
@@ -852,7 +854,7 @@ class Provisioner:
                 "web_php_options": "no,fast-cgi,mod,php-fpm",
                 "ssh_chroot": "no,jailkit",
                 "limit_web_domain": 1,
-                "limit_web_quota": 1024,
+                "limit_web_quota": max(config.DISQUE_GRATUIT_MO, config.DISQUE_PRO_MO),
                 "limit_web_subdomain": 0,
                 "limit_web_aliasdomain": 0,
                 "limit_database": 1,
@@ -972,7 +974,7 @@ class Provisioner:
             shell.run("cat > /usr/local/bin/youpi-wpcron.tmp && chmod 755 /usr/local/bin/youpi-wpcron.tmp "
                       "&& mv /usr/local/bin/youpi-wpcron.tmp /usr/local/bin/youpi-wpcron",
                       stdin=WPCRON_SCRIPT.replace("__PHP__", q(php)))
-            shell.run("cat > /etc/cron.d/youpi-wpcron && chmod 644 /etc/cron.d/youpi-wpcron", stdin=WPCRON_CRONTAB)
+            shell.run("cat > /etc/cron.d/youpi-wpcron && chmod 644 /etc/cron.d/youpi-wpcron", stdin=wpcron_crontab())
         except ProvisionError as err:
             self.progress(f"Attention : tâches planifiées de WordPress non réglées ({err}).")
         limit = config.DB_CONNEXIONS_MAX
@@ -985,13 +987,27 @@ class Provisioner:
             except ProvisionError as err:
                 self.progress(f"Attention : limite de connexions de la base non posée ({err}).")
 
-    def apply_php_limits(self, site: OnlineSite, pro: bool) -> None:
-        """Remet les plafonds PHP du site selon l'offre (ex. passage en Pro)."""
+    def apply_offer_limits(self, site: OnlineSite, pro: bool) -> None:
+        """Remet les plafonds du site (PHP, disque) selon l'offre (ex. passage en Pro)."""
         web = self.ispc.call("sites_web_domain_get", primary_id=site.ispc_domain_id)
         params = {k: v for k, v in web.items() if k not in WEB_READONLY}
         params.update(php_limits(pro, web.get("custom_php_ini", "")))
+        quota = config.DISQUE_PRO_MO if pro else config.DISQUE_GRATUIT_MO
+        params["hd_quota"] = quota
+        self._at_least(site.ispc_client_id, "limit_web_quota", quota)
         self.ispc.call("sites_web_domain_update", client_id=site.ispc_client_id,
                        primary_id=site.ispc_domain_id, params=params)
+
+    def _at_least(self, client_id: int, key: str, minimum: int) -> None:
+        """Porte une limite du client à au moins cette valeur (sauf illimitée, -1)."""
+        record = self.ispc.call("client_get", client_id=client_id)
+        value = int(record.get(key, 0) or 0)
+        if value < 0 or value >= minimum:
+            return
+        params = {k: v for k, v in record.items() if k != "password"}
+        params[key] = minimum
+        self.ispc.call("client_update", client_id=client_id,
+                       reseller_id=int(record.get("parent_client_id") or 0), params=params)
 
     def raise_limits(self, client_id: int, deltas: dict) -> None:
         """Augmente des limites d'un client ISPConfig (sauf illimitées, -1)."""

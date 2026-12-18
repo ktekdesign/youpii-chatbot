@@ -429,7 +429,7 @@ def test_conversations_per_ip_are_limited(tmp_path, monkeypatch, brief):
     monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
     monkeypatch.delenv("YOUPII_WEB_CODE", raising=False)
     monkeypatch.delenv("YOUPII_TURNSTILE_SECRET", raising=False)
-    monkeypatch.setenv("YOUPII_CONVERSATIONS_PAR_HEURE", "2")
+    monkeypatch.setattr(config, "CONVERSATIONS_PAR_HEURE", 2)
     web = TestClient(create_app(interview_factory=lambda: FakeInterview(brief)))
     assert [web.post("/api/sessions", json={"confidentialite": True}).status_code for _ in range(3)] == [200, 200, 429]
 

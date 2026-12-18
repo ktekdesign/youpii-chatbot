@@ -10,7 +10,9 @@ from __future__ import annotations
 import re
 import unicodedata
 
-BENIN = "229"
+from . import config
+
+BENIN = config.INDICATIF_PAYS  # indicatif par défaut (YOUPII_INDICATIF_PAYS)
 
 # Indicatifs des pays visés en priorité (zone franc CFA), pour reconnaître le pays.
 COUNTRY_CODES = {
