@@ -132,3 +132,24 @@ def test_load_env_file(tmp_path):
     env = load_env_file(path)
     assert env["YOUPII_SSH_KEY_ID"] == "youpii-docker"
     assert env["YOUPII_ISPC_URL"] == "https://x"
+
+
+def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
+    """YOUPII_ISPC_USER= vide dans le fichier ne doit pas masquer le coffre."""
+    from youpii.principals_sync import _merge_runtime_env
+
+    monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_ISPC_USER", raising=False)
+    monkeypatch.delenv("YOUPII_ISPC_PASSWORD", raising=False)
+    (tmp_path / "YOUPII_ISPC_USER").write_text("youpi\n")
+    (tmp_path / "YOUPII_ISPC_PASSWORD").write_text("secret\n")
+    file_env = {
+        "YOUPII_SSH_KEY_ID": "youpii-docker",
+        "YOUPII_ISPC_URL": "https://x",
+        "YOUPII_ISPC_USER": "",
+        "YOUPII_ISPC_PASSWORD": "",
+    }
+    merged = _merge_runtime_env(file_env)
+    assert merged["YOUPII_ISPC_USER"] == "youpi"
+    assert merged["YOUPII_ISPC_PASSWORD"] == "secret"
+    assert merged["YOUPII_SSH_KEY_ID"] == "youpii-docker"

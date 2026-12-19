@@ -28,13 +28,15 @@ def test_explicit_file_variable(tmp_path, monkeypatch):
 
 def test_provision_config_reads_secret_files(tmp_path, monkeypatch):
     monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path))
-    for name, value in {"YOUPII_ISPC_URL": "https://127.0.0.1:8080/remote/json.php", "YOUPII_ISPC_USER": "youpi",
+    for name, value in {"YOUPII_ISPC_URL": "https://127.0.0.1:8080/remote/json.php",
                         "YOUPII_CF_ZONE_ID": "z", "YOUPII_DOMAINE": "youpihosting.com",
                         "YOUPII_VPS_IP": "203.0.113.10"}.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.delenv("YOUPII_ISPC_USER", raising=False)
     monkeypatch.delenv("YOUPII_ISPC_PASSWORD", raising=False)
     monkeypatch.delenv("YOUPII_CF_TOKEN", raising=False)
+    (tmp_path / "YOUPII_ISPC_USER").write_text("youpi")
     (tmp_path / "YOUPII_ISPC_PASSWORD").write_text("mdp")
     (tmp_path / "YOUPII_CF_TOKEN").write_text("jeton")
     cfg = ProvisionConfig.from_env()
-    assert cfg.ispc_password == "mdp" and cfg.cf_token == "jeton"
+    assert cfg.ispc_user == "youpi" and cfg.ispc_password == "mdp" and cfg.cf_token == "jeton"

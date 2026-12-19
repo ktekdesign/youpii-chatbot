@@ -61,11 +61,23 @@ def load_env_file(path: Path = ENV_FILE) -> dict[str, str]:
 
 
 def _merge_runtime_env(file_env: dict[str, str]) -> dict[str, str]:
-    """Fichier env + secrets coffre (hôte : /run/youpii/secrets)."""
+    """Fichier env + secrets coffre (hôte : /run/youpii/secrets).
+
+    Une valeur vide pour une clé YOUPII_* dans le fichier compte comme absente :
+    os.environ / coffre peuvent alors la remplir (ex. YOUPII_ISPC_USER= dans
+    /etc/youpii.env ne doit pas masquer le secret ouvert sous /run/youpii/secrets).
+    """
     # Sur l'hôte les secrets ouverts sont sous /run/youpii/secrets (pas /run/secrets).
     if not os.environ.get("YOUPII_SECRETS_DIR") and Path(HOST_SECRETS_DIR).is_dir():
         os.environ["YOUPII_SECRETS_DIR"] = HOST_SECRETS_DIR
-    merged = {**file_env, **{k: v for k, v in os.environ.items() if k.startswith("YOUPII_")}}
+    merged: dict[str, str] = {}
+    for key, value in file_env.items():
+        if key.startswith("YOUPII_") and value == "":
+            continue
+        merged[key] = value
+    for key, value in os.environ.items():
+        if key.startswith("YOUPII_") and value != "":
+            merged[key] = value
     for name, value in coffre.tous().items():
         if value:
             merged[name] = value
