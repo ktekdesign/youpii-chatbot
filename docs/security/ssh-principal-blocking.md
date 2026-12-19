@@ -15,15 +15,30 @@
 - Le wrapper ne transmet pas de Principal au dispatcher.
 - Aucun mapping clé SSH → tenant → sites n'existe.
 
-## Checklist d'intégration future
+## Checklist d'intégration (critères vérifiables)
 
-Pour connecter le transport, les trois éléments suivants doivent être présents :
+### 1. `command=` distinct par clé
+- [ ] Chaque clé dans `authorized_keys` a un `command=` unique fournissant un key-id statique.
+- [ ] Le key-id n'est pas dérivable de `SSH_ORIGINAL_COMMAND` ni de variables client.
+- [ ] Test négatif : un client ne peut pas forger un key-id différent.
 
-- [ ] `command=` distinct par clé dans `authorized_keys` fournissant un key-id statique non contrôlable par le client.
-- [ ] Source root-only (fichier ou socket) mapant key-id → tenant + sites.
-- [ ] Wrapper écrivant le Principal via le transport après authentification OpenSSH, puis dispatcher le lisant.
+### 2. Source root-only key-id → tenant + sites
+- [ ] Une source existante (fichier root-only ou socket) mappe key-id → tenant + sites.
+- [ ] La source n'est pas écrivable par un utilisateur non root.
+- [ ] Test négatif : un key-id inconnu ou d'un autre tenant est rejeté.
 
-Tant que ces cases ne sont pas cochées, `resolve_site()` reste fail-closed.
+### 3. Transmission authentifiée du Principal
+- [ ] Le wrapper écrit le Principal via le transport après authentification OpenSSH.
+- [ ] Le dispatcher lit le Principal une seule fois et le supprime.
+- [ ] Test d'intégration : session ID + Principal corrects → résolution autorisée ; session incorrecte → refus.
+
+## Preuves manquantes
+
+- Aucune preuve d'existence d'une source root-only key-id → tenant.
+- Aucune preuve que `command=` par clé est déjà configuré.
+- Aucun test d'intégration bout-en-bout key-id / Principal / session n'existe encore.
+
+Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
 
 ## Limites restantes
 
