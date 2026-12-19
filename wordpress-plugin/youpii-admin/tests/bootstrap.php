@@ -13,6 +13,8 @@ if (!defined('ABSPATH')) {
     define('ABSPATH', __DIR__ . '/');
 }
 
+require_once __DIR__ . '/WordPressHarness.php';
+
 if (!class_exists('WP_Error')) {
     class WP_Error
     {
