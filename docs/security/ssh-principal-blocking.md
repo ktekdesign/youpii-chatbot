@@ -3,27 +3,31 @@
 **Branche :** `security/ssh-command-dispatcher-p0`  
 **Statut :** fail-closed. Aucun handler métier.
 
-## Constats
+## Protections implémentées
+
+- Fichier temporaire root-only par session
+- dirfd + vérification parents (root, 0700, pas de bits spéciaux)
+- Validation fichier : mode 0600, `st_nlink == 1`, pas de bits spéciaux, écriture non nulle
+- Tous les `open` utilisent `O_CLOEXEC`
+- Session ID généré uniquement côté wrapper
+- `env -i` dans le wrapper
+- Analyse des courses : un processus non privilégié ne peut pas substituer le fichier entre open et read
+
+## Limites face aux processus privilégiés
+
+Un processus root concurrent peut toujours remplacer ou supprimer le fichier entre l'ouverture et la lecture. Cette limite est intrinsèque : le transport ne protège pas contre un attaquant déjà root.
+
+## Constats (sources existantes)
 
 1. Aucune source authoritative existante ne permet de résoudre :
    - key-id / fingerprint SSH → tenant_id
    - tenant_id → sites autorisés + chemins Unix
 
-2. ISPConfig est la source de vérité métier (client_id, domain_id, system_user), mais :
-   - nécessite des credentials
-   - n'est pas consultable de façon sécurisée par le dispatcher sans surface supplémentaire
+2. ISPConfig est la source de vérité métier, mais nécessite des credentials et n'est pas consultable de façon sécurisée par le dispatcher.
 
-3. Aucune configuration locale (authorized_keys, fichiers root-only) ne mappe une clé SSH à un tenant.
+3. Aucune configuration locale ne mappe une clé SSH à un tenant.
 
-## Transport implémenté (prêt mais non connecté)
-
-- Fichier temporaire root-only par session
-- dirfd + vérification parents (root, 0700, pas de bits spéciaux)
-- Validation fichier : mode 0600, st_nlink == 1, pas de bits spéciaux, écriture non nulle
-- Session ID généré uniquement côté wrapper
-- env -i dans le wrapper
-
-## Prérequis d'intégration (non implémentés)
+## Intégrations futures (non implémentées)
 
 1. `command=` distinct par clé dans `authorized_keys` fournissant un key-id statique non contrôlable par le client.
 2. Source serveur root-only (fichier ou socket) mapant key-id → tenant + sites.
