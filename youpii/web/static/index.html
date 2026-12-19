@@ -405,7 +405,8 @@ function setLang(code) {
   renderOffer();
 }
 const AVATAR = '<span class="av"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.5 1.2 4.7 3.2 6.3L4.5 21l3.9-1.9c1.1.4 2.3.6 3.6.6 5.5 0 10-3.9 10-8.7S17.5 3 12 3Z"/></svg></span>';
-let sid = localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
+const ssoCode = new URLSearchParams(location.hash.replace(/^#/, '')).get('sso') || '';
+let sid = ssoCode ? null : localStorage.getItem('youpii_sid'), seen = 0, st = {}, timer = null, canPublish = false;
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -665,6 +666,17 @@ $('lang').onchange = e => {
 };
 
 (async () => {
+  if (ssoCode) {
+    // Le code SSO reste dans le fragment (jamais envoyé dans les requêtes HTTP ni les Referer).
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const handoff = await api('/api/wordpress/sso/exchange', {code: ssoCode});
+      sid = handoff.id;
+      localStorage.setItem('youpii_sid', sid);
+    } catch (err) {
+      $('note').textContent = 'Connexion WordPress non autorisée ou expirée. Revenez dans l’administration et réessayez.';
+    }
+  }
   cfg = await api('/api/config').catch(() => ({}));
   renderOffer();
   pixelStart();  // conversation déjà commencée (politique acceptée)
