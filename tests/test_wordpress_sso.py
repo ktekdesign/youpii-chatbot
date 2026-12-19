@@ -83,6 +83,7 @@ def signed_headers(site_id, secret, user_id=7, consent=True, timestamp=None, non
 
 def test_wordpress_sso_requires_redis_and_explicit_consent(tmp_path, monkeypatch, brief):
     monkeypatch.setattr(config, "VERSIONS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_REDIS_URL", raising=False)
     client = TestClient(create_app(interview_factory=lambda: object()))
     assert client.post(
         "/api/wordpress/sso/issue",
