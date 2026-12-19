@@ -298,7 +298,7 @@ final class Youpii_Admin
         $description = isset($_POST['blogdescription']) ? sanitize_text_field(wp_unslash($_POST['blogdescription'])) : '';
         $front_page = isset($_POST['page_on_front']) ? absint($_POST['page_on_front']) : 0;
 
-        if ($name === '' || ($front_page && get_post_type($front_page) !== 'page')) {
+        if ($name === '' || ($front_page && (get_post_type($front_page) !== 'page' || get_post_status($front_page) !== 'publish'))) {
             wp_die(esc_html__('Les réglages fournis ne sont pas valides.', 'youpii-admin'), 400);
         }
 
