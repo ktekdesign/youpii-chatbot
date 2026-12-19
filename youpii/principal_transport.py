@@ -1,7 +1,7 @@
 """Transport sécurisé du Principal via fichier temporaire root-only.
 
-Opérations relatives à un dirfd. Répertoire vérifié (root, 0700).
-Identifiant de session généré côté wrapper uniquement.
+Opérations relatives à un dirfd. Répertoire et parents vérifiés (root, 0700, pas de bits spéciaux inattendus).
+Aucune source authoritative key-id→tenant trouvée dans le code existant.
 """
 
 from __future__ import annotations
@@ -18,25 +18,49 @@ from .ssh_dispatcher import Principal, SITE_ID_RE
 PRINCIPAL_DIR = "/run/youpii/principals"
 
 
-def _open_dir() -> int | None:
-    """Ouvre le répertoire et vérifie qu'il est root-owned, mode 0700."""
+def _verify_dir_fd(fd: int) -> bool:
+    """Vérifie qu'un dirfd est root-owned, mode 0700, sans bits spéciaux."""
     try:
-        fd = os.open(PRINCIPAL_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        st = os.fstat(fd)
+    except OSError:
+        return False
+    if st.st_uid != 0:
+        return False
+    mode = st.st_mode
+    if not stat.S_ISDIR(mode):
+        return False
+    if (mode & 0o777) != 0o700:
+        return False
+    # Rejeter setuid/setgid/sticky inattendus
+    if mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX):
+        return False
+    return True
+
+
+def _open_dir() -> int | None:
+    """Ouvre le répertoire et vérifie lui et ses parents."""
+    # Vérification basique des parents (résistance aux substitutions)
+    parent = os.path.dirname(PRINCIPAL_DIR)
+    try:
+        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
         return None
     try:
-        st = os.fstat(fd)
-        if st.st_uid != 0 or (st.st_mode & 0o777) != 0o700:
+        if not _verify_dir_fd(parent_fd):
+            return None
+        try:
+            fd = os.open("principals", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        except OSError:
+            return None
+        if not _verify_dir_fd(fd):
             os.close(fd)
             return None
         return fd
-    except OSError:
-        os.close(fd)
-        return None
+    finally:
+        os.close(parent_fd)
 
 
 def _read_all(fd: int, limit: int = 4096) -> bytes | None:
-    """Lit jusqu'à limit octets, gère les lectures partielles."""
     data = b""
     while len(data) < limit:
         try:
@@ -52,7 +76,6 @@ def _read_all(fd: int, limit: int = 4096) -> bytes | None:
 
 
 def _write_all(fd: int, payload: bytes) -> bool:
-    """Écrit tout le payload, gère les écritures partielles."""
     view = memoryview(payload)
     while view:
         try:
@@ -64,12 +87,10 @@ def _write_all(fd: int, payload: bytes) -> bool:
 
 
 def generate_session_id() -> str:
-    """Génère un identifiant de session imprévisible (wrapper uniquement)."""
     return secrets.token_urlsafe(24)
 
 
 def read_principal_once(session_id: str) -> Principal | None:
-    """Lit et supprime le Principal. Opérations relatives au dirfd."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", session_id):
         return None
     dirfd = _open_dir()
@@ -115,7 +136,6 @@ def read_principal_once(session_id: str) -> Principal | None:
 
 
 def write_principal_for_session(session_id: str, principal: Principal) -> bool:
-    """Écrit le Principal (wrapper root uniquement)."""
     if os.geteuid() != 0:
         return False
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", session_id):
