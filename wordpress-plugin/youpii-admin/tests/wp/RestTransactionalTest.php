@@ -6,29 +6,37 @@ require_once dirname(__DIR__, 2) . '/includes/class-youpii-gutenberg-adapter.php
 /**
  * Real WordPress REST integration test.
  *
- * Requires the WordPress PHPUnit suite (WP_UnitTestCase).
- * Uses the suite's transactional DB and native rest_do_request.
+ * Uses the WordPress PHPUnit suite transactional DB and native rest_do_request.
+ * Routes are registered on rest_api_init to avoid doing_it_wrong.
  * No write or publish path is exercised by the adapter.
  */
 
 class RestTransactionalTest extends WP_UnitTestCase
 {
     private int $postId;
+    private int $adminId;
 
     public function set_up(): void
     {
         parent::set_up();
+
+        // Register routes the WordPress way (inside rest_api_init).
+        add_action('rest_api_init', [Youpii_Gutenberg_Adapter::class, 'register_routes']);
+
+        // Administrator who owns the page, so edit_post succeeds.
+        $this->adminId = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($this->adminId);
+
         $this->postId = self::factory()->post->create([
             'post_type' => 'page',
             'post_title' => 'Readonly Page',
             'post_status' => 'draft',
+            'post_author' => $this->adminId,
             'post_content' => '<!-- wp:paragraph --><p>hello</p><!-- /wp:paragraph -->',
         ]);
-        Youpii_Gutenberg_Adapter::register_routes();
+
+        // Force server build so routes are registered.
         rest_get_server();
-        // Native REST permission checks require a user who can edit the post.
-        $admin = self::factory()->user->create(['role' => 'administrator']);
-        wp_set_current_user($admin);
     }
 
     public function test_native_dispatch_get_does_not_mutate_posts(): void
@@ -38,7 +46,11 @@ class RestTransactionalTest extends WP_UnitTestCase
         $response = rest_do_request($request);
         $after = $this->postsSnapshot();
 
-        $this->assertSame(200, $response->get_status());
+        $this->assertSame(
+            200,
+            $response->get_status(),
+            'GET status: ' . wp_json_encode($response->get_data())
+        );
         $data = $response->get_data();
         $this->assertSame('wp-' . $this->postId, $data['document_id']);
         $this->assertSame($before, $after, 'GET mutated the posts table');
@@ -55,12 +67,19 @@ class RestTransactionalTest extends WP_UnitTestCase
             'innerContent' => ['<p>preview</p>'],
         ]];
         $before = $this->postsSnapshot();
-        $request = new WP_REST_Request('POST', '/youpii/v1/documents/' . $this->postId . '/serialize-preview');
+        $request = new WP_REST_Request(
+            'POST',
+            '/youpii/v1/documents/' . $this->postId . '/serialize-preview'
+        );
         $request->set_body_params(['blocks' => $blocks]);
         $response = rest_do_request($request);
         $after = $this->postsSnapshot();
 
-        $this->assertSame(200, $response->get_status());
+        $this->assertSame(
+            200,
+            $response->get_status(),
+            'preview status: ' . wp_json_encode($response->get_data())
+        );
         $data = $response->get_data();
         $this->assertFalse($data['persisted']);
         $this->assertSame($before, $after, 'serialize-preview mutated the posts table');
@@ -93,6 +112,9 @@ class RestTransactionalTest extends WP_UnitTestCase
                 }
             }
         }
+
+        // Also confirm the adapter source itself contains no write API.
+        $this->assertNoWriteApiInAdapter();
     }
 
     private function postsSnapshot(): array
