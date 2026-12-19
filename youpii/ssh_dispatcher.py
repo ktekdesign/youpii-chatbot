@@ -10,6 +10,7 @@ import json
 import re
 import sys
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 PROTOCOL_VERSION = 1
@@ -39,6 +40,24 @@ OPERATION_PARAMS: dict[str, dict[str, type]] = {
 }
 
 SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Identité authentifiée fournie exclusivement par le wrapper SSH.
+
+    Ne peut pas être construite depuis le JSON stdin.
+    Champs minimaux attendus d'une source serveur réelle :
+    - ssh_key_fingerprint : empreinte de la clé SSH authentifiée
+    - tenant_id : identifiant du tenant (ex. client ISPConfig)
+    - allowed_site_ids : ensemble des site_id autorisés pour ce tenant
+    """
+    ssh_key_fingerprint: str
+    tenant_id: str
+    allowed_site_ids: frozenset[str]
+
+    def can_access(self, site_id: str) -> bool:
+        return site_id in self.allowed_site_ids
 
 
 def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
@@ -73,25 +92,26 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
             _check_depth(v, depth + 1)
 
 
-def resolve_site(site_id: str, principal: dict[str, Any]) -> dict[str, Any]:
+def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
     """Résout site_id → contexte serveur.
 
-    Le principal (identité SSH authentifiée) doit être fourni par le wrapper SSH,
-    jamais extrait du JSON client.
+    Dépendance bloquante documentée :
+    Aucune source serveur existante ne permet de vérifier de façon fiable
+    site_id → tenant_id + chemin Unix sans faire confiance au client.
 
-    Dépendance bloquante : aucun registre serveur de sites/tenants n'existe encore.
-    Tant que ce registre n'est pas disponible et injecté via le principal,
-    toute résolution est refusée.
+    Les chemins ISPConfig (/var/www/clients/clientN/webN/) et l'utilisateur
+    webN sont dérivés dynamiquement ; il n'existe pas de registre local
+    ou distant consultable de façon sécurisée par le dispatcher.
+
+    Tant qu'une source fiable n'est pas injectée dans le Principal
+    (par le wrapper SSH, jamais depuis stdin), toute résolution est refusée.
     """
-    if not principal or not isinstance(principal, dict):
-        raise PermissionError("missing authenticated principal")
-
-    # TODO: implémenter la lecture du registre serveur à partir des données
-    # réellement disponibles (principal doit contenir tenant_id, sites autorisés, etc.)
-    # Vérifications minimales attendues :
-    # - le site_id appartient au tenant du principal
-    # - le principal a les droits d'écriture sur ce site
-    # - le site n'est pas désactivé
+    if not isinstance(principal, Principal):
+        raise PermissionError("invalid principal type")
+    if not principal.can_access(site_id):
+        raise PermissionError("site not authorized for this principal")
+    # Même si le principal déclare des sites, aucune source réelle n'existe encore
+    # pour vérifier le chemin, le propriétaire Unix et l'état du site.
     raise PermissionError("server-side site registry not available")
 
 
@@ -105,7 +125,7 @@ def _validate_params(operation: str, params: Any) -> str | None:
     return None
 
 
-def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> dict[str, Any]:
+def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[str, Any]:
     """Point d'entrée principal. principal = contexte SSH serveur (jamais du client)."""
     if not isinstance(request, dict):
         return _error("invalid_request")
@@ -123,7 +143,6 @@ def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> 
         return _error("invalid_request_id")
     try:
         parsed = uuid.UUID(request_id)
-        # Exige la forme canonique minuscule
         if str(parsed) != request_id:
             return _error("invalid_request_id")
     except ValueError:
@@ -141,8 +160,8 @@ def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> 
     if params_err:
         return _error(params_err, request_id)
 
-    # Principal obligatoire et jamais issu du JSON
-    if principal is None:
+    # Principal obligatoire, typé, jamais issu du JSON
+    if not isinstance(principal, Principal):
         return _error("unauthenticated", request_id)
 
     try:
@@ -182,10 +201,10 @@ def main() -> None:
         print(json.dumps(_error(code)))
         sys.exit(1)
 
-    # Interface explicite : le principal doit être injecté par le wrapper SSH
-    # (ex. via variable d'environnement contrôlée ou argument séparé).
-    # Tant que cette interface n'existe pas, on refuse.
-    principal = None  # TODO: charger depuis le contexte authentifié du wrapper
+    # Le principal doit être fourni exclusivement par le wrapper SSH
+    # (authorized_keys forced command). Il n'est jamais lu depuis stdin.
+    # Interface actuelle : None tant que le wrapper n'injecte pas un Principal réel.
+    principal: Principal | None = None
     response = handle(request, principal)
     print(json.dumps(response, ensure_ascii=False))
     sys.exit(0 if response.get("success") else 1)
