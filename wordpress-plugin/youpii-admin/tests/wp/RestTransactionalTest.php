@@ -26,6 +26,9 @@ class RestTransactionalTest extends WP_UnitTestCase
         ]);
         Youpii_Gutenberg_Adapter::register_routes();
         rest_get_server();
+        // Native REST permission checks require a user who can edit the post.
+        $admin = self::factory()->user->create(['role' => 'administrator']);
+        wp_set_current_user($admin);
     }
 
     public function test_native_dispatch_get_does_not_mutate_posts(): void
