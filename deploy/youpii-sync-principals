@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Script root-only de synchronisation du registre Principal.
+
+Génère /etc/youpii/principals.json (0600, owner root) à partir d'une source d'autorité réelle.
+Ne pas exécuter depuis le chemin SSH. Fail-closed si la source est absente.
+
+Usage (root uniquement) :
+  /usr/local/sbin/youpii-sync-principals
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+OUTPUT = Path("/etc/youpii/principals.json")
+TMP = Path("/etc/youpii/principals.json.tmp")
+
+
+def fail(msg: str) -> None:
+    print(f"youpii-sync-principals: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def main() -> None:
+    if os.geteuid() != 0:
+        fail("must be run as root")
+
+    # TODO: remplacer ce bloc par l'interrogation réelle de la source d'autorité
+    # (API ISPConfig, base locale, etc.). Ne jamais inventer de mapping.
+    # Exemple de structure attendue :
+    registry = {
+        # "youpii-docker": {
+        #     "tenant_id": "client42",
+        #     "allowed_sites": ["site-abc123"],
+        #     "unix_map": {"site-abc123": "web42"},
+        # }
+    }
+
+    if not registry:
+        fail("no authoritative source configured — refusing to write empty registry")
+
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(OUTPUT.parent, 0o700)
+
+    payload = json.dumps(registry, indent=2, sort_keys=True).encode("utf-8")
+    TMP.write_bytes(payload)
+    os.chmod(TMP, 0o600)
+    os.rename(TMP, OUTPUT)
+    print(f"wrote {OUTPUT} ({len(registry)} entries)")
+
+
+if __name__ == "__main__":
+    main()
