@@ -13,6 +13,7 @@ from youpii.ssh_dispatcher import (
     ENV_SSH_KEY_FP,
     ENV_TENANT_ID,
     Principal,
+    _clear_client_env,
     handle,
     parse_request,
     PROTOCOL_VERSION,
@@ -89,6 +90,17 @@ def test_client_cannot_override_principal_via_env_in_request():
     req["YOUPI_TENANT_ID"] = "attacker"
     result = handle(req, principal=_principal())
     assert result["error"] == "invalid_schema"
+
+
+def test_hostile_env_does_not_create_principal():
+    """Un environnement hostile (variables client) ne peut pas forger un Principal."""
+    os.environ["SSH_ORIGINAL_COMMAND"] = "sudo -u web1 -- id"
+    os.environ["USER"] = "attacker"
+    os.environ["HOME"] = "/tmp/evil"
+    _clear_env()
+    assert Principal.from_wrapper_env() is None
+    _clear_client_env()
+    assert "SSH_ORIGINAL_COMMAND" not in os.environ
 
 
 def test_inter_tenant_access_blocked():
