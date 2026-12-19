@@ -90,6 +90,58 @@ if (!class_exists('WP_REST_Request')) {
     }
 }
 
+
+// Stubs for get_document / serialize_preview (read-only path).
+if (!function_exists('parse_blocks')) {
+    function parse_blocks(string $content): array
+    {
+        return $GLOBALS['__test_parse_blocks'] ?? [];
+    }
+}
+if (!function_exists('serialize_blocks')) {
+    function serialize_blocks(array $blocks): string
+    {
+        return $GLOBALS['__test_serialize_blocks'] ?? '';
+    }
+}
+if (!function_exists('rest_ensure_response')) {
+    function rest_ensure_response($data)
+    {
+        return $data; // return plain data so tests can assert directly
+    }
+}
+if (!function_exists('wp_get_post_revisions')) {
+    function wp_get_post_revisions($id, $args = [])
+    {
+        return $GLOBALS['__test_revisions'] ?? [];
+    }
+}
+if (!function_exists('get_the_title')) {
+    function get_the_title($post)
+    {
+        return is_object($post) ? ($post->post_title ?? '') : '';
+    }
+}
+if (!function_exists('mysql_to_rfc3339')) {
+    function mysql_to_rfc3339(string $date): string
+    {
+        return $date;
+    }
+}
+if (!function_exists('array_key_first')) {
+    function array_key_first(array $arr)
+    {
+        foreach ($arr as $k => $v) return $k;
+        return null;
+    }
+}
+// Write spy: any call to a write function records itself and fails the test.
+foreach (['wp_update_post','wp_insert_post','wp_publish_post','update_post_meta'] as $fn) {
+    if (!function_exists($fn)) {
+        eval("function $fn(...\$args) { \$GLOBALS['__test_writes'][] = '$fn'; return 0; }");
+    }
+}
+
 $adapter = __DIR__ . '/../includes/class-youpii-gutenberg-adapter.php';
 if (!is_file($adapter)) {
     $adapter = dirname(__DIR__, 2) . '/wordpress-plugin/youpii-admin/includes/class-youpii-gutenberg-adapter.php';
