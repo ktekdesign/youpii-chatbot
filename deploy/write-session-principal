@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Écrit le Principal de session pour youpi-ssh-garde (root only).
+
+Appelé uniquement quand --key-id vient de authorized_keys command=.
+Lit /etc/youpii/principals.json, écrit via principal_transport, exit 0/1.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+_SRC = Path(__file__).resolve().parents[1]
+if (_SRC / "youpii").is_dir() and str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+elif Path("/opt/youpii/src/youpii").is_dir() and "/opt/youpii/src" not in sys.path:
+    sys.path.insert(0, "/opt/youpii/src")
+
+from youpii.ssh_principal_bootstrap import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -82,11 +82,18 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
 
 
 def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
-    """Fail-closed : aucune source authoritative pour site↔tenant."""
+    """Fail-closed : aucune source authoritative site→Unix consommée ici.
+
+    Même si /etc/youpii/principals.json contient unix_map (rempli par
+    youpii-sync-principals depuis ISPConfig system_user), ce mapping N'EST PAS
+    lu ni appliqué tant qu'il n'est pas prouvé séparément. Ne pas lever ce
+    fail-closed dans ce module sans décision explicite.
+    """
     if not isinstance(principal, Principal):
         raise PermissionError("invalid principal type")
     if not principal.can_access(site_id):
         raise PermissionError("site not authorized for this principal")
+    # Intentionnel : pas de lecture de unix_map / ISPConfig ici.
     raise PermissionError("server-side site registry not available")
 
 

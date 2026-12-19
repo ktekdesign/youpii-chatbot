@@ -3,6 +3,12 @@
 # Identité : jamais dérivée de SSH_ORIGINAL_COMMAND ou de variables client.
 # Session ID généré uniquement côté serveur.
 # --key-id fourni exclusivement via command= dans authorized_keys.
+#
+# Avec --key-id : charge /etc/youpii/principals.json (root), écrit le Principal
+# de session, puis exécute encore garde_ssh.py (pas de bascule dispatcher).
+# Sans --key-id : chemin legacy inchangé, aucun Principal écrit (ne fait pas
+# confiance au client ; l'identité structurée reste absente / fail-closed côté
+# dispatcher). Choix documenté : ne pas casser le forced-command live actuel.
 
 set -eu
 
@@ -28,6 +34,19 @@ esac
 # Session ID généré côté serveur uniquement.
 SESSION_ID=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
 
-# Environnement minimal. KEY_ID n'est transmis que s'il a été fourni par command=.
+# Si --key-id (command= serveur) : écrire le Principal avant garde_ssh.
+# Échec = refus de session (fail-closed sur le chemin identity-aware).
+if [ -n "$KEY_ID" ]; then
+  WRITE_PRINCIPAL="/opt/youpii/src/deploy/write-session-principal"
+  if [ ! -f "$WRITE_PRINCIPAL" ]; then
+    echo "youpi-ssh-garde: write-session-principal missing" >&2
+    exit 1
+  fi
+  /usr/bin/python3 "$WRITE_PRINCIPAL" --key-id "$KEY_ID" --session-id "$SESSION_ID" || exit 1
+fi
+
+
+# Environnement minimal. KEY_ID / SESSION_ID seulement s'ils viennent du serveur.
+# garde_ssh ignore YOUPI_* aujourd'hui ; le dispatcher les lira plus tard.
 exec env -i PATH="/usr/bin:/bin" YOUPI_SESSION_ID="$SESSION_ID" YOUPI_KEY_ID="$KEY_ID" \
   /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py
