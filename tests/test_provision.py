@@ -242,7 +242,8 @@ def test_client_add_upserts_keyid_client_map(tmp_path):
     provisioner(ispc, cf, shell, map_path=map_path).run(brief(), site, str(zip_path))
     assert site.ispc_client_id == 7
     assert load_keyid_client_map(map_path) == {"youpii-docker": 7}
-    assert (map_path.stat().st_mode & 0o777) == 0o600
+    if os.name == "posix":
+        assert (map_path.stat().st_mode & 0o777) == 0o600
 
 
 def test_client_add_fails_closed_without_ssh_key_id(tmp_path):

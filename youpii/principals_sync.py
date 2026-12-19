@@ -50,19 +50,50 @@ KEY_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 UNIX_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 
-# Jointure VPS prouvée (dbispconfig) — SELECT domain_id pour un client_id > 0.
-# web_domain.client_id n'existe pas ; ownership = sys_group.client_id.
+# Jointure VPS prouvée (dbispconfig) — SELECT domain_id pour un client_id > 0
+# sur le server_id local (YOUPII_ISPC_SERVER_ID). web_domain.client_id n'existe
+# pas ; ownership = sys_group.client_id. Filtre server_id : exclut les vhosts
+# d'autres nœuds ISPConfig multi-serveur.
 DOMAINS_BY_CLIENT_SQL = (
     "SELECT wd.domain_id "
     "FROM web_domain wd "
     "INNER JOIN sys_group sg ON sg.groupid = wd.sys_groupid "
     "WHERE sg.client_id = {client_id} "
+    "AND wd.server_id = {server_id} "
     "AND wd.active = 'y' "
     "AND (wd.type = 'vhost' OR wd.type = '' OR wd.type IS NULL) "
     "ORDER BY wd.domain_id"
 )
 
 DomainIdsForClient = Callable[[int], set[int]]
+UnixUserExists = Callable[[str], bool]
+
+
+def unix_user_exists(username: str) -> bool:
+    """True si le compte Unix local existe (pwd.getpwnam). Fail-closed sinon."""
+    try:
+        import pwd
+    except ImportError as err:
+        raise SyncError(
+            "pwd module unavailable — cannot verify system_user (fail-closed)"
+        ) from err
+    try:
+        pwd.getpwnam(username)
+        return True
+    except KeyError:
+        return False
+
+
+def resolve_ispc_server_id(env: dict[str, str]) -> int:
+    """YOUPII_ISPC_SERVER_ID (défaut 1) — entier > 0, aligné provision.py."""
+    raw = (env.get("YOUPII_ISPC_SERVER_ID") or "1").strip() or "1"
+    try:
+        server_id = int(raw)
+    except ValueError as err:
+        raise SyncError(f"invalid YOUPII_ISPC_SERVER_ID: {raw!r}") from err
+    if server_id <= 0:
+        raise SyncError(f"invalid YOUPII_ISPC_SERVER_ID: {server_id}")
+    return server_id
 
 
 class SyncError(RuntimeError):
@@ -198,9 +229,11 @@ def mysql_fetch_domain_ids_for_client(client_id: int, env: dict[str, str]) -> se
     Connexion limitée : user/password depuis env/coffre ; host localhost ou
     socket Unix uniquement. Fail-closed si crédentials manquants, mysql absent,
     ou la commande échoue. ``client_id`` doit être un entier > 0 (jamais 0/admin).
+    Filtre aussi ``wd.server_id`` (= YOUPII_ISPC_SERVER_ID) pour isoler le nœud local.
     """
     if client_id <= 0:
         raise SyncError("invalid ISPConfig client_id for domain ownership query")
+    server_id = resolve_ispc_server_id(env)
     user = (env.get("YOUPII_PRINCIPALS_DB_USER") or "youpii_principals_ro").strip()
     # Mot de passe via merge env/coffre (_merge_runtime_env → coffre.SECRETS /
     # youpi-secret). Absent → fail-closed. Coffre illisible (droits) lève déjà
@@ -229,7 +262,10 @@ def mysql_fetch_domain_ids_for_client(client_id: int, env: dict[str, str]) -> se
             "principals DB must use localhost or Unix socket only (fail-closed)"
         )
 
-    sql = DOMAINS_BY_CLIENT_SQL.format(client_id=int(client_id))
+    sql = DOMAINS_BY_CLIENT_SQL.format(
+        client_id=int(client_id),
+        server_id=int(server_id),
+    )
     # defaults-extra-file : mot de passe hors argv /proc.
     cfg_lines = [
         "[client]",
@@ -315,11 +351,18 @@ def build_registry_from_domains(
     domains: list[dict[str, Any]],
     *,
     ssh_key_fp: str | None = None,
+    unix_user_exists_fn: UnixUserExists | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Construit {key_id: {tenant_id, allowed_sites, unix_map, ssh_key_fp?}}."""
+    """Construit {key_id: {tenant_id, allowed_sites, unix_map, ssh_key_fp?}}.
+
+    Chaque ``system_user`` doit exister sur l'hôte (pwd) avant d'entrer dans
+    ``unix_map`` — sinon SyncError fail-closed. Les tests injectent
+    ``unix_user_exists_fn``.
+    """
     if not KEY_ID_RE.fullmatch(key_id):
         raise SyncError("invalid YOUPII_SSH_KEY_ID")
 
+    check_user = unix_user_exists_fn or unix_user_exists
     allowed_sites: list[str] = []
     unix_map: dict[str, str] = {}
 
@@ -340,6 +383,11 @@ def build_registry_from_domains(
         system_user = row.get("system_user")
         if not isinstance(system_user, str) or not UNIX_USER_RE.fullmatch(system_user):
             raise SyncError(f"invalid system_user for domain_id={site_id}")
+        if not check_user(system_user):
+            raise SyncError(
+                f"system_user does not exist on host for domain_id={site_id}: "
+                f"{system_user!r} — refusing (fail-closed)"
+            )
         if site_id in unix_map:
             raise SyncError(f"duplicate domain_id in ISPConfig response: {site_id}")
         allowed_sites.append(site_id)
@@ -369,6 +417,7 @@ def build_isolated_registry(
     *,
     domain_ids_for_client: DomainIdsForClient,
     ssh_key_fp_by_key: dict[str, str] | None = None,
+    unix_user_exists_fn: UnixUserExists | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Registre multi-clé filtré par ownership MySQL (fail-closed sans map / sans match).
 
@@ -396,12 +445,12 @@ def build_isolated_registry(
             key_id,
             filtered,
             ssh_key_fp=(fps.get(key_id) or "").strip() or None,
+            unix_user_exists_fn=unix_user_exists_fn,
         )
         registry.update(entry_reg)
     if not registry:
         raise SyncError("refusing to write empty multi-client registry")
     return registry
-
 
 def _ispc_creds(env: dict[str, str]) -> tuple[str, str, str, bool]:
     url = (env.get("YOUPII_ISPC_URL") or "").strip()
@@ -498,6 +547,8 @@ def build_registry_isolated(
         domains,
         domain_ids_for_client=query,
         ssh_key_fp_by_key=fps,
+        # Prod : pwd.getpwnam via unix_user_exists (défaut).
+        unix_user_exists_fn=None,
     )
 
 
