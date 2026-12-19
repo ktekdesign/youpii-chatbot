@@ -120,8 +120,12 @@ def test_write_from_key_id(tmp_path, monkeypatch):
     assert payload["unix_map"] == {"12": "web12", "7": "web7"}
 
 
-def test_resolve_site_still_fail_closed_without_gate():
+def test_resolve_site_still_fail_closed_without_gate(tmp_path, monkeypatch):
     """Avec unix_map sur Principal mais gate OFF → fail-closed."""
+    monkeypatch.setattr(
+        "youpii.ssh_dispatcher.RESOLVE_SITE_GATE_PATH",
+        tmp_path / "absent-allow-resolve-site",
+    )
     p = Principal(
         ssh_key_fingerprint="SHA256:t",
         tenant_id="youpii-docker",

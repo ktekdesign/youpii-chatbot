@@ -145,8 +145,13 @@ def test_e2e_cutover_off_keeps_garde_backend(isolated_registry, tmp_path):
     assert select_forced_backend("key-b", flag_path=flag, env_file=envf, environ={}) == BACKEND_GARDE
 
 
-def test_e2e_cutover_on_dispatcher_isolates_clients(isolated_registry, tmp_path):
+def test_e2e_cutover_on_dispatcher_isolates_clients(isolated_registry, tmp_path, monkeypatch):
     """Cutover ON + key-id : dispatcher consomme Principal isolé ; cross-tenant refusé."""
+    # Isoler du gate VPS éventuel (/etc/youpii/allow-resolve-site).
+    monkeypatch.setattr(
+        "youpii.ssh_dispatcher.RESOLVE_SITE_GATE_PATH",
+        tmp_path / "absent-allow-resolve-site",
+    )
     flag = tmp_path / "use-ssh-dispatcher"
     flag.write_text("", encoding="utf-8")
     assert select_forced_backend("key-a", flag_path=flag, env_file=tmp_path / "e") == BACKEND_DISPATCHER
@@ -164,7 +169,7 @@ def test_e2e_cutover_on_dispatcher_isolates_clients(isolated_registry, tmp_path)
     cross_b = handle(_req("10"), principal=principal_b)
     assert cross_b["error"] == "site_resolution_failed"
 
-    # Site autorisé : gate resolve_site OFF par défaut → fail-closed malgré unix_map.
+    # Site autorisé : gate resolve_site OFF → fail-closed malgré unix_map.
     assert principal_a.unix_user_for("10") == "web10"
     own = handle(_req("10"), principal=principal_a)
     assert own["error"] == "site_resolution_failed"

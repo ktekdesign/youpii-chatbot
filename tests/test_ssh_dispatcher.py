@@ -48,8 +48,12 @@ def test_inter_tenant_access_blocked():
     assert result["error"] == "site_resolution_failed"
 
 
-def test_valid_principal_still_blocked_without_resolve_gate():
+def test_valid_principal_still_blocked_without_resolve_gate(tmp_path, monkeypatch):
     """Gate OFF : même Principal autorisé → site_resolution_failed."""
+    monkeypatch.setattr(
+        "youpii.ssh_dispatcher.RESOLVE_SITE_GATE_PATH",
+        tmp_path / "absent-allow-resolve-site",
+    )
     req = _valid_base()
     result = handle(req, principal=_principal())
     assert result["error"] == "site_resolution_failed"
