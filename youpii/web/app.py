@@ -930,7 +930,7 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             site = None
         if not site or "wordpress" not in site.etapes or not site.admin_secret:
             raise HTTPException(403, "Installation non autorisée.")
-        canonical = f"{timestamp}\\n{nonce}\\n{site_id}\\n{body.wp_user_id}\\n{int(body.privacy_consent)}"
+        canonical = f"{timestamp}\n{nonce}\n{site_id}\n{body.wp_user_id}\n{int(body.privacy_consent)}"
         expected = hmac.new(site.admin_secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, signature):
             raise HTTPException(401, "Signature invalide.")
