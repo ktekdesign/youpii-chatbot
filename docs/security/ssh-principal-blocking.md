@@ -7,7 +7,7 @@
 
 - Code : transport implémenté, non connecté au dispatcher.
 - Documentation : état actuel et limites alignés avec le code.
-- Tests : 16/16 passent.
+- Tests : 19/19 passent (tests adversariaux renforcés : JSON invalide, payload vide, symlink).
 
 ## État actuel
 
@@ -36,6 +36,8 @@ Pour lever le blocage, les preuves suivantes doivent exister :
 - Preuve d'une source root-only existante validant le mapping key-id → tenant + sites.
 - Preuve que le wrapper écrit le Principal lié au session ID et que le dispatcher le lit une seule fois.
 - Tests négatifs et d'intégration bout-en-bout reproductibles.
+
+**Aucune validation PASS ne sera ouverte tant que ces preuves n'existent pas.**
 
 Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
 
