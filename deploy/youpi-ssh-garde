@@ -1,13 +1,23 @@
 #!/bin/sh
-# Commande forcée de la clé SSH de Youpi (root) : seules les commandes de la liste blanche
-# (youpii/garde_ssh.py) et le transfert SFTP du thème passent. Le SFTP ne tourne jamais en root :
-# utilisateur système youpi-depot (créé par deploy/preparer-serveur.sh), dossier /tmp.
+# Commande forcée de la clé SSH de Youpi (root).
+# Identité : jamais dérivée de SSH_ORIGINAL_COMMAND ou de variables client.
 # Installation :
 #   install -m 755 deploy/youpi-ssh-garde /usr/local/bin/youpi-ssh-garde
-#   dans /root/.ssh/authorized_keys, devant la clé de Youpi :
+#   dans authorized_keys :
 #   restrict,from="127.0.0.1,::1",command="/usr/local/bin/youpi-ssh-garde" ssh-ed25519 AAAA...
+#
+# Note : une option command= distincte par clé peut transmettre un identifiant serveur
+# statique (ex. command="/usr/local/bin/youpi-ssh-garde --key-id KEYID").
+# Ce mécanisme n'est pas encore activé ; resolve_site reste fail-closed.
+
+set -eu
+
 case "${SSH_ORIGINAL_COMMAND:-}" in
   internal-sftp|/usr/lib/openssh/sftp-server|/usr/lib/sftp-server)
-    exec setpriv --reuid=youpi-depot --regid=nogroup --clear-groups --reset-env /usr/lib/openssh/sftp-server -d /tmp ;;
+    exec setpriv --reuid=youpi-depot --regid=nogroup --clear-groups --reset-env \
+         /usr/lib/openssh/sftp-server -d /tmp ;;
 esac
-exec /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py
+
+# Environnement minimal (env -i). Aucune variable client conservée.
+exec env -i PATH="/usr/bin:/bin" \
+  /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py
