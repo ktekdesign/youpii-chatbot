@@ -326,6 +326,22 @@ final class Youpii_Admin
         $this->page_footer();
     }
 
+    private function is_valid_sso_api_url(string $url): bool
+    {
+        $scheme = wp_parse_url($url, PHP_URL_SCHEME);
+        $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+        if ($scheme === 'https') {
+            return (bool) wp_http_validate_url($url);
+        }
+
+        // HTTP n'est toléré que pour un appel strictement local au backend du même VPS.
+        return $scheme === 'http' && in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
+            && wp_parse_url($url, PHP_URL_USER) === null
+            && wp_parse_url($url, PHP_URL_PASS) === null
+            && wp_parse_url($url, PHP_URL_QUERY) === null
+            && wp_parse_url($url, PHP_URL_FRAGMENT) === null;
+    }
+
     public function start_sso(): void
     {
         check_admin_referer('youpii_sso_start');
@@ -343,8 +359,8 @@ final class Youpii_Admin
 
         if (!preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $site_id)
             || strlen($secret) < 40
-            || !wp_http_validate_url($api_url)
-            || wp_parse_url($api_url, PHP_URL_SCHEME) !== 'https'
+            || !is_string($api_url)
+            || !$this->is_valid_sso_api_url($api_url)
             || !wp_http_validate_url($chat_url)
             || wp_parse_url($chat_url, PHP_URL_SCHEME) !== 'https'
             || !$chat_host) {
