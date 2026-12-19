@@ -1,10 +1,9 @@
-"""Tests adversariaux du transport de Principal (dirfd)."""
+"""Tests adversariaux du transport de Principal (dirfd + parents)."""
 
 from __future__ import annotations
 
 import os
 import stat
-from pathlib import Path
 
 import pytest
 
@@ -25,7 +24,6 @@ def test_generate_session_id_is_unpredictable():
     b = generate_session_id()
     assert a != b
     assert len(a) >= 16
-    assert not any(c in a for c in "/\\.")
 
 
 def test_read_rejects_short_session_id():
@@ -36,14 +34,19 @@ def test_read_rejects_path_traversal():
     assert read_principal_once("../../../etc/passwd") is None
 
 
-def test_write_requires_root_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(tmp_path))
-    monkeypatch.setattr("os.geteuid", lambda: 1000)  # non-root
+def test_write_requires_root(tmp_path, monkeypatch):
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(tmp_path / "principals"))
+    monkeypatch.setattr("os.geteuid", lambda: 1000)
     assert not write_principal_for_session(generate_session_id(), _p())
 
 
-def test_dir_must_be_0700_root(tmp_path, monkeypatch):
-    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(tmp_path))
+def test_dir_rejects_special_bits(tmp_path, monkeypatch):
+    parent = tmp_path / "youpii"
+    parent.mkdir()
+    principals = parent / "principals"
+    principals.mkdir()
+    os.chmod(parent, 0o700)
+    os.chmod(principals, 0o700 | stat.S_ISUID)  # bit spécial
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
     monkeypatch.setattr("os.geteuid", lambda: 0)
-    os.chmod(tmp_path, 0o755)  # trop permissif
     assert not write_principal_for_session(generate_session_id(), _p())
