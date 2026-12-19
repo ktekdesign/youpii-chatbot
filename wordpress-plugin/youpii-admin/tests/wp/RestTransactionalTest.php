@@ -36,6 +36,12 @@ class RestTransactionalTest extends WP_UnitTestCase
         'pre_post_update',
     ];
 
+    /** Prefixes of dynamic write hooks (save_post_page, publish_post_custom, …). */
+    private const WRITE_HOOK_PREFIXES = [
+        'save_post_', 'publish_', 'transition_post_status',
+        'added_post_meta', 'updated_post_meta', 'deleted_post_meta',
+    ];
+
     public function set_up(): void
     {
         parent::set_up();
@@ -158,11 +164,22 @@ class RestTransactionalTest extends WP_UnitTestCase
      */
     public function captureMutatingSql(string $sql): string
     {
-        $clean = preg_replace('/\/\*.*?\*\//s', '', $sql) ?? $sql;
-        $clean = preg_replace('/--[^\n]*/', '', $clean) ?? $clean;
+        // Strip MySQL comments: /* ... */, -- ..., and # ...
+        $clean = preg_replace('/\/\*.*?\*\//s', ' ', $sql) ?? $sql;
+        $clean = preg_replace('/--[^\n]*/', ' ', $clean) ?? $clean;
+        $clean = preg_replace('/#[^\n]*/', ' ', $clean) ?? $clean;
         $clean = ltrim($clean);
-        if (preg_match('/^(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE|CREATE|RENAME)\b/i', $clean)) {
-            $this->mutatingSql[] = substr($clean, 0, 180);
+        // CTE: WITH ... INSERT/UPDATE/DELETE
+        $isCteWrite = (bool) preg_match(
+            '/^WITH\b[\s\S]*\b(INSERT|UPDATE|DELETE|REPLACE)\b/i',
+            $clean
+        );
+        $isDirect = (bool) preg_match(
+            '/^(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE|CREATE|RENAME)\b/i',
+            $clean
+        );
+        if ($isCteWrite || $isDirect) {
+            $this->mutatingSql[] = substr($clean, 0, 200);
         }
         return $sql;
     }
@@ -190,6 +207,14 @@ class RestTransactionalTest extends WP_UnitTestCase
                 "Write hook actually executed during request: $hook"
             );
         }
+        // Dynamic hooks: save_post_page, publish_my_cpt, etc.
+        foreach ($this->executedHooks as $fired) {
+            foreach (self::WRITE_HOOK_PREFIXES as $prefix) {
+                if (str_starts_with($fired, $prefix) && $fired !== $prefix) {
+                    $this->fail("Dynamic write hook executed: $fired");
+                }
+            }
+        }
     }
 
     /**
@@ -200,7 +225,7 @@ class RestTransactionalTest extends WP_UnitTestCase
     private function lineByLineSnapshot(): array
     {
         global $wpdb;
-        $tables = [
+        $known = [
             $wpdb->posts => 'ID',
             $wpdb->postmeta => 'meta_id',
             $wpdb->options => 'option_id',
@@ -209,15 +234,67 @@ class RestTransactionalTest extends WP_UnitTestCase
             $wpdb->term_taxonomy => 'term_taxonomy_id',
             $wpdb->term_relationships => 'object_id, term_taxonomy_id',
         ];
+        // Discover any custom table with the WP prefix (covers plugin tables).
+        $all = $wpdb->get_col("SHOW TABLES LIKE '{$wpdb->prefix}%'");
+        $tables = $known;
+        foreach ($all as $t) {
+            if (!isset($tables[$t])) {
+                $tables[$t] = '1'; // stable order fallback
+            }
+        }
         $snap = [];
         foreach ($tables as $table => $order) {
-            $rows = $wpdb->get_results("SELECT * FROM {$table} ORDER BY {$order}", ARRAY_A);
-            // Normalize to strings so 1 and "1" compare equal.
+            $rows = $wpdb->get_results("SELECT * FROM `{$table}` ORDER BY {$order}", ARRAY_A);
+            // Preserve NULL vs empty string: encode null as a sentinel.
             $normalized = array_map(static function ($row) {
-                return array_map(static fn($v) => (string) $v, $row);
+                $out = [];
+                foreach ($row as $k => $v) {
+                    $out[$k] = $v === null ? "\0NULL" : (string) $v;
+                }
+                return $out;
             }, $rows ?: []);
             $snap[$table] = $normalized;
         }
         return $snap;
     }
+
+    public function test_sql_interceptor_catches_cte_and_mysql_comments(): void
+    {
+        $this->resetTraces();
+        // Direct with # comment
+        $this->captureMutatingSql("# noise\nUPDATE wp_posts SET post_title = 'x'");
+        // Block comment before UPDATE
+        $this->captureMutatingSql("/* hide */ UPDATE wp_posts SET post_title = 'y'");
+        // CTE write
+        $this->captureMutatingSql("WITH cte AS (SELECT 1 AS id) UPDATE wp_posts SET post_title = 'z' WHERE ID IN (SELECT id FROM cte)");
+        // Benign SELECT must not be captured
+        $this->captureMutatingSql("SELECT * FROM wp_posts");
+        $this->assertCount(3, $this->mutatingSql, 'CTE and commented writes must be captured, SELECT must not');
+    }
+
+    public function test_snapshot_distinguishes_null_and_empty_string(): void
+    {
+        global $wpdb;
+        // Use options as a scratch table that the suite rolls back.
+        $wpdb->query("INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES ('youpii_null_test', NULL, 'no')");
+        $wpdb->query("INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES ('youpii_empty_test', '', 'no')");
+        $snap = $this->lineByLineSnapshot();
+        $opts = $snap[$wpdb->options];
+        $nullRow = null;
+        $emptyRow = null;
+        foreach ($opts as $row) {
+            if (($row['option_name'] ?? '') === 'youpii_null_test') {
+                $nullRow = $row;
+            }
+            if (($row['option_name'] ?? '') === 'youpii_empty_test') {
+                $emptyRow = $row;
+            }
+        }
+        $this->assertNotNull($nullRow);
+        $this->assertNotNull($emptyRow);
+        $this->assertSame("\0NULL", $nullRow['option_value'], 'NULL must not collapse to empty string');
+        $this->assertSame('', $emptyRow['option_value'], 'empty string must stay empty');
+        $this->assertNotSame($nullRow['option_value'], $emptyRow['option_value']);
+    }
+
 }
