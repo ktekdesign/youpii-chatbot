@@ -143,3 +143,43 @@ def test_export_does_not_mutate_input():
     original = copy.deepcopy(payload)
     export_document(validate_document(payload))
     assert payload == original
+
+
+
+def test_document_node_count_limit_is_enforced():
+    payload = sample_document()
+    payload["nodes"] = [
+        {
+            "kind": "text",
+            "id": f"text-{index}",
+            "props": {"text": "content", "style": "paragraph"},
+        }
+        for index in range(501)
+    ]
+    with pytest.raises(ValidationError, match="exceeds 500 nodes"):
+        validate_document(payload)
+
+
+def test_document_nesting_depth_limit_is_enforced():
+    payload = sample_document()
+    child = {
+        "kind": "text",
+        "id": "leaf",
+        "props": {"text": "content", "style": "paragraph"},
+    }
+    for index in reversed(range(33)):
+        child = {
+            "kind": "container",
+            "id": f"container-{index}",
+            "children": [child],
+        }
+    payload["nodes"] = [child]
+    with pytest.raises(ValidationError, match="maximum nesting depth 32"):
+        validate_document(payload)
+
+
+def test_gutenberg_inner_html_limit_is_enforced():
+    payload = sample_document()
+    payload["nodes"][1]["raw"]["innerHTML"] = "x" * 1_000_001
+    with pytest.raises(ValidationError):
+        validate_document(payload)
