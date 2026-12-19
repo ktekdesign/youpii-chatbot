@@ -1273,6 +1273,7 @@ class Provisioner:
             shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
             # Secret SSO séparé : authentifie les demandes serveur-à-serveur du plugin admin.
             shell.run(f"{wp} option update youpii_admin_secret --autoload=no", stdin=site.admin_secret)
+            shell.run(f"{wp} option update youpii_site_id {q(site_id_of(site))} --autoload=no")
             sso_api_url = f"{config.PURGE_URL.rstrip('/')}/api/wordpress/sso/issue"
             shell.run(f"{wp} option update youpii_sso_api_url {q(sso_api_url)} --autoload=no")
             shell.run(f"{wp} option update youpii_chat_url {q(config.CHAT_URL)} --autoload=no")
