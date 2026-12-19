@@ -16,9 +16,9 @@ if (!defined('ABSPATH')) {
  * - MAX_BYTES  = 5000000
  * - MAX_HTML   = 1000000 (per innerHTML)
  *
- * JSON Unicode: wp_json_encode() emits raw UTF-8 (JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).
-        // Common 5 Mo perimeter — same encoding and byte length as Python _canonical_json.
- * Python bridge uses the same encoding. Size checks use strlen() / UTF-8 byte length.
+ * JSON encoding (explicit flags, must match Python _canonical_json):
+ *   json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+ * Size checks use strlen() on the resulting UTF-8 string.
  */
 final class Youpii_Gutenberg_Adapter
 {
@@ -179,7 +179,7 @@ final class Youpii_Gutenberg_Adapter
             return $result;
         }
 
-        $encoded = wp_json_encode($blocks);
+        $encoded = json_encode($blocks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         // Common 5 Mo perimeter — same encoding and byte length as Python _canonical_json.
         if (!is_string($encoded) || strlen($encoded) > self::MAX_BYTES) {
             return new WP_Error('youpii_document_too_large', __('Le document dépasse la taille autorisée.', 'youpii-admin'), ['status' => 413]);
