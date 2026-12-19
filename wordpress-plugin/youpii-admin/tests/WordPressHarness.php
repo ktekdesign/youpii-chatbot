@@ -121,6 +121,13 @@ if (!function_exists('register_rest_route')) {
 if (!function_exists('get_post')) {
     function get_post($id)
     {
+        // Honor the controllable global used by older unit tests.
+        if (array_key_exists('__test_get_post', $GLOBALS) && $GLOBALS['__test_get_post'] !== null) {
+            $p = $GLOBALS['__test_get_post'];
+            if ($p instanceof WP_Post || $p instanceof stdClass) {
+                return $p;
+            }
+        }
         $id = (int) $id;
         if (!isset(WordPressHarness::$posts[$id])) {
             return null;
