@@ -6,26 +6,26 @@
 ## État du câblage Principal
 
 - `youpii-sync-principals` interroge ISPConfig (`sites_web_domain_get`) et écrit `/etc/youpii/principals.json` (0600 root).
-- Modèle actuel : **un seul key-id** (`YOUPII_SSH_KEY_ID`) couvre tous les domaines actifs retournés par ISPConfig. `tenant_id` = key-id.
+- Modèle actuel : **un seul key-id** (`YOUPII_SSH_KEY_ID`) couvre tous les domaines actifs. `tenant_id` = key-id.
 - Wrapper : avec `--key-id` → écrit le Principal → exécute encore `garde_ssh.py`.
 - `resolve_site()` refuse toujours (`unix_map` non consommé).
 
-## Limitation multi-client
+## Recherche de source key-id → client_id
 
-L'isolation entre **deux clients ISPConfig distincts** n'est pas prouvée par le modèle actuel, car :
-- Aucun champ natif ISPConfig n'associe un key-id SSH à un `client_id`.
-- Le sync actuel n'a pas de filtre `client_id` ; un key-id unique reçoit tous les domaines.
+Recherche effectuée dans le code et les configurations existantes :
+- Aucun champ natif ISPConfig n'associe une clé SSH (ou un key-id) à un `client_id`.
+- Aucun fichier root-only, aucune table, aucune API existante ne fournit ce mapping.
+- `provision.py` utilise `client_id` pour les opérations ISPConfig, mais ne le lie jamais à une identité SSH.
 
-Pour prouver une isolation réelle A/B entre clients ISPConfig, il faudrait :
-1. Une source root-only explicite mapant key-id → `client_id` ISPConfig.
-2. Un filtre dans `build_registry_from_domains` sur `client_id`.
-3. Des tests adversariaux avec deux key-id et deux `client_id` distincts.
+**Aucune source autoritative key-id → client_id n'a été trouvée. Aucun mapping supposé.**
 
-**Cette source n'existe pas aujourd'hui. Aucune map inventée.**
+## Conséquence
+
+L'isolation entre deux clients ISPConfig distincts ne peut pas être prouvée avec le modèle actuel. Le sync ne filtre pas par `client_id`.
 
 ## Tests existants
 
-- `tests/test_ispconfig_isolation.py` : isolation entre deux key-id construits depuis des listes de domaines distinctes (modèle simulé).
+- Isolation simulée entre deux key-id construits depuis des listes de domaines distinctes.
 - `resolve_site` reste fail-closed.
 
 ## Hors périmètre
@@ -34,4 +34,4 @@ Pour prouver une isolation réelle A/B entre clients ISPConfig, il faudrait :
 - Levée du fail-closed `resolve_site`
 - Déploiement production
 
-**BLOCK** pour production jusqu'à preuve d'isolation multi-client réelle.
+**BLOCK** pour production. Aucune activation.
