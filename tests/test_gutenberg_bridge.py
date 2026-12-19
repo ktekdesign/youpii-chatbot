@@ -186,9 +186,8 @@ def test_no_write_path_exists():
 
 def test_utf8_byte_length_not_chars():
     """Multi-byte UTF-8 must be counted in bytes, matching PHP strlen."""
-    # 1 character that is 3 UTF-8 bytes
-    multi = _minimal_block(html="é" * (MAX_HTML // 3 + 1))
-    # This should exceed when measured in bytes
+    # "€" is 3 UTF-8 bytes. Enough characters so byte length > MAX_HTML.
+    multi = _minimal_block(html="€" * (MAX_HTML // 3 + 1))
     with pytest.raises(ValueError, match="UTF-8 bytes"):
         import_blocks_to_nodes([multi])
 
