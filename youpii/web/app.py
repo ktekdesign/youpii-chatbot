@@ -172,6 +172,15 @@ class Say(BaseModel):
     texte: str = Field(min_length=1, max_length=MAX_TEXT)
 
 
+class WordPressSSOIssue(BaseModel):
+    wp_user_id: int = Field(gt=0)
+    privacy_consent: bool = False
+
+
+class WordPressSSOExchange(BaseModel):
+    code: str = Field(min_length=40, max_length=128)
+
+
 class _SessionSpend:
     """Compteur de dépense rattaché à la conversation (budget.Compteur)."""
 
@@ -889,6 +898,110 @@ def create_app(interview_factory: Callable[[], object] | None = None,
             s.say("youpii", message, apercu=True, choix=radio(s, "btn_emails"))
         else:
             s.say("youpii", message, apercu=True)
+
+    # --- Handoff SSO WordPress -> Youpii ----------------------------------------------------
+    # Les codes sont stockés exclusivement dans Redis (SET NX + GETDEL). Aucun repli mémoire :
+    # plusieurs workers ou redémarrages ne doivent pas permettre de rejouer un code.
+    @app.post("/api/wordpress/sso/issue")
+    async def wordpress_sso_issue(body: WordPressSSOIssue, request: Request):
+        import hashlib
+        import hmac
+        from ..provision import OnlineSite
+
+        if not body.privacy_consent:
+            raise HTTPException(400, "Consentement requis.")
+        if saved is None or not hasattr(saved, "redis"):
+            raise HTTPException(503, "SSO indisponible : stockage Redis requis.")
+        site_id = request.headers.get("x-youpii-site-id", "")
+        timestamp = request.headers.get("x-youpii-timestamp", "")
+        nonce = request.headers.get("x-youpii-nonce", "")
+        signature = request.headers.get("x-youpii-signature", "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", site_id):
+            raise HTTPException(400, "Installation invalide.")
+        if not re.fullmatch(r"[0-9]{10}", timestamp) or abs(time.time() - int(timestamp)) > 60:
+            raise HTTPException(401, "Demande expirée.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,96}", nonce):
+            raise HTTPException(400, "Nonce invalide.")
+
+        state_path = parcours.store(site_id).dir / "en_ligne.json"
+        try:
+            site = OnlineSite.load(state_path)
+        except (OSError, ValueError, TypeError):
+            site = None
+        if not site or "wordpress" not in site.etapes or not site.admin_secret:
+            raise HTTPException(403, "Installation non autorisée.")
+        canonical = f"{timestamp}\n{nonce}\n{site_id}\n{body.wp_user_id}\n{int(body.privacy_consent)}"
+        expected = hmac.new(site.admin_secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            raise HTTPException(401, "Signature invalide.")
+
+        email = comptes.account_of(site_id)
+        if not email or email != site.email_compte or site_id not in (comptes.find(email) or {}).get("sites", []):
+            raise HTTPException(403, "Le site n'est pas associé à un compte vérifié.")
+        if not offre.chat_editable(site_id):
+            raise HTTPException(403, "L'édition assistée par chat n'est pas disponible pour cette formule.")
+        if not config.CHAT_URL.startswith("https://"):
+            raise HTTPException(503, "URL publique du chat non configurée.")
+
+        redis = saved.redis
+        replay_key = "youpii:sso:nonce:" + hashlib.sha256((site_id + ":" + nonce).encode()).hexdigest()
+        code = secrets.token_urlsafe(36)
+        code_key = "youpii:sso:code:" + hashlib.sha256(code.encode()).hexdigest()
+        payload = json.dumps({"site_id": site_id, "email": email, "wp_user_id": body.wp_user_id,
+                              "issued_at": int(time.time()), "consent": POLICY_VERSION})
+        try:
+            if not redis.set(replay_key, "1", ex=120, nx=True):
+                raise HTTPException(409, "Demande déjà utilisée.")
+            if not redis.set(code_key, payload, ex=60, nx=True):
+                raise HTTPException(503, "Impossible de créer le code de connexion.")
+        except HTTPException:
+            raise
+        except Exception as err:  # Redis indisponible : SSO fermé, sans repli mémoire.
+            log.warning("stockage SSO indisponible : %s", type(err).__name__)
+            raise HTTPException(503, "Service de connexion temporairement indisponible.") from None
+        return {"code": code, "expires_in": 60}
+
+    @app.post("/api/wordpress/sso/exchange")
+    def wordpress_sso_exchange(body: WordPressSSOExchange):
+        import hashlib
+        from ..provision import OnlineSite
+
+        if saved is None or not hasattr(saved, "redis"):
+            raise HTTPException(503, "SSO indisponible.")
+        code_key = "youpii:sso:code:" + hashlib.sha256(body.code.encode()).hexdigest()
+        try:
+            raw = saved.redis.getdel(code_key)
+        except Exception as err:  # Redis indisponible : ne jamais accepter sans consommation atomique.
+            log.warning("échange SSO indisponible : %s", type(err).__name__)
+            raise HTTPException(503, "Service de connexion temporairement indisponible.") from None
+        if not raw:
+            raise HTTPException(401, "Code invalide, expiré ou déjà utilisé.")
+        try:
+            payload = json.loads(raw)
+            site_id, email = payload["site_id"], payload["email"]
+            issued_at = int(payload["issued_at"])
+        except (ValueError, TypeError, KeyError):
+            raise HTTPException(401, "Code invalide.") from None
+        if time.time() - issued_at > 60 or payload.get("consent") != POLICY_VERSION:
+            raise HTTPException(401, "Code expiré.")
+        site = OnlineSite.load(parcours.store(site_id).dir / "en_ligne.json")
+        if (not site or "wordpress" not in site.etapes or not site.admin_secret
+                or email != site.email_compte or comptes.account_of(site_id) != email
+                or site_id not in (comptes.find(email) or {}).get("sites", [])
+                or not offre.chat_editable(site_id)):
+            raise HTTPException(403, "Accès au site révoqué ou non autorisé.")
+
+        purge()
+        session = ChatSession(
+            id=secrets.token_urlsafe(24), interview=make_interview(), langue="fr",
+            compte=email, emails_verifies=[email], site_id=site_id,
+            consentement={"version": POLICY_VERSION, "date": time.strftime("%Y-%m-%d %H:%M:%S"),
+                          "source": "wordpress-admin"},
+        )
+        sessions[session.id] = session
+        open_site(session, site_id)
+        session.say("youpii", "Vous êtes connecté depuis l’administration WordPress. Décrivez la modification souhaitée.")
+        return {"id": session.id}
 
     def account_step(s: ChatSession, texte: str) -> None:
         """Vérification du compte avant l'entretien : question, e-mail, code, choix du site."""

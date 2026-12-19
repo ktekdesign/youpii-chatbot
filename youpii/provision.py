@@ -780,6 +780,8 @@ class OnlineSite:
     # Clé partagée avec le thème WordPress : signe les demandes « videz le cache » envoyées
     # quand le client modifie son site dans l'admin.
     purge_secret: str = ""
+    # Clé dédiée au handoff SSO WordPress -> Youpii, distincte de la clé de purge cache.
+    admin_secret: str = ""
     site_id: str = ""
     etapes: list[str] = field(default_factory=list)
 
@@ -1264,10 +1266,17 @@ class Provisioner:
             # Vidage du cache Cloudflare quand le client modifie son site dans l'admin :
             # le thème appelle Youpi (sur le VPS même), avec une signature par clé du site.
             site.purge_secret = site.purge_secret or secrets.token_urlsafe(32)
+            site.admin_secret = site.admin_secret or secrets.token_urlsafe(32)
             purge_url = f"{config.PURGE_URL.rstrip('/')}/api/purge/{site_id_of(site)}" if config.PURGE_URL else ""
             shell.run(f"{wp} option update youpii_purge_url {q(purge_url)} --autoload=no")
             # Clé lue sur l'entrée standard (pas d'argument visible dans la liste des processus).
             shell.run(f"{wp} option update youpii_purge_key --autoload=no", stdin=site.purge_secret)
+            # Secret SSO séparé : authentifie les demandes serveur-à-serveur du plugin admin.
+            shell.run(f"{wp} option update youpii_admin_secret --autoload=no", stdin=site.admin_secret)
+            shell.run(f"{wp} option update youpii_site_id {q(site_id_of(site))} --autoload=no")
+            sso_api_url = f"{config.PURGE_URL.rstrip('/')}/api/wordpress/sso/issue"
+            shell.run(f"{wp} option update youpii_sso_api_url {q(sso_api_url)} --autoload=no")
+            shell.run(f"{wp} option update youpii_chat_url {q(config.CHAT_URL)} --autoload=no")
             # wp-config.php (mot de passe de la base) lisible par le site seul, pas par Apache.
             # Fait par l'utilisateur du site : un lien symbolique posé par le client ne mène nulle part.
             shell.run(f"sudo -u {q(web['system_user'])} -- chmod 600 {q(site_config)}")

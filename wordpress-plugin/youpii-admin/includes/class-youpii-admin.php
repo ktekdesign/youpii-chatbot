@@ -42,6 +42,7 @@ final class Youpii_Admin
         add_action('admin_enqueue_scripts', [$this, 'enqueue_assets']);
         add_action('admin_post_youpii_save_settings', [$this, 'save_settings']);
         add_action('admin_post_youpii_restore_revision', [$this, 'restore_revision']);
+        add_action('admin_post_youpii_sso_start', [$this, 'start_sso']);
         add_action('admin_bar_menu', [$this, 'add_frontend_button'], 90);
         add_action('admin_menu', [$this, 'hide_native_menus_for_customer'], 999);
     }
@@ -316,10 +317,91 @@ final class Youpii_Admin
         $this->guard();
         $this->page_header(__('Assistant Youpii', 'youpii-admin'), __('Modifiez votre site en décrivant simplement ce que vous souhaitez changer.', 'youpii-admin'));
         echo '<section class="youpii-panel youpii-assistant-panel"><span class="dashicons dashicons-format-chat"></span><h2>' . esc_html__('Connexion sécurisée à l’assistant', 'youpii-admin') . '</h2>';
-        echo '<p>' . esc_html__('Le point d’entrée WordPress est prêt, mais le service de transfert d’identité à usage unique n’est pas encore disponible dans le backend Youpii.', 'youpii-admin') . '</p>';
-        echo '<p class="description">' . esc_html__('Pour éviter toute usurpation, cette version ne transmet aucun identifiant de compte, rôle ou site dans une URL et n’ouvre pas de session de chat non authentifiée.', 'youpii-admin') . '</p>';
-        echo '<span class="youpii-status youpii-status-pending">' . esc_html__('Intégration backend requise', 'youpii-admin') . '</span></section>';
+        echo '<p>' . esc_html__('Connectez-vous à Youpii avec votre session WordPress actuelle. Un code signé, à usage unique et valable 60 secondes sera échangé avec le backend.', 'youpii-admin') . '</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="youpii_sso_start">';
+        wp_nonce_field('youpii_sso_start');
+        echo '<p><label><input type="checkbox" name="privacy_consent" value="1" required> ' . esc_html__('J’ai lu la politique de confidentialité Youpii et j’accepte le traitement nécessaire à cette session.', 'youpii-admin') . '</label></p>';
+        echo '<p><button class="button button-primary" type="submit">' . esc_html__('Ouvrir Youpii', 'youpii-admin') . '</button></p></form>';
+        echo '<p class="description">' . esc_html__('Si la connexion échoue, vérifiez que ce site a été provisionné avec la version du backend prenant en charge le SSO.', 'youpii-admin') . '</p></section>';
         $this->page_footer();
+    }
+
+    private function is_valid_sso_api_url(string $url): bool
+    {
+        $scheme = wp_parse_url($url, PHP_URL_SCHEME);
+        $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+        if ($scheme === 'https') {
+            return (bool) wp_http_validate_url($url);
+        }
+
+        // HTTP n'est toléré que pour un appel strictement local au backend du même VPS.
+        return $scheme === 'http' && in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
+            && wp_parse_url($url, PHP_URL_USER) === null
+            && wp_parse_url($url, PHP_URL_PASS) === null
+            && wp_parse_url($url, PHP_URL_QUERY) === null
+            && wp_parse_url($url, PHP_URL_FRAGMENT) === null;
+    }
+
+    public function start_sso(): void
+    {
+        check_admin_referer('youpii_sso_start');
+        $this->guard();
+
+        if (empty($_POST['privacy_consent'])) {
+            wp_die(esc_html__('Le consentement est requis.', 'youpii-admin'), 400);
+        }
+
+        $site_id = (string) get_option('youpii_site_id', '');
+        $secret = (string) get_option('youpii_admin_secret', '');
+        $api_url = (string) get_option('youpii_sso_api_url', '');
+        $chat_url = untrailingslashit((string) get_option('youpii_chat_url', ''));
+        $chat_host = wp_parse_url($chat_url, PHP_URL_HOST);
+
+        if (!preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $site_id)
+            || strlen($secret) < 40
+            || !is_string($api_url)
+            || !$this->is_valid_sso_api_url($api_url)
+            || !wp_http_validate_url($chat_url)
+            || wp_parse_url($chat_url, PHP_URL_SCHEME) !== 'https'
+            || !$chat_host) {
+            wp_die(esc_html__('La connexion sécurisée Youpii n’est pas configurée pour ce site.', 'youpii-admin'), 503);
+        }
+
+        $user_id = get_current_user_id();
+        $timestamp = (string) time();
+        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $consent = '1';
+        $canonical = implode("\n", [$timestamp, $nonce, $site_id, (string) $user_id, $consent]);
+        $signature = hash_hmac('sha256', $canonical, $secret);
+
+        $response = wp_remote_post($api_url, [
+            'timeout' => 10,
+            'redirection' => 0,
+            'sslverify' => true,
+            'headers' => [
+                'Content-Type' => 'application/json',
+                'X-Youpii-Site-Id' => $site_id,
+                'X-Youpii-Timestamp' => $timestamp,
+                'X-Youpii-Nonce' => $nonce,
+                'X-Youpii-Signature' => $signature,
+            ],
+            'body' => wp_json_encode(['wp_user_id' => $user_id, 'privacy_consent' => true]),
+        ]);
+
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            wp_die(esc_html__('Youpii n’a pas pu vérifier cette installation. Réessayez plus tard.', 'youpii-admin'), 502);
+        }
+
+        $payload = json_decode(wp_remote_retrieve_body($response), true);
+        $code = is_array($payload) ? (string) ($payload['code'] ?? '') : '';
+        if (!preg_match('/^[A-Za-z0-9_-]{40,128}$/', $code)) {
+            wp_die(esc_html__('Réponse SSO invalide.', 'youpii-admin'), 502);
+        }
+
+        // Destination construite uniquement depuis une URL HTTPS configurée par le provisioning.
+        $destination = $chat_url . '/#sso=' . rawurlencode($code);
+        wp_redirect($destination, 302, 'Youpii');
+        exit;
     }
 
     public function add_frontend_button(WP_Admin_Bar $bar): void
