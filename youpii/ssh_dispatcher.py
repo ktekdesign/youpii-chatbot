@@ -14,7 +14,7 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_PAYLOAD_BYTES = 64 * 1024
-MAX_SITE_ID_LEN = 64
+MAX_JSON_DEPTH = 8
 
 # Catalogue fermé des opérations (handlers non implémentés pour l'instant)
 OPERATIONS = {
@@ -27,11 +27,11 @@ OPERATIONS = {
     "site.finalize",
 }
 
-# Schémas fermés de params par opération (pour l'instant vides ou minimaux)
+# Schémas fermés de params par opération (pour l'instant vides)
 OPERATION_PARAMS: dict[str, dict[str, type]] = {
     "site.inspect": {},
     "site.prepare": {},
-    "file.write": {},          # à définir strictement plus tard
+    "file.write": {},
     "wordpress.install": {},
     "wordpress.manage": {},
     "theme.install": {},
@@ -49,15 +49,50 @@ def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
     return body
 
 
-def resolve_site(site_id: str, principal: dict[str, Any] | None = None) -> dict[str, Any]:
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """object_pairs_hook qui refuse les clés dupliquées."""
+    seen = set()
+    result = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError("duplicate key")
+        seen.add(key)
+        result[key] = value
+    return result
+
+
+def _check_depth(obj: Any, depth: int = 0) -> None:
+    """Refuse les structures JSON trop profondes."""
+    if depth > MAX_JSON_DEPTH:
+        raise ValueError("max depth exceeded")
+    if isinstance(obj, dict):
+        for v in obj.values():
+            _check_depth(v, depth + 1)
+    elif isinstance(obj, list):
+        for v in obj:
+            _check_depth(v, depth + 1)
+
+
+def resolve_site(site_id: str, principal: dict[str, Any]) -> dict[str, Any]:
     """Résout site_id → contexte serveur.
 
-    Le principal (identité SSH authentifiée) doit être fourni par le contexte serveur,
+    Le principal (identité SSH authentifiée) doit être fourni par le wrapper SSH,
     jamais extrait du JSON client.
+
+    Dépendance bloquante : aucun registre serveur de sites/tenants n'existe encore.
+    Tant que ce registre n'est pas disponible et injecté via le principal,
+    toute résolution est refusée.
     """
-    # TODO: implémenter la lecture du registre serveur + vérification d'appartenance tenant
-    # Pour l'instant, on refuse toujours pour forcer l'implémentation sécurisée.
-    raise PermissionError("resolve_site not implemented — server-side registry required")
+    if not principal or not isinstance(principal, dict):
+        raise PermissionError("missing authenticated principal")
+
+    # TODO: implémenter la lecture du registre serveur à partir des données
+    # réellement disponibles (principal doit contenir tenant_id, sites autorisés, etc.)
+    # Vérifications minimales attendues :
+    # - le site_id appartient au tenant du principal
+    # - le principal a les droits d'écriture sur ce site
+    # - le site n'est pas désactivé
+    raise PermissionError("server-side site registry not available")
 
 
 def _validate_params(operation: str, params: Any) -> str | None:
@@ -65,10 +100,8 @@ def _validate_params(operation: str, params: Any) -> str | None:
     if not isinstance(params, dict):
         return "invalid_params_type"
     schema = OPERATION_PARAMS.get(operation, {})
-    # Rejet des clés inconnues
     if set(params) - set(schema):
         return "unknown_param"
-    # Pour l'instant aucun champ n'est autorisé dans les params
     return None
 
 
@@ -77,43 +110,42 @@ def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> 
     if not isinstance(request, dict):
         return _error("invalid_request")
 
-    # Clés exactes uniquement
     required = {"version", "request_id", "operation", "site_id", "params"}
     if set(request) != required:
         return _error("invalid_schema")
 
-    # version : entier strict
     version = request["version"]
     if type(version) is not int or version != PROTOCOL_VERSION:
         return _error("unsupported_version")
 
-    # request_id : UUID obligatoire
     request_id = request["request_id"]
     if not isinstance(request_id, str) or len(request_id) > 64:
         return _error("invalid_request_id")
     try:
-        uuid.UUID(request_id)
+        parsed = uuid.UUID(request_id)
+        if str(parsed) != request_id.lower():
+            return _error("invalid_request_id")
     except ValueError:
         return _error("invalid_request_id")
 
-    # operation
     operation = request["operation"]
     if not isinstance(operation, str) or operation not in OPERATIONS:
         return _error("unknown_operation", request_id)
 
-    # site_id
     site_id = request["site_id"]
     if not isinstance(site_id, str) or not SITE_ID_RE.fullmatch(site_id):
         return _error("invalid_site_id", request_id)
 
-    # params
     params_err = _validate_params(operation, request["params"])
     if params_err:
         return _error(params_err, request_id)
 
-    # Résolution serveur (principal jamais issu du JSON)
+    # Principal obligatoire et jamais issu du JSON
+    if principal is None:
+        return _error("unauthenticated", request_id)
+
     try:
-        context = resolve_site(site_id, principal)
+        resolve_site(site_id, principal)
     except PermissionError:
         return _error("site_resolution_failed", request_id)
     except Exception:
@@ -127,19 +159,32 @@ def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> 
     }
 
 
+def parse_request(raw: bytes) -> dict[str, Any]:
+    """Parse et valide le payload JSON brut."""
+    if len(raw) > MAX_PAYLOAD_BYTES:
+        raise ValueError("payload_too_large")
+    try:
+        text = raw.decode("utf-8")
+        request = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        _check_depth(request)
+        return request
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as err:
+        raise ValueError("invalid_json") from err
+
+
 def main() -> None:
     try:
         raw = sys.stdin.buffer.read(MAX_PAYLOAD_BYTES + 1)
-        if len(raw) > MAX_PAYLOAD_BYTES:
-            print(json.dumps(_error("payload_too_large")))
-            sys.exit(1)
-        request = json.loads(raw.decode("utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
-        print(json.dumps(_error("invalid_json")))
+        request = parse_request(raw)
+    except ValueError as err:
+        code = str(err) if str(err) in ("payload_too_large", "invalid_json") else "invalid_json"
+        print(json.dumps(_error(code)))
         sys.exit(1)
 
-    # principal doit être injecté par le wrapper SSH, jamais depuis stdin
-    principal = None  # à fournir par le forced-command wrapper
+    # Interface explicite : le principal doit être injecté par le wrapper SSH
+    # (ex. via variable d'environnement contrôlée ou argument séparé).
+    # Tant que cette interface n'existe pas, on refuse.
+    principal = None  # TODO: charger depuis le contexte authentifié du wrapper
     response = handle(request, principal)
     print(json.dumps(response, ensure_ascii=False))
     sys.exit(0 if response.get("success") else 1)
