@@ -7,7 +7,12 @@ require_once dirname(__DIR__, 2) . '/includes/class-youpii-gutenberg-adapter.php
  * Real WordPress REST integration test.
  *
  * Uses the WordPress PHPUnit suite transactional DB and native rest_do_request.
- * Routes are registered on rest_api_init to avoid doing_it_wrong.
+ * Covers:
+ * - Full DB snapshot (posts + postmeta) before/after
+ * - Interception of mutating SQL (INSERT/UPDATE/DELETE/REPLACE)
+ * - Hooks actually executed during the request
+ * - Negative REST permissions (anonymous, subscriber)
+ *
  * No write or publish path is exercised by the adapter.
  */
 
@@ -16,14 +21,18 @@ class RestTransactionalTest extends WP_UnitTestCase
     private int $postId;
     private int $adminId;
 
+    /** @var list<string> */
+    private array $mutatingSql = [];
+
+    /** @var list<string> */
+    private array $executedHooks = [];
+
     public function set_up(): void
     {
         parent::set_up();
 
-        // Register routes the WordPress way (inside rest_api_init).
         add_action('rest_api_init', [Youpii_Gutenberg_Adapter::class, 'register_routes']);
 
-        // Administrator who owns the page, so edit_post succeeds.
         $this->adminId = self::factory()->user->create(['role' => 'administrator']);
         wp_set_current_user($this->adminId);
 
@@ -35,29 +44,35 @@ class RestTransactionalTest extends WP_UnitTestCase
             'post_content' => '<!-- wp:paragraph --><p>hello</p><!-- /wp:paragraph -->',
         ]);
 
-        // Force server build so routes are registered.
         rest_get_server();
+        $this->installInterceptors();
     }
 
-    public function test_native_dispatch_get_does_not_mutate_posts(): void
+    public function tear_down(): void
     {
-        $before = $this->postsSnapshot();
+        remove_filter('query', [$this, 'captureMutatingSql']);
+        parent::tear_down();
+    }
+
+    public function test_native_dispatch_get_full_db_snapshot_and_no_mutating_sql(): void
+    {
+        $before = $this->fullSnapshot();
+        $this->mutatingSql = [];
+        $this->executedHooks = [];
+
         $request = new WP_REST_Request('GET', '/youpii/v1/documents/' . $this->postId);
         $response = rest_do_request($request);
-        $after = $this->postsSnapshot();
 
-        $this->assertSame(
-            200,
-            $response->get_status(),
-            'GET status: ' . wp_json_encode($response->get_data())
-        );
-        $data = $response->get_data();
-        $this->assertSame('wp-' . $this->postId, $data['document_id']);
-        $this->assertSame($before, $after, 'GET mutated the posts table');
+        $after = $this->fullSnapshot();
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame('wp-' . $this->postId, $response->get_data()['document_id']);
+        $this->assertSame($before, $after, 'GET mutated DB (posts or postmeta)');
+        $this->assertSame([], $this->mutatingSql, 'GET emitted mutating SQL: ' . implode('; ', $this->mutatingSql));
         $this->assertNoWriteApiInAdapter();
     }
 
-    public function test_native_dispatch_preview_does_not_mutate_posts(): void
+    public function test_native_dispatch_preview_full_db_snapshot_and_no_mutating_sql(): void
     {
         $blocks = [[
             'blockName' => 'core/paragraph',
@@ -66,24 +81,60 @@ class RestTransactionalTest extends WP_UnitTestCase
             'innerHTML' => '<p>preview</p>',
             'innerContent' => ['<p>preview</p>'],
         ]];
-        $before = $this->postsSnapshot();
+        $before = $this->fullSnapshot();
+        $this->mutatingSql = [];
+        $this->executedHooks = [];
+
         $request = new WP_REST_Request(
             'POST',
             '/youpii/v1/documents/' . $this->postId . '/serialize-preview'
         );
         $request->set_body_params(['blocks' => $blocks]);
         $response = rest_do_request($request);
-        $after = $this->postsSnapshot();
 
-        $this->assertSame(
-            200,
-            $response->get_status(),
-            'preview status: ' . wp_json_encode($response->get_data())
-        );
-        $data = $response->get_data();
-        $this->assertFalse($data['persisted']);
-        $this->assertSame($before, $after, 'serialize-preview mutated the posts table');
-        $this->assertNoWriteApiInAdapter();
+        $after = $this->fullSnapshot();
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertFalse($response->get_data()['persisted']);
+        $this->assertSame($before, $after, 'preview mutated DB');
+        $this->assertSame([], $this->mutatingSql, 'preview emitted mutating SQL');
+    }
+
+    public function test_negative_permissions_anonymous_and_subscriber(): void
+    {
+        // Anonymous
+        wp_set_current_user(0);
+        $request = new WP_REST_Request('GET', '/youpii/v1/documents/' . $this->postId);
+        $response = rest_do_request($request);
+        $this->assertContains($response->get_status(), [401, 403], 'anonymous must be rejected');
+
+        // Subscriber (cannot edit others' pages)
+        $sub = self::factory()->user->create(['role' => 'subscriber']);
+        wp_set_current_user($sub);
+        $response = rest_do_request($request);
+        $this->assertSame(403, $response->get_status(), 'subscriber must be forbidden');
+
+        // Missing post
+        wp_set_current_user($this->adminId);
+        $missing = new WP_REST_Request('GET', '/youpii/v1/documents/999999');
+        $response = rest_do_request($missing);
+        $this->assertSame(404, $response->get_status(), 'missing post must be 404');
+    }
+
+    public function test_executed_hooks_contain_no_write_hooks(): void
+    {
+        $this->executedHooks = [];
+        $request = new WP_REST_Request('GET', '/youpii/v1/documents/' . $this->postId);
+        rest_do_request($request);
+
+        $writeHooks = [
+            'save_post', 'wp_insert_post', 'publish_post', 'publish_page',
+            'transition_post_status', 'wp_after_insert_post',
+            'updated_post_meta', 'added_post_meta', 'deleted_post_meta',
+        ];
+        foreach ($writeHooks as $hook) {
+            $this->assertNotContains($hook, $this->executedHooks, "Write hook executed: $hook");
+        }
     }
 
     public function test_automated_write_audit(): void
@@ -112,21 +163,48 @@ class RestTransactionalTest extends WP_UnitTestCase
                 }
             }
         }
-
-        // Also confirm the adapter source itself contains no write API.
         $this->assertNoWriteApiInAdapter();
     }
 
-    private function postsSnapshot(): array
+    public function captureMutatingSql(string $sql): string
+    {
+        $trimmed = ltrim($sql);
+        if (preg_match('/^(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE)\b/i', $trimmed)) {
+            // Ignore the test suite's own bookkeeping if any; record everything else.
+            $this->mutatingSql[] = substr($trimmed, 0, 120);
+        }
+        return $sql;
+    }
+
+    private function installInterceptors(): void
+    {
+        add_filter('query', [$this, 'captureMutatingSql']);
+
+        // Record every hook that fires.
+        add_action('all', function ($hook) {
+            $this->executedHooks[] = (string) $hook;
+        }, 1);
+    }
+
+    private function fullSnapshot(): array
     {
         global $wpdb;
-        return $wpdb->get_results(
+        $posts = $wpdb->get_results(
             $wpdb->prepare(
-                "SELECT ID, post_title, post_content, post_status, post_modified_gmt FROM {$wpdb->posts} WHERE ID = %d",
+                "SELECT ID, post_title, post_content, post_status, post_modified_gmt, post_author
+                 FROM {$wpdb->posts} WHERE ID = %d",
                 $this->postId
             ),
             ARRAY_A
         );
+        $meta = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id",
+                $this->postId
+            ),
+            ARRAY_A
+        );
+        return ['posts' => $posts, 'meta' => $meta];
     }
 
     private function assertNoWriteApiInAdapter(): void
