@@ -164,13 +164,37 @@ def test_e2e_cutover_on_dispatcher_isolates_clients(isolated_registry, tmp_path)
     cross_b = handle(_req("10"), principal=principal_b)
     assert cross_b["error"] == "site_resolution_failed"
 
-    # Site autorisé : toujours bloqué par resolve_site fail-closed (unix_map non consommé).
+    # Site autorisé : gate resolve_site OFF par défaut → fail-closed malgré unix_map.
+    assert principal_a.unix_user_for("10") == "web10"
     own = handle(_req("10"), principal=principal_a)
     assert own["error"] == "site_resolution_failed"
     with pytest.raises(PermissionError, match="server-side site registry not available"):
         resolve_site("10", principal_a)
     with pytest.raises(PermissionError, match="site not authorized"):
         resolve_site("20", principal_a)
+
+
+def test_e2e_cutover_on_resolve_gate_allows_own_site(isolated_registry, tmp_path, monkeypatch):
+    """Cutover + gate resolve_site : site.inspect OK pour site propre, refuse cross."""
+    flag = tmp_path / "use-ssh-dispatcher"
+    flag.write_text("", encoding="utf-8")
+    assert select_forced_backend("key-a", flag_path=flag, env_file=tmp_path / "e") == BACKEND_DISPATCHER
+
+    gate = tmp_path / "allow-resolve-site"
+    gate.write_text("", encoding="utf-8")
+    monkeypatch.setattr("youpii.ssh_dispatcher.RESOLVE_SITE_GATE_PATH", gate)
+
+    principal_a = principal_from_entry("key-a", isolated_registry["key-a"])
+    principal_b = principal_from_entry("key-b", isolated_registry["key-b"])
+
+    ok = handle(_req("10"), principal=principal_a)
+    assert ok["success"] is True
+    assert ok["unix_user"] == "web10"
+
+    cross = handle(_req("20"), principal=principal_a)
+    assert cross["error"] == "site_resolution_failed"
+    cross_b = handle(_req("10"), principal=principal_b)
+    assert cross_b["error"] == "site_resolution_failed"
 
 
 def test_e2e_cutover_on_without_key_id_stays_legacy(isolated_registry, tmp_path):

@@ -48,7 +48,8 @@ def test_inter_tenant_access_blocked():
     assert result["error"] == "site_resolution_failed"
 
 
-def test_valid_principal_still_blocked_by_missing_registry():
+def test_valid_principal_still_blocked_without_resolve_gate():
+    """Gate OFF : même Principal autorisé → site_resolution_failed."""
     req = _valid_base()
     result = handle(req, principal=_principal())
     assert result["error"] == "site_resolution_failed"

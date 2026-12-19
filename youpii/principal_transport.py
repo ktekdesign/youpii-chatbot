@@ -26,7 +26,7 @@ import stat
 import secrets
 from typing import Any
 
-from .ssh_dispatcher import Principal, SITE_ID_RE
+from .ssh_dispatcher import Principal, SITE_ID_RE, parse_unix_map
 
 PRINCIPAL_DIR = "/run/youpii/principals"
 
@@ -152,10 +152,22 @@ def read_principal_once(session_id: str) -> Principal | None:
                 return None
             if not (isinstance(sites, list) and sites and all(isinstance(s, str) and SITE_ID_RE.fullmatch(s) for s in sites)):
                 return None
+            allowed = frozenset(sites)
+            raw_map = data.get("unix_map")
+            if raw_map is None:
+                # Ancien payload sans unix_map : Principal utilisable pour auth,
+                # mais resolve_site restera fail-closed (entrée manquante).
+                unix_map: frozenset[tuple[str, str]] = frozenset()
+            else:
+                try:
+                    unix_map = parse_unix_map(raw_map, allowed)
+                except ValueError:
+                    return None
             return Principal(
                 ssh_key_fingerprint=fp,
                 tenant_id=tenant,
-                allowed_site_ids=frozenset(sites),
+                allowed_site_ids=allowed,
+                unix_map=unix_map,
             )
         finally:
             os.close(fd)
@@ -190,6 +202,10 @@ def write_principal_for_session(session_id: str, principal: Principal) -> bool:
                 "ssh_key_fp": principal.ssh_key_fingerprint,
                 "tenant_id": principal.tenant_id,
                 "allowed_sites": sorted(principal.allowed_site_ids),
+                "unix_map": {
+                    sid: user
+                    for sid, user in sorted(principal.unix_map, key=lambda p: p[0])
+                },
             }).encode("utf-8")
             if not _write_all(fd, payload):
                 return False

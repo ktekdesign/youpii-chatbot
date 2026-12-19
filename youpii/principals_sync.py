@@ -5,7 +5,8 @@ Pont d'autorité (key-id n'est pas un champ natif ISPConfig) :
   (primary_id=-1 = liste, convention remote API ISPConfig 3.x pour la même
   méthode ; pas d'endpoint inventé).
 - allowed_sites = domain_id ISPConfig (chaîne) ; unix_map = domain_id → system_user.
-  resolve_site() ne consomme PAS encore unix_map (fail-closed volontaire).
+  resolve_site() consomme unix_map seulement si gate staging
+  /etc/youpii/allow-resolve-site est présent (sinon fail-closed).
 
 Multi-client (Option 2, désignée opérateur) :
 - Source réelle : /etc/youpii/keyid-client.map (0600 root) — format key-id:client_id.
@@ -352,7 +353,7 @@ def build_registry_from_domains(
         # Une clé d'automatisation Youpi : tenant = key-id (pas un client ISPConfig).
         "tenant_id": key_id,
         "allowed_sites": allowed_sites,
-        # Présent pour un futur resolve_site ; NON consommé tant que fail-closed.
+        # Consommé par resolve_site uniquement si /etc/youpii/allow-resolve-site.
         "unix_map": {sid: unix_map[sid] for sid in allowed_sites},
     }
     fp = (ssh_key_fp or key_id).strip()
