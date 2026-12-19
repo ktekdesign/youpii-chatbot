@@ -21,9 +21,8 @@ cleanup() {
 trap cleanup EXIT
 
 # The image runs as uid 10001 and must be able to write only to its data volume.
-sudo chown 10001:10001 "$DATA_DIR"
-sudo chmod 0700 "$DATA_DIR"
-sudo chmod 0700 "$SECRETS_DIR"
+sudo chown 10001:10001 "$DATA_DIR" "$SECRETS_DIR"
+sudo chmod 0700 "$DATA_DIR" "$SECRETS_DIR"
 
 docker run --detach \
   --name "$CONTAINER" \
