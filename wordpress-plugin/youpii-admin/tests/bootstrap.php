@@ -2,12 +2,16 @@
 /**
  * Minimal bootstrap for ValidateBlocksBoundaryTest.
  *
- * Provides the WP_Error class and loads the adapter.
- * Sufficient for testing the pure validation logic of validate_blocks().
- * Does not boot WordPress and does not enable any write path.
+ * Defines ABSPATH (required by the adapter guard), provides WP_Error,
+ * and loads the adapter. Does not boot WordPress and enables no write path.
  */
 
 declare(strict_types=1);
+
+// Adapter exits if ABSPATH is not defined.
+if (!defined('ABSPATH')) {
+    define('ABSPATH', __DIR__ . '/');
+}
 
 if (!class_exists('WP_Error')) {
     class WP_Error
@@ -37,7 +41,6 @@ if (!function_exists('is_wp_error')) {
     }
 }
 
-// Load the adapter (path relative to this bootstrap when run from repo root)
 $adapter = __DIR__ . '/../includes/class-youpii-gutenberg-adapter.php';
 if (!is_file($adapter)) {
     $adapter = dirname(__DIR__, 2) . '/wordpress-plugin/youpii-admin/includes/class-youpii-gutenberg-adapter.php';
