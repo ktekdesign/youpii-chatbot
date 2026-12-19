@@ -148,3 +148,20 @@ def test_wordpress_sso_rejects_expired_signature(sso_site):
         json={"wp_user_id": 7, "privacy_consent": True},
         headers=headers,
     ).status_code == 401
+
+
+
+def test_wordpress_sso_rechecks_plan_eligibility_at_exchange(sso_site, monkeypatch):
+    site_id, _email, secret = sso_site
+    client = TestClient(create_app(interview_factory=lambda: object(), store=FakeStore()))
+    issued = client.post(
+        "/api/wordpress/sso/issue",
+        json={"wp_user_id": 7, "privacy_consent": True},
+        headers=signed_headers(site_id, secret),
+    )
+    assert issued.status_code == 200
+
+    monkeypatch.setattr(offre, "chat_editable", lambda _site_id: False)
+    code = issued.json()["code"]
+    assert client.post("/api/wordpress/sso/exchange", json={"code": code}).status_code == 403
+    assert client.post("/api/wordpress/sso/exchange", json={"code": code}).status_code == 401
