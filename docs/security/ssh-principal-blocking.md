@@ -1,7 +1,7 @@
 # Socle transport Principal SSH — clôture formelle
 
 **Branche :** `security/ssh-command-dispatcher-p0`  
-**Statut :** composant isolé clôturé. `resolve_site()` fail-closed. Aucun handler métier.
+**Statut :** composant isolé clôturé. `resolve_site()` fail-closed. Aucun handler métier. Aucun registre fictif.
 
 ## Cohérence code / documentation
 
@@ -15,27 +15,28 @@
 - Le wrapper ne transmet pas de Principal au dispatcher.
 - Aucun mapping clé SSH → tenant → sites n'existe.
 
-## Checklist d'intégration finalisée
+## Prérequis d'intégration (source d'autorité réelle)
 
-### 1. Provenance du key-id
-- [ ] Chaque clé dans `authorized_keys` a un `command=` unique fournissant un key-id statique.
-- [ ] Le key-id est fourni exclusivement par OpenSSH via `command=`, jamais par le client.
-- [ ] Test négatif : un client ne peut pas forger ou modifier le key-id.
+Pour lever le blocage, une source d'autorité réelle (non inventée) doit fournir :
 
-### 2. Source root-only et validation du mapping
-- [ ] Une source root-only (fichier 0600 ou socket) mappe key-id → tenant + sites.
-- [ ] La source valide le mapping avant de le fournir au wrapper.
-- [ ] Test négatif : key-id inconnu, tenant désactivé ou site non autorisé → refus.
+1. **Provenance du key-id**  
+   Chaque clé dans `authorized_keys` doit avoir un `command=` unique fournissant un key-id statique, exclusivement via OpenSSH.
 
-### 3. Liaison session / Principal et critères de refus
-- [ ] Le wrapper écrit le Principal lié au session ID après authentification.
-- [ ] Le dispatcher refuse si le session ID ne correspond pas au Principal lu.
-- [ ] Test d'intégration bout-en-bout : key-id valide + session correcte → autorisation ; session incorrecte ou Principal absent → refus.
+2. **Source root-only authoritative**  
+   Une source existante et root-only (fichier 0600 ou socket) doit mapper key-id → tenant + sites. La source doit valider le mapping avant de le fournir.
+
+3. **Liaison session / Principal**  
+   Le wrapper doit écrire le Principal lié au session ID après authentification. Le dispatcher doit refuser si le session ID ne correspond pas.
+
+## Critères de refus
+
+- key-id inconnu, tenant désactivé ou site non autorisé → refus.
+- Session incorrecte ou Principal absent → refus.
 
 ## Preuves manquantes
 
-- Aucune preuve d'existence d'une source root-only key-id → tenant.
-- Aucune preuve que `command=` par clé est configuré.
+- Aucune source d'autorité réelle key-id → tenant n'existe dans le code ou la configuration actuelle.
+- Aucun `command=` par clé n'est configuré.
 - Aucun test d'intégration bout-en-bout n'existe.
 
 Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
