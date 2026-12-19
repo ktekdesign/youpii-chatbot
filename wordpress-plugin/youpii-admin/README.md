@@ -12,12 +12,20 @@ Plugin WordPress indépendant du thème pour fournir une interface simplifiée a
 - Entrée « Modifier avec Youpii » dans la barre d'administration du site, uniquement pour un utilisateur connecté avec la capacité dédiée.
 - Navigation d'administration simplifiée pour les rôles client non administrateurs.
 
-## Installation
+## Installation et mises à jour
 
-1. Compresser le dossier `youpii-admin` en ZIP ou le copier dans `wp-content/plugins/`.
-2. Activer « Youpii — Administration du site » dans Extensions.
-3. La capacité `manage_youpii_site` est attribuée aux rôles WordPress `administrator` et `editor` à l'activation.
-4. Ouvrir « Mon site » dans l'administration.
+Le provisioning Youpii installe et active automatiquement ce plugin sur chaque site WordPress créé ou reprovisionné :
+
+1. Le backend construit un ZIP déterministe à partir de `wordpress-plugin/youpii-admin/` et calcule son empreinte SHA-256.
+2. L'archive est transférée temporairement dans `/tmp` sur le VPS, puis attribuée à l'utilisateur du site.
+3. WP-CLI installe ou remplace le plugin avec `--force --activate`, sous l'identité Unix du site.
+4. Le provisioning vérifie ensuite que `youpii-admin` est actif et supprime l'archive temporaire.
+
+La même opération est rejouée à chaque exécution de `youpii mettre-en-ligne <site>` : elle met donc à jour le plugin des sites existants sans intervention manuelle. En cas d'échec de l'installation ou de l'activation, le provisioning échoue au lieu de déclarer le site prêt.
+
+La capacité `manage_youpii_site` est attribuée aux rôles WordPress `administrator` et `editor` par le hook d'activation du plugin. Ouvrir ensuite « Mon site » dans l'administration.
+
+L'actualisation du plugin ne met pas à jour le cœur WordPress, les thèmes ou les autres extensions.
 
 ## Limites connues — intégration en cours
 

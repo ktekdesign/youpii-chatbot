@@ -25,9 +25,10 @@ _ROOT_SEGMENTS = [re.compile(x) for x in (
     rf"test -f {_SITE_DIR}/(private|web)/wp-config\.php",
     r"test -f /[A-Za-z0-9._/-]+/current(-pilote)?/wp-load\.php",
     rf"mkdir -p {_SITE_DIR}/tmp",
-    rf"chown web\d+:client\d+ ({_SITE_DIR}/tmp|/tmp/youpii-theme-[0-9a-f]+\.zip)",
+    rf"chown web\d+:client\d+ ({_SITE_DIR}/tmp|/tmp/youpii-theme-[0-9a-f]+\.zip|/tmp/youpii-admin-[0-9a-f]{16}\.zip)",
     rf"rm -f ({_SITE_DIR}/web/(index|standard_index)\.html ?)+",
     r"rm -f /tmp/youpii-theme-[0-9a-f]+\.zip",
+    r"rm -f /tmp/youpii-admin-[0-9a-f]{16}\.zip",
     r"true",
 )]
 _WHOLE_COMMANDS = [re.compile(x, re.S) for x in (

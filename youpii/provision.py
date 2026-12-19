@@ -12,6 +12,7 @@ Réglages : voir `ProvisionConfig.from_env` (variables d'environnement, jamais d
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -19,8 +20,10 @@ import re
 import secrets
 import shlex
 import string
+import tempfile
 import time
 import unicodedata
+import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
@@ -134,6 +137,49 @@ def redact(command: str) -> str:
 def password(length: int = 20) -> str:
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(length))
+
+
+def build_admin_plugin_archive(destination: Path) -> tuple[str, str]:
+    """Construit un ZIP déterministe du plugin embarqué et renvoie (version, SHA-256)."""
+    source = Path(__file__).resolve().parent.parent / "wordpress-plugin" / "youpii-admin"
+    entrypoint = source / "youpii-admin.php"
+    if not source.is_dir() or source.is_symlink() or not entrypoint.is_file() or entrypoint.is_symlink():
+        raise ProvisionError("Sources du plugin WordPress Youpii absentes ou invalides.")
+
+    header = entrypoint.read_text(encoding="utf-8")
+    header_version = re.search(r"^\s*\*\s*Version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", header, re.M)
+    constant_version = re.search(
+        r"define\(['\"]YOUPII_ADMIN_VERSION['\"]\s*,\s*['\"]([0-9]+\.[0-9]+\.[0-9]+)['\"]\)",
+        header,
+    )
+    if not header_version or not constant_version or header_version.group(1) != constant_version.group(1):
+        raise ProvisionError("Version du plugin WordPress absente ou incohérente.")
+
+    payload = []
+    total_size = 0
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink():
+            raise ProvisionError(f"Le plugin WordPress contient un lien symbolique interdit : {path.name}")
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ProvisionError("Chemin invalide dans le plugin WordPress.")
+        total_size += path.stat().st_size
+        if total_size > 5 * 1024 * 1024:
+            raise ProvisionError("Le plugin WordPress dépasse la taille maximale de 5 Mio.")
+        payload.append((path, (Path("youpii-admin") / relative).as_posix()))
+
+    destination = Path(destination)
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path, archive_name in payload:
+            info = zipfile.ZipInfo(archive_name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, path.read_bytes())
+
+    digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+    return header_version.group(1), digest
 
 
 # --- Cloudflare -----------------------------------------------------------------------
@@ -1263,6 +1309,29 @@ class Provisioner:
             remote_zip = f"/tmp/youpii-theme-{secrets.token_hex(4)}.zip"
             shell.upload(theme_zip, remote_zip)
             shell.run(f"chown {q(owner)} {remote_zip} && {wp} theme install {remote_zip} --force --activate; rm -f {remote_zip}")
+            # Le plugin d'administration est livré avec le backend : paquet déterministe,
+            # transfert temporaire, installation WP-CLI sous l'identité du site et vérification.
+            with tempfile.TemporaryDirectory(prefix="youpii-admin-plugin-") as temp_dir:
+                plugin_zip = Path(temp_dir) / "youpii-admin.zip"
+                plugin_version, plugin_digest = build_admin_plugin_archive(plugin_zip)
+                remote_plugin = f"/tmp/youpii-admin-{plugin_digest[:16]}.zip"
+                try:
+                    shell.upload(str(plugin_zip), remote_plugin)
+                    shell.run(f"chown {q(owner)} {q(remote_plugin)}")
+                    shell.run(f"{wp} plugin install {q(remote_plugin)} --force --activate", timeout=300)
+                    shell.run(f"{wp} plugin is-active youpii-admin", timeout=60)
+                    log.info("Plugin Youpii admin %s installé/actualisé pour %s (sha256=%s)",
+                             plugin_version, site.url, plugin_digest)
+                except ProvisionError as err:
+                    raise ProvisionError(
+                        f"Installation/mise à jour du plugin Youpii admin impossible pour {site.url} : {err}"
+                    ) from err
+                finally:
+                    try:
+                        shell.run(f"rm -f {q(remote_plugin)}")
+                    except ProvisionError:
+                        log.exception("Impossible de supprimer l'archive temporaire du plugin Youpii admin (%s)",
+                                      remote_plugin)
             # Vidage du cache Cloudflare quand le client modifie son site dans l'admin :
             # le thème appelle Youpi (sur le VPS même), avec une signature par clé du site.
             site.purge_secret = site.purge_secret or secrets.token_urlsafe(32)
