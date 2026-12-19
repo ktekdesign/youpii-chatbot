@@ -8,7 +8,6 @@ final class Youpii_Admin
 {
     private const CAPABILITY = 'manage_youpii_site';
     private const MENU_SLUG = 'youpii-admin';
-    private const OPTION_GROUP = 'youpii_admin_settings';
 
     private static ?self $instance = null;
 
@@ -44,7 +43,7 @@ final class Youpii_Admin
         add_action('admin_post_youpii_save_settings', [$this, 'save_settings']);
         add_action('admin_post_youpii_restore_revision', [$this, 'restore_revision']);
         add_action('admin_bar_menu', [$this, 'add_frontend_button'], 90);
-        add_action('admin_head', [$this, 'hide_native_menus_for_customer']);
+        add_action('admin_menu', [$this, 'hide_native_menus_for_customer'], 999);
     }
 
     public function register_menus(): void
