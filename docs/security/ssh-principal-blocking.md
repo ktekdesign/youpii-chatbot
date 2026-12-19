@@ -3,16 +3,17 @@
 **Branche :** `security/ssh-command-dispatcher-p0`  
 **Statut :** composant isolé clôturé. `resolve_site()` fail-closed. Aucun handler métier. Aucun registre fictif.
 
+## Constats VPS live (2026-12-19)
+
+- Ancien chemin actif : `youpi-ssh-garde` → `garde_ssh.py`.
+- Pas de `--key-id`.
+- `dispatcher` et `principal_transport` absents du VPS.
+- `/run/youpii/principals` absent.
+- Aucune map key-id → tenant.
+
 ## Recherche de source d'autorité
 
-Recherche effectuée dans le code et les configurations existantes (authorized_keys, ISPConfig, fichiers root).  
-**Aucune source d'autorité réelle key-id / fingerprint → tenant → sites n'a été trouvée.**
-
-## Cohérence code / documentation
-
-- Code : transport implémenté, non connecté au dispatcher.
-- Documentation : état actuel et limites alignés avec le code.
-- Tests : 21/21 passent.
+Aucune source d'autorité réelle key-id / fingerprint → tenant → sites n'a été trouvée.
 
 ## État actuel
 
@@ -20,25 +21,20 @@ Recherche effectuée dans le code et les configurations existantes (authorized_k
 - Le wrapper ne transmet pas de Principal au dispatcher.
 - Aucun mapping clé SSH → tenant → sites n'existe.
 
-## Prérequis non satisfaits
+## Plan après désignation d'une source root-only réelle
 
-1. **Provenance du key-id** : aucun `command=` distinct par clé.
-2. **Source root-only authoritative** : aucune source existante.
-3. **Liaison session / Principal** : non connectée.
+1. Déployer transport + dispatcher.
+2. Parser `--key-id` dans le wrapper.
+3. Write/read Principal via le transport.
+4. `resolve_site()` via le registre réel (ex. web_domain site→Unix seulement si choisi).
+5. Mettre à jour `authorized_keys` avec `command=…--key-id`.
 
-## Préparation E2E (sans lever fail-closed)
-
-Structure préparée pour une intégration future :
-- Le transport accepte un Principal uniquement s'il est écrit par le wrapper root.
-- `resolve_site()` refuse systématiquement tant qu'aucune source d'autorité n'est injectée.
-- Aucun test E2E n'est exécutable sans la source réelle.
-
-**Aucune validation PASS ne sera annoncée tant que la source d'autorité réelle n'existe pas et que des tests E2E reproductibles n'ont pas été exécutés.**
+**Ne pas lever fail-closed ni neutraliser `garde_ssh` avant E2E staging PASS.**
 
 ## Limites restantes
 
 - Processus root concurrent peut substituer le fichier.
 - Absence de source authoritative.
-- Transport non connecté.
+- Transport non connecté sur le VPS.
 
 **BLOCK** pour merge et production.
