@@ -15,28 +15,28 @@
 - Le wrapper ne transmet pas de Principal au dispatcher.
 - Aucun mapping clé SSH → tenant → sites n'existe.
 
-## Checklist d'intégration (critères vérifiables)
+## Checklist d'intégration finalisée
 
-### 1. `command=` distinct par clé
+### 1. Provenance du key-id
 - [ ] Chaque clé dans `authorized_keys` a un `command=` unique fournissant un key-id statique.
-- [ ] Le key-id n'est pas dérivable de `SSH_ORIGINAL_COMMAND` ni de variables client.
-- [ ] Test négatif : un client ne peut pas forger un key-id différent.
+- [ ] Le key-id est fourni exclusivement par OpenSSH via `command=`, jamais par le client.
+- [ ] Test négatif : un client ne peut pas forger ou modifier le key-id.
 
-### 2. Source root-only key-id → tenant + sites
-- [ ] Une source existante (fichier root-only ou socket) mappe key-id → tenant + sites.
-- [ ] La source n'est pas écrivable par un utilisateur non root.
-- [ ] Test négatif : un key-id inconnu ou d'un autre tenant est rejeté.
+### 2. Source root-only et validation du mapping
+- [ ] Une source root-only (fichier 0600 ou socket) mappe key-id → tenant + sites.
+- [ ] La source valide le mapping avant de le fournir au wrapper.
+- [ ] Test négatif : key-id inconnu, tenant désactivé ou site non autorisé → refus.
 
-### 3. Transmission authentifiée du Principal
-- [ ] Le wrapper écrit le Principal via le transport après authentification OpenSSH.
-- [ ] Le dispatcher lit le Principal une seule fois et le supprime.
-- [ ] Test d'intégration : session ID + Principal corrects → résolution autorisée ; session incorrecte → refus.
+### 3. Liaison session / Principal et critères de refus
+- [ ] Le wrapper écrit le Principal lié au session ID après authentification.
+- [ ] Le dispatcher refuse si le session ID ne correspond pas au Principal lu.
+- [ ] Test d'intégration bout-en-bout : key-id valide + session correcte → autorisation ; session incorrecte ou Principal absent → refus.
 
 ## Preuves manquantes
 
 - Aucune preuve d'existence d'une source root-only key-id → tenant.
-- Aucune preuve que `command=` par clé est déjà configuré.
-- Aucun test d'intégration bout-en-bout key-id / Principal / session n'existe encore.
+- Aucune preuve que `command=` par clé est configuré.
+- Aucun test d'intégration bout-en-bout n'existe.
 
 Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
 
