@@ -18,6 +18,7 @@ DOCUMENT_SCHEMA_VERSION = "1.0"
 MAX_DOCUMENT_NODES = 500
 MAX_DOCUMENT_DEPTH = 32
 MAX_GUTENBERG_HTML_LENGTH = 1_000_000
+MAX_DOCUMENT_SERIALIZED_BYTES = 5_000_000
 NODE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -185,9 +186,23 @@ class Document(StrictModel):
             if isinstance(node, ContainerNode):
                 for child in node.children:
                     visit(child, depth + 1)
+            elif isinstance(node, GutenbergNode):
+                visit_raw(node.raw, depth + 1)
+
+        def visit_raw(block: GutenbergRawBlock, depth: int) -> None:
+            nonlocal count
+            count += 1
+            if count > MAX_DOCUMENT_NODES:
+                raise ValueError(f"document exceeds {MAX_DOCUMENT_NODES} nodes")
+            if depth > MAX_DOCUMENT_DEPTH:
+                raise ValueError(f"document exceeds maximum nesting depth {MAX_DOCUMENT_DEPTH}")
+            for child in block.innerBlocks:
+                visit_raw(child, depth + 1)
 
         for item in self.nodes:
             visit(item, 1)
+        if len(self.model_dump_json().encode("utf-8")) > MAX_DOCUMENT_SERIALIZED_BYTES:
+            raise ValueError(f"document exceeds {MAX_DOCUMENT_SERIALIZED_BYTES} serialized bytes")
         return self
 
 
