@@ -1,0 +1,33 @@
+name: Gutenberg bridge (read-only)
+
+on:
+  push:
+    branches: [feature/gutenberg-bridge-readonly-v1, main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install package
+        run: pip install -e . pytest
+      - name: Run Python bridge tests
+        run: pytest tests/test_gutenberg_bridge.py -q
+
+  php-validate-blocks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: phpunit
+      - name: Run validate_blocks boundary tests
+        run: |
+          phpunit \
+            --bootstrap wordpress-plugin/youpii-admin/tests/bootstrap.php \
+            wordpress-plugin/youpii-admin/tests/ValidateBlocksBoundaryTest.php
