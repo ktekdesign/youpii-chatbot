@@ -93,10 +93,36 @@ def test_site_inspect_success_after_resolve(tmp_path, monkeypatch):
     assert "error" not in result
 
 
-def test_other_ops_still_not_implemented_after_resolve(tmp_path, monkeypatch):
+def test_site_prepare_success_authorized(tmp_path, monkeypatch):
+    """Second business handler: authorized site succeeds behind the same gates."""
     _enable_gate(tmp_path, monkeypatch)
     p = _principal(sites={"2"}, unix_map={("2", "web2")})
     result = handle(_req("2", operation="site.prepare"), principal=p)
+    assert result["success"] is True
+    assert result["site_id"] == "2"
+    assert result["unix_user"] == "web2"
+    assert result["prepared"] is True
+    assert "error" not in result
+
+
+def test_site_prepare_refuses_cross_tenant(tmp_path, monkeypatch):
+    _enable_gate(tmp_path, monkeypatch)
+    p = _principal(sites={"2"}, unix_map={("2", "web2")})
+    result = handle(_req("3", operation="site.prepare"), principal=p)
+    assert result["success"] is False
+    assert result["error"] == "site_resolution_failed"
+
+
+def test_site_prepare_unauthenticated(tmp_path, monkeypatch):
+    _enable_gate(tmp_path, monkeypatch)
+    result = handle(_req("2", operation="site.prepare"), principal=None)
+    assert result["error"] == "unauthenticated"
+
+
+def test_other_ops_still_not_implemented_after_resolve(tmp_path, monkeypatch):
+    _enable_gate(tmp_path, monkeypatch)
+    p = _principal(sites={"2"}, unix_map={("2", "web2")})
+    result = handle(_req("2", operation="file.write"), principal=p)
     assert result["error"] == "not_implemented"
 
 
@@ -110,6 +136,8 @@ def test_deny_unauthorized_site(tmp_path, monkeypatch):
         resolve_site("3", p)
     result = handle(_req("3"), principal=p)
     assert result["error"] == "site_resolution_failed"
+    prepare_cross = handle(_req("3", operation="site.prepare"), principal=p)
+    assert prepare_cross["error"] == "site_resolution_failed"
 
 
 def test_deny_missing_unix_map_entry(tmp_path, monkeypatch):

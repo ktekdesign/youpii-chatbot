@@ -235,13 +235,24 @@ def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[
     except Exception:
         return _error("site_resolution_failed", request_id)
 
-    # Handler minimal : prouve la résolution ; autres ops restent not_implemented.
+    # Handlers métier minimaux derrière resolve_site (gates inchangés).
+    # site.inspect : preuve de résolution (site_id + unix_user).
+    # site.prepare : 2e handler — même autorité ; marque préparation sans FS/shell.
     if operation == "site.inspect":
         return {
             "success": True,
             "request_id": request_id,
             "site_id": site["site_id"],
             "unix_user": site["unix_user"],
+        }
+
+    if operation == "site.prepare":
+        return {
+            "success": True,
+            "request_id": request_id,
+            "site_id": site["site_id"],
+            "unix_user": site["unix_user"],
+            "prepared": True,
         }
 
     return {
