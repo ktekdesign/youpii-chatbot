@@ -1,4 +1,4 @@
-"""Tests adversariaux du transport de Principal (dirfd + parents)."""
+"""Tests adversariaux du transport de Principal."""
 
 from __future__ import annotations
 
@@ -46,7 +46,17 @@ def test_dir_rejects_special_bits(tmp_path, monkeypatch):
     principals = parent / "principals"
     principals.mkdir()
     os.chmod(parent, 0o700)
-    os.chmod(principals, 0o700 | stat.S_ISUID)  # bit spécial
+    os.chmod(principals, 0o700 | stat.S_ISUID)
     monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
     monkeypatch.setattr("os.geteuid", lambda: 0)
     assert not write_principal_for_session(generate_session_id(), _p())
+
+
+def test_permission_failure_returns_none(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    # Pas de fichier → None
+    assert read_principal_once(generate_session_id()) is None
