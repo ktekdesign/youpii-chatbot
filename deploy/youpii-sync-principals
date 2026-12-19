@@ -1,50 +1,29 @@
 #!/usr/bin/env python3
-"""Script root-only de synchronisation du registre Principal.
+"""Synchronise /etc/youpii/principals.json depuis ISPConfig (root only, hors SSH).
 
-Génère /etc/youpii/principals.json (0600, owner root) à partir d'une source d'autorité réelle.
-Ne pas exécuter depuis le chemin SSH. Fail-closed si la source est absente.
+Source d'autorité désignée :
+  - key-id : YOUPII_SSH_KEY_ID dans /etc/youpii.env (root-only) — pas un champ ISPConfig
+  - sites / unix_map : sites_web_domain_get (API déjà utilisée par youpii/provision.py)
 
-Usage (root uniquement) :
+Usage :
   /usr/local/sbin/youpii-sync-principals
+
+Refuse d'écrire si la source est absente ou vide. Ne pas appeler depuis le chemin SSH.
 """
 
 from __future__ import annotations
 
-import json
-import os
 import sys
 from pathlib import Path
 
-OUTPUT = Path("/etc/youpii/principals.json")
-TMP = Path("/etc/youpii/principals.json.tmp")
+# Paquet youpii : /opt/youpii/src en prod, parent du déploiement en checkout.
+_SRC = Path(__file__).resolve().parents[1]
+if (_SRC / "youpii").is_dir() and str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+elif Path("/opt/youpii/src/youpii").is_dir() and "/opt/youpii/src" not in sys.path:
+    sys.path.insert(0, "/opt/youpii/src")
 
-
-def fail(msg: str) -> None:
-    print(f"youpii-sync-principals: {msg}", file=sys.stderr)
-    sys.exit(1)
-
-
-def main() -> None:
-    if os.geteuid() != 0:
-        fail("must be run as root")
-
-    # Source d'autorité réelle non encore désignée.
-    # Ne jamais inventer de mapping. Le script refuse d'écrire tant que
-    # une source (API ISPConfig, base locale, etc.) n'est pas câblée ici.
-    registry: dict = {}
-
-    if not registry:
-        fail("no authoritative source configured — refusing to write empty registry")
-
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(OUTPUT.parent, 0o700)
-
-    payload = json.dumps(registry, indent=2, sort_keys=True).encode("utf-8")
-    TMP.write_bytes(payload)
-    os.chmod(TMP, 0o600)
-    os.rename(TMP, OUTPUT)
-    print(f"wrote {OUTPUT} ({len(registry)} entries)")
-
+from youpii.principals_sync import main  # noqa: E402
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

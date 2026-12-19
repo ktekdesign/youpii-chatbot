@@ -82,11 +82,18 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
 
 
 def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
-    """Fail-closed : aucune source authoritative pour site↔tenant."""
+    """Fail-closed : aucune source authoritative site→Unix consommée ici.
+
+    Même si /etc/youpii/principals.json contient unix_map (rempli par
+    youpii-sync-principals depuis ISPConfig system_user), ce mapping N'EST PAS
+    lu ni appliqué tant qu'il n'est pas prouvé séparément. Ne pas lever ce
+    fail-closed dans ce module sans décision explicite.
+    """
     if not isinstance(principal, Principal):
         raise PermissionError("invalid principal type")
     if not principal.can_access(site_id):
         raise PermissionError("site not authorized for this principal")
+    # Intentionnel : pas de lecture de unix_map / ISPConfig ici.
     raise PermissionError("server-side site registry not available")
 
 
@@ -171,6 +178,8 @@ def _env_i_cleanup() -> None:
 
 
 def main() -> None:
+    # Capture avant scrub env : YOUPI_SESSION_ID est posé uniquement par le wrapper.
+    session_id = os.environ.get("YOUPI_SESSION_ID", "")
     _env_i_cleanup()
     try:
         raw = sys.stdin.buffer.read(MAX_PAYLOAD_BYTES + 1)
@@ -182,7 +191,6 @@ def main() -> None:
 
     # Identité uniquement via fichier session écrit par le wrapper root.
     from . import principal_transport
-    session_id = os.environ.get("YOUPI_SESSION_ID", "")
     principal = principal_transport.read_principal_once(session_id) if session_id else None
 
     response = handle(request, principal)

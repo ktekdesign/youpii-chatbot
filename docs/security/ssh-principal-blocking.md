@@ -1,22 +1,20 @@
 # Socle transport Principal SSH — clôture formelle
 
-**Branche :** `security/ssh-command-dispatcher-p0`  
-**Statut :** composant isolé clôturé. `resolve_site()` fail-closed. Aucun handler métier. Aucun registre fictif.
+**Branche :** `security/ssh-command-dispatcher-p0` (+ sync ISPConfig)  
+**Statut :** sync + écriture Principal câblés in-repo. `resolve_site()` **reste fail-closed**. Aucun handler métier. Pas de déploiement VPS dans ce lot.
 
 ## État du câblage Principal
 
+- `youpii-sync-principals` interroge ISPConfig (`sites_web_domain_get`, même API que `provision.py`) et écrit `/etc/youpii/principals.json` (0600 root). Pont key-id : `YOUPII_SSH_KEY_ID` dans `/etc/youpii.env` (pas un champ ISPConfig).
+- Wrapper `youpi-ssh-garde` : avec `--key-id` (command= seulement) → lit le registre → `write_principal_for_session` → **exécute encore** `garde_ssh.py`.
+- Sans `--key-id` : chemin legacy, aucun Principal écrit (ne fait pas confiance au client).
 - Le dispatcher lit le Principal via `principal_transport.read_principal_once` lorsque `YOUPI_SESSION_ID` est présent.
-- Le wrapper peut transmettre `--key-id` (via `command=` uniquement).
-- `youpii-sync-principals` refuse d'écrire tant qu'aucune source d'autorité réelle n'est câblée.
-- `resolve_site()` reste fail-closed (aucune map site→Unix authoritative).
+- `resolve_site()` refuse toujours (`server-side site registry not available`) — **unix_map non consommé** même s'il est présent dans le JSON.
 
-## Constats VPS live (2026-12-19)
+## Hors périmètre (ne pas faire sans E2E staging PASS)
 
-- Ancien chemin actif : `youpi-ssh-garde` → `garde_ssh.py`.
-- Pas de `--key-id`.
-- Transport/dispatcher absents du VPS.
-- Aucune map key-id → tenant.
+- Déploiement VPS / `authorized_keys` / reload sshd
+- Neutralisation de `garde_ssh`
+- Levée du fail-closed `resolve_site`
 
-**Ne pas lever fail-closed ni neutraliser `garde_ssh` avant E2E staging PASS.**
-
-**BLOCK** pour merge et production.
+**BLOCK** pour production jusqu'à preuve E2E staging.

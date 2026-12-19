@@ -144,8 +144,10 @@ def read_principal_once(session_id: str) -> Principal | None:
             fp = data.get("ssh_key_fp", "")
             tenant = data.get("tenant_id", "")
             sites = data.get("allowed_sites", [])
-            if not (isinstance(fp, str) and re.fullmatch(r"[A-Za-z0-9:]+={0,2}", fp)):
+            # Empreinte SSH (SHA256:…) ou identifiant opaque key-id (lettres, chiffres, :_-).
+            if not (isinstance(fp, str) and re.fullmatch(r"[A-Za-z0-9:_-]+={0,2}", fp)):
                 return None
+
             if not (isinstance(tenant, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", tenant)):
                 return None
             if not (isinstance(sites, list) and sites and all(isinstance(s, str) and SITE_ID_RE.fullmatch(s) for s in sites)):
