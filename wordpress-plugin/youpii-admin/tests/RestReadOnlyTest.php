@@ -14,19 +14,10 @@ use PHPUnit\Framework\TestCase;
 
 final class RestReadOnlyTest extends TestCase
 {
-    private function request(int $id, array $params = []): ArrayAccess
+    private function request(int $id, array $params = []): WP_REST_Request
     {
-        return new class($id, $params) implements ArrayAccess {
-            public function __construct(private int $id, private array $params) {}
-            public function offsetExists(mixed $offset): bool { return $offset === 'id' || isset($this->params[$offset]); }
-            public function offsetGet(mixed $offset): mixed {
-                if ($offset === 'id') return $this->id;
-                return $this->params[$offset] ?? null;
-            }
-            public function offsetSet(mixed $offset, mixed $value): void {}
-            public function offsetUnset(mixed $offset): void {}
-            public function get_param(string $key) { return $this->params[$key] ?? null; }
-        };
+        $params['id'] = $id;
+        return new WP_REST_Request($params);
     }
 
     public function test_permission_not_found_when_post_missing(): void
