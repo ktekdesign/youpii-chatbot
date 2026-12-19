@@ -1,7 +1,21 @@
 """Transport sécurisé du Principal via fichier temporaire root-only.
 
-Opérations relatives à un dirfd. Répertoire et parents vérifiés (root, 0700, pas de bits spéciaux inattendus).
-Aucune source authoritative key-id→tenant trouvée dans le code existant.
+Opérations relatives à un dirfd. Répertoire et parents vérifiés.
+Fichier validé : bits spéciaux, st_nlink == 1, écriture non nulle.
+
+BLOCAGE DÉFINITIF :
+Aucune source authoritative existante ne permet de résoudre
+key-id / fingerprint → tenant_id → sites autorisés.
+ISPConfig est une API externe non consultable de façon sécurisée
+par le dispatcher sans credentials et surface supplémentaire.
+Aucune configuration locale (authorized_keys, fichiers root) ne mappe
+une clé SSH à un tenant.
+
+Prérequis d'intégration future (non implémentés) :
+- command= distinct par clé dans authorized_keys fournissant un key-id statique
+- source serveur root-only (fichier ou socket) mapant key-id → tenant + sites
+- wrapper écrivant le Principal après authentification OpenSSH
+Tant que ces éléments n'existent pas, resolve_site reste fail-closed.
 """
 
 from __future__ import annotations
@@ -19,7 +33,6 @@ PRINCIPAL_DIR = "/run/youpii/principals"
 
 
 def _verify_dir_fd(fd: int) -> bool:
-    """Vérifie qu'un dirfd est root-owned, mode 0700, sans bits spéciaux."""
     try:
         st = os.fstat(fd)
     except OSError:
@@ -31,15 +44,12 @@ def _verify_dir_fd(fd: int) -> bool:
         return False
     if (mode & 0o777) != 0o700:
         return False
-    # Rejeter setuid/setgid/sticky inattendus
     if mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX):
         return False
     return True
 
 
 def _open_dir() -> int | None:
-    """Ouvre le répertoire et vérifie lui et ses parents."""
-    # Vérification basique des parents (résistance aux substitutions)
     parent = os.path.dirname(PRINCIPAL_DIR)
     try:
         parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -70,17 +80,21 @@ def _read_all(fd: int, limit: int = 4096) -> bytes | None:
         if not chunk:
             break
         data += chunk
-    if len(data) >= limit:
+    if len(data) >= limit or not data:
         return None
     return data
 
 
 def _write_all(fd: int, payload: bytes) -> bool:
+    if not payload:
+        return False
     view = memoryview(payload)
     while view:
         try:
             n = os.write(fd, view)
         except OSError:
+            return False
+        if n == 0:
             return False
         view = view[n:]
     return True
@@ -103,7 +117,15 @@ def read_principal_once(session_id: str) -> Principal | None:
             return None
         try:
             st = os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o777) != 0o600:
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if st.st_uid != 0:
+                return None
+            if (st.st_mode & 0o777) != 0o600:
+                return None
+            if st.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX):
+                return None
+            if st.st_nlink != 1:
                 return None
             raw = _read_all(fd)
             if raw is None:
