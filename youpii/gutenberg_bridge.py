@@ -11,10 +11,9 @@ Limits and counting are identical to the PHP adapter (UTF-8 byte lengths):
 - MAX_HTML = 1_000_000 (UTF-8 byte length of each innerHTML)
 
 JSON Unicode alignment (strict):
-- PHP: wp_json_encode() = json_encode(..., JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+- PHP: json_encode(..., JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
 - Python: json.dumps(..., ensure_ascii=False, separators=(",", ":"))
 - Both emit raw UTF-8, unescaped slashes, compact form.
-- Size checks use this exact encoding. Fingerprints use sorted keys for stability.
 
 No write, update, or publish operations exist here.
 """
@@ -51,7 +50,7 @@ def _utf8_len(s: str) -> int:
 
 
 def _canonical_json(obj: Any) -> str:
-    """JSON encoding that matches wp_json_encode() defaults.
+    """JSON encoding that matches the explicit PHP flags.
 
     - Raw UTF-8 characters (no \\uXXXX)
     - Unescaped slashes
@@ -111,8 +110,6 @@ def import_blocks_to_nodes(blocks: list[dict[str, Any]]) -> list[GutenbergNode]:
     Counting and depth match the PHP adapter exactly (no double-count).
     """
     _walk_blocks(blocks)
-    # Common 5 Mo perimeter on the JSON representation of the blocks
-    # (same encoding as PHP wp_json_encode).
     encoded = _canonical_json(blocks)
     if _utf8_len(encoded) > MAX_BYTES:
         raise ValueError(f"blocks JSON exceeds {MAX_BYTES} UTF-8 bytes")
@@ -170,7 +167,6 @@ def build_document_from_import(
         wordpress=wp_ref,
         nodes=nodes,
     )
-    # Also enforce the common 5 Mo limit on the Document JSON itself.
     doc_json = doc.model_dump_json()
     if _utf8_len(doc_json) > MAX_BYTES:
         raise ValueError(f"document JSON exceeds {MAX_BYTES} UTF-8 bytes")
@@ -200,30 +196,34 @@ def assert_no_side_effects(original_blocks: list[dict[str, Any]]) -> None:
         raise AssertionError("input was mutated")
 
 
-# ---------------------------------------------------------------------------
-# Inter-language boundary proof helpers (used by tests)
-# ---------------------------------------------------------------------------
+def generate_exact_payload(target_bytes: int) -> list[dict[str, Any]]:
+    """Generate a block list whose canonical JSON is exactly target_bytes long.
 
-def generate_boundary_payload(target_bytes: int) -> list[dict[str, Any]]:
-    """Generate a minimal block list whose canonical JSON is close to target_bytes.
-
-    Used by tests to prove the 5 Mo boundary is identical in PHP and Python.
+    Used by tests to prove the 5_000_000 / 5_000_001 boundary with no conditions.
     """
-    # Base structure overhead
-    base = _minimal_block_for_test()
-    base_json = _canonical_json([base])
-    overhead = _utf8_len(base_json)
-    # Fill the remaining with a single string attribute
-    remaining = max(0, target_bytes - overhead - 20)  # small margin
-    base["attrs"]["payload"] = "x" * remaining
-    return [base]
-
-
-def _minimal_block_for_test() -> dict[str, Any]:
-    return {
+    base = {
         "blockName": "core/paragraph",
-        "attrs": {},
+        "attrs": {"payload": ""},
         "innerBlocks": [],
         "innerHTML": "<p></p>",
         "innerContent": ["<p></p>"],
     }
+    # Measure overhead of the empty payload
+    empty_json = _canonical_json([base])
+    overhead = _utf8_len(empty_json)
+    fill = target_bytes - overhead
+    if fill < 0:
+        raise ValueError("target too small")
+    base["attrs"]["payload"] = "x" * fill
+    result = [base]
+    # Verify exactness
+    actual = _utf8_len(_canonical_json(result))
+    if actual != target_bytes:
+        # Adjust by the difference (should be rare with pure ASCII)
+        delta = target_bytes - actual
+        base["attrs"]["payload"] += "x" * delta
+        result = [base]
+        actual = _utf8_len(_canonical_json(result))
+        if actual != target_bytes:
+            raise RuntimeError(f"could not hit exact size: got {actual}, wanted {target_bytes}")
+    return result
