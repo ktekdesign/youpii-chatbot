@@ -1,6 +1,7 @@
 #!/bin/sh
 # Commande forcée de la clé SSH de Youpi (root).
 # Identité : jamais dérivée de SSH_ORIGINAL_COMMAND ou de variables client.
+# Session ID généré uniquement côté serveur.
 # Installation :
 #   install -m 755 deploy/youpi-ssh-garde /usr/local/bin/youpi-ssh-garde
 #   dans authorized_keys :
@@ -18,6 +19,9 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
          /usr/lib/openssh/sftp-server -d /tmp ;;
 esac
 
+# Session ID généré côté serveur uniquement.
+SESSION_ID=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+
 # Environnement minimal (env -i). Aucune variable client conservée.
-exec env -i PATH="/usr/bin:/bin" \
+exec env -i PATH="/usr/bin:/bin" YOUPI_SESSION_ID="$SESSION_ID" \
   /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py
