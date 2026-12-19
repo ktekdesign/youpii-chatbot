@@ -178,6 +178,8 @@ def _env_i_cleanup() -> None:
 
 
 def main() -> None:
+    # Capture avant scrub env : YOUPI_SESSION_ID est posé uniquement par le wrapper.
+    session_id = os.environ.get("YOUPI_SESSION_ID", "")
     _env_i_cleanup()
     try:
         raw = sys.stdin.buffer.read(MAX_PAYLOAD_BYTES + 1)
@@ -189,7 +191,6 @@ def main() -> None:
 
     # Identité uniquement via fichier session écrit par le wrapper root.
     from . import principal_transport
-    session_id = os.environ.get("YOUPI_SESSION_ID", "")
     principal = principal_transport.read_principal_once(session_id) if session_id else None
 
     response = handle(request, principal)
