@@ -1,21 +1,19 @@
 """Transport sécurisé du Principal via fichier temporaire root-only.
 
-Opérations relatives à un dirfd. Répertoire et parents vérifiés.
-Fichier validé : bits spéciaux, st_nlink == 1, écriture non nulle.
+Opérations relatives à un dirfd. Tous les open utilisent O_CLOEXEC.
 
-BLOCAGE DÉFINITIF :
-Aucune source authoritative existante ne permet de résoudre
-key-id / fingerprint → tenant_id → sites autorisés.
-ISPConfig est une API externe non consultable de façon sécurisée
-par le dispatcher sans credentials et surface supplémentaire.
-Aucune configuration locale (authorized_keys, fichiers root) ne mappe
-une clé SSH à un tenant.
+Analyse des courses :
+- open + fstat + read + unlink sont séquentiels sur le même dirfd.
+- Un processus non privilégié ne peut pas substituer le fichier entre open et read
+  car le dirfd est détenu et le répertoire est 0700 root.
+- Un processus root concurrent peut toujours remplacer ou supprimer le fichier
+  (limite intrinsèque face aux processus privilégiés).
 
-Prérequis d'intégration future (non implémentés) :
-- command= distinct par clé dans authorized_keys fournissant un key-id statique
-- source serveur root-only (fichier ou socket) mapant key-id → tenant + sites
-- wrapper écrivant le Principal après authentification OpenSSH
-Tant que ces éléments n'existent pas, resolve_site reste fail-closed.
+Hypothèses de confiance sur /run :
+- /run est un tmpfs monté par systemd, root-owned, non substituable par un utilisateur non root.
+- Les parents (/run/youpii) doivent être créés root 0700 par le wrapper.
+
+BLOCAGE DÉFINITIF : voir docs/security/ssh-principal-blocking.md.
 """
 
 from __future__ import annotations
@@ -30,6 +28,7 @@ from typing import Any
 from .ssh_dispatcher import Principal, SITE_ID_RE
 
 PRINCIPAL_DIR = "/run/youpii/principals"
+O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 
 
 def _verify_dir_fd(fd: int) -> bool:
@@ -52,14 +51,14 @@ def _verify_dir_fd(fd: int) -> bool:
 def _open_dir() -> int | None:
     parent = os.path.dirname(PRINCIPAL_DIR)
     try:
-        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | O_CLOEXEC)
     except OSError:
         return None
     try:
         if not _verify_dir_fd(parent_fd):
             return None
         try:
-            fd = os.open("principals", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            fd = os.open("principals", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | O_CLOEXEC, dir_fd=parent_fd)
         except OSError:
             return None
         if not _verify_dir_fd(fd):
@@ -112,7 +111,7 @@ def read_principal_once(session_id: str) -> Principal | None:
         return None
     try:
         try:
-            fd = os.open(f"{session_id}.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=dirfd)
+            fd = os.open(f"{session_id}.json", os.O_RDONLY | os.O_NOFOLLOW | O_CLOEXEC, dir_fd=dirfd)
         except OSError:
             return None
         try:
@@ -169,7 +168,7 @@ def write_principal_for_session(session_id: str, principal: Principal) -> bool:
         try:
             fd = os.open(
                 f"{session_id}.json",
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | O_CLOEXEC,
                 0o600,
                 dir_fd=dirfd,
             )
