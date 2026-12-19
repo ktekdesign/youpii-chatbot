@@ -60,6 +60,8 @@ jobs:
           tools: phpunit:11.5
       - name: Install subversion
         run: sudo apt-get update && sudo apt-get install -y subversion
+      - name: Install PHPUnit Polyfills
+        run: composer require --dev yoast/phpunit-polyfills:^2.0
       - name: Install WordPress test suite
         run: bash wordpress-plugin/youpii-admin/tests/wp/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
       - name: Run transactional REST tests
