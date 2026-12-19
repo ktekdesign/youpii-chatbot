@@ -28,9 +28,21 @@ Ce n'est pas nécessairement une élévation directe vers root, mais c'est une e
 4. `command_allowed()` tokenize la chaîne et autorise le préfixe `sudo -u webN --` sans analyser l'exécutable ni ses arguments.
 5. `main()` transmet ensuite la chaîne complète à `/bin/sh -c`.
 
+Le client SSH `SSHShell` utilise `ssh_user="root"` par défaut. Le déploiement prévoit une clé dédiée dans `/root/.ssh/authorized_keys`, avec `restrict`, une restriction `from=` et `command="/usr/local/bin/youpi-ssh-garde"`. Le wrapper délègue les commandes ordinaires au garde Python. La clé est donc une identité root fortement contrainte par le forced command ; la qualité de cette contrainte est critique.
+
 Le garde-fou traite donc les segments privilégiés root avec des expressions régulières, mais délègue sans restriction les commandes lancées comme utilisateur de site.
 
-## 3. Familles d'opérations existantes à préserver
+## 3. SFTP : restriction de répertoire à confirmer
+
+`deploy/youpi-ssh-garde` reconnaît les demandes SFTP et lance `sftp-server` après `setpriv` sous l'utilisateur `youpi-depot`, avec `-d /tmp`. Le compte est créé sans home et avec un shell `nologin`, ce qui réduit ses possibilités.
+
+**Point important : `sftp-server -d /tmp` définit le répertoire de départ, pas un chroot.** Ce paramètre ne confine pas à lui seul le client SFTP dans `/tmp`. Les accès restent soumis aux permissions Unix de `youpi-depot`, mais le client peut potentiellement parcourir les chemins lisibles et écrire dans tout emplacement où ce compte dispose de droits. Il faut vérifier les permissions réelles du VPS et ne pas décrire cette configuration comme « limité à /tmp » sans confinement supplémentaire.
+
+La fonction `SSHShell.upload()` utilise SFTP et reçoit un chemin distant ; il faut donc valider côté serveur le nom, le répertoire de destination, le type et la taille du fichier, et éviter qu'un client puisse choisir un chemin arbitraire.
+
+**Recommandation à faire valider :** utiliser un chroot SFTP réellement configuré (avec les contraintes de propriétaire requises par OpenSSH) ou remplacer le dépôt SFTP par une opération de dépôt dédiée qui écrit uniquement dans un répertoire fixe, avec nom de fichier généré côté serveur. Ajouter des tests d'accès par `..`, chemins absolus, liens symboliques et destinations existantes.
+
+## 4. Familles d'opérations existantes à préserver
 
 L'analyse des appels dans `provision.py`, des tests de provisioning et du script de cœur commun montre que la migration doit couvrir au minimum :
 
@@ -47,7 +59,7 @@ L'analyse des appels dans `provision.py`, des tests de provisioning et du script
 
 Les tests existants vérifient actuellement plusieurs commandes shell exactes, notamment des appels `sudo -u webN -- sh -c`. Une migration du protocole devra donc réécrire les tests et pas simplement modifier la regex.
 
-## 4. Architecture cible à faire valider
+## 5. Architecture cible à faire valider
 
 Remplacer l'autorisation de chaînes shell par un protocole structuré et fermé.
 
@@ -84,7 +96,7 @@ Le dispatcher ne doit pas recevoir une commande, un chemin d'exécutable, une li
 - Journaliser l'identifiant d'opération, le site résolu, le résultat et un identifiant de corrélation, sans contenu secret.
 - Le protocole doit être versionné et documenté.
 
-## 5. WP-CLI : point de conception délicat
+## 6. WP-CLI : point de conception délicat
 
 WP-CLI est extensible : permettre un tableau argv libre revient à autoriser une surface de commandes très large, même avec `shell=False`.
 
@@ -100,7 +112,7 @@ L'exécution doit toujours fixer côté serveur :
 
 Le catalogue doit couvrir les commandes effectivement utilisées par le provisionnement, sans ouvrir des sous-commandes d'administration non nécessaires.
 
-## 6. Déploiement et privilèges à vérifier
+## 7. Déploiement et privilèges à vérifier
 
 `deploy/preparer-serveur.sh` installe des composants root-owned, dont `/usr/local/sbin/youpi-wp-coeur`, ainsi qu'un cron root. Le script `youpi-wp-coeur` exécute certaines opérations WordPress sous le compte du site et gère le cœur partagé.
 
@@ -114,7 +126,7 @@ Cette surface doit faire l'objet d'une revue distincte :
 
 Le garde SSH actuel refuse explicitement l'appel direct à `youpi-wp-coeur basculer`, mais cela ne constitue pas à lui seul une revue de sécurité du script root.
 
-## 7. Tests d'exploitation et critères d'acceptation
+## 8. Tests d'exploitation et critères d'acceptation
 
 ### Tests négatifs obligatoires
 
@@ -152,7 +164,7 @@ Exécuter sur un VPS de staging avec un compte/site de test :
 
 Aucune affirmation de sécurité production ne doit être faite sur la seule base de tests unitaires.
 
-## 8. Questions explicites pour Grok
+## 9. Questions explicites pour Grok
 
 1. Le modèle de menace couvre-t-il la compromission de la clé SSH, du conteneur applicatif et d'un compte Unix de site ?
 2. Le dispatcher root fixe constitue-t-il une frontière minimale et vérifiable, ou une architecture sans privilège root serait-elle préférable ?
@@ -165,10 +177,12 @@ Aucune affirmation de sécurité production ne doit être faite sur la seule bas
 9. Existe-t-il une voie de compromission via le cron root ou `youpi-wp-coeur` indépendante du garde SSH ?
 10. Quels findings doivent bloquer la mise en production ?
 
-## 9. État actuel et limites de cette revue
+## 10. État actuel et limites de cette revue
 
 - Le bypass de préfixe dans `garde_ssh.py` est confirmé par lecture du code.
 - Le chemin d'exécution par `/bin/sh -c` est confirmé.
+- L'identité SSH par défaut root et le forced-command prévu sont confirmés dans le client et le script de déploiement.
+- Le SFTP utilise un compte distinct, mais `-d /tmp` ne constitue pas un confinement chroot ; l'exposition effective dépend des permissions Unix du VPS.
 - Les familles d'appels du provisionnement sont identifiées, mais le catalogue opérationnel complet doit être extrait et vérifié avant implémentation.
 - Aucune modification du garde SSH n'est incluse dans ce document.
 - Aucun test d'exploitation n'a encore été exécuté sur le VPS.
