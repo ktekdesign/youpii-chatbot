@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -58,5 +60,44 @@ def test_permission_failure_returns_none(tmp_path, monkeypatch):
     os.chmod(principals, 0o700)
     monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
     monkeypatch.setattr("os.geteuid", lambda: 0)
-    # Pas de fichier → None
     assert read_principal_once(generate_session_id()) is None
+
+
+def test_rejects_invalid_json(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    sid = generate_session_id()
+    path = principals / f"{sid}.json"
+    path.write_text("not json")
+    os.chmod(path, 0o600)
+    assert read_principal_once(sid) is None
+
+
+def test_rejects_empty_payload(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    sid = generate_session_id()
+    path = principals / f"{sid}.json"
+    path.write_text("")
+    os.chmod(path, 0o600)
+    assert read_principal_once(sid) is None
+
+
+def test_rejects_symlink(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    sid = generate_session_id()
+    target = principals / "real.json"
+    target.write_text("{}")
+    link = principals / f"{sid}.json"
+    link.symlink_to(target)
+    assert read_principal_once(sid) is None
