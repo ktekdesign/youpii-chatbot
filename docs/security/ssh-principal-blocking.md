@@ -1,7 +1,7 @@
 # Socle transport Principal SSH — clôture formelle
 
 **Branche :** `security/ssh-command-dispatcher-p0` (+ sync ISPConfig)  
-**Statut :** sync + écriture Principal câblés in-repo. `resolve_site()` consomme `unix_map` derrière gate staging (`/etc/youpii/allow-resolve-site`, défaut OFF). Handler minimal `site.inspect` seulement.
+**Statut :** sync + écriture Principal câblés in-repo. `resolve_site()` consomme `unix_map` derrière gate staging (`/etc/youpii/allow-resolve-site`, défaut OFF). Handlers métier minimaux : `site.inspect` + `site.prepare` (mêmes gates ; cross-tenant refuse).
 
 ## État du câblage Principal
 

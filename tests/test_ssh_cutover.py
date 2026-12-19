@@ -37,11 +37,11 @@ def _db_ids(client_id: int) -> set[int]:
     return set(_ADVERSARIAL_DB.get(client_id, set()))
 
 
-def _req(site_id: str) -> dict:
+def _req(site_id: str, operation: str = "site.inspect") -> dict:
     return {
         "version": PROTOCOL_VERSION,
         "request_id": str(uuid.uuid4()),
-        "operation": "site.inspect",
+        "operation": operation,
         "site_id": site_id,
         "params": {},
     }
@@ -196,10 +196,17 @@ def test_e2e_cutover_on_resolve_gate_allows_own_site(isolated_registry, tmp_path
     assert ok["success"] is True
     assert ok["unix_user"] == "web10"
 
+    prepare_ok = handle(_req("10", operation="site.prepare"), principal=principal_a)
+    assert prepare_ok["success"] is True
+    assert prepare_ok["unix_user"] == "web10"
+    assert prepare_ok["prepared"] is True
+
     cross = handle(_req("20"), principal=principal_a)
     assert cross["error"] == "site_resolution_failed"
     cross_b = handle(_req("10"), principal=principal_b)
     assert cross_b["error"] == "site_resolution_failed"
+    prepare_cross = handle(_req("20", operation="site.prepare"), principal=principal_a)
+    assert prepare_cross["error"] == "site_resolution_failed"
 
 
 def test_e2e_cutover_on_without_key_id_stays_legacy(isolated_registry, tmp_path):
