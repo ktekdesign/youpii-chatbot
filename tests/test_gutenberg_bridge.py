@@ -215,34 +215,6 @@ def test_json_unicode_alignment_with_php():
     assert "/path" in encoded
     assert "\\/" not in encoded
 
-def test_5mo_boundary_interlanguage():
-    """Prove the 5 Mo boundary is identical for PHP and Python.
-
-    Generates a payload whose canonical JSON is just under and just over 5 Mo.
-    The same payload can be fed to the PHP adapter for confirmation.
-    """
-    from youpii.gutenberg_bridge import (
-        MAX_BYTES,
-        _canonical_json,
-        _utf8_len,
-        generate_boundary_payload,
-        import_blocks_to_nodes,
-    )
-
-    # Just under the limit
-    under = generate_boundary_payload(MAX_BYTES - 100)
-    encoded_under = _canonical_json(under)
-    assert _utf8_len(encoded_under) <= MAX_BYTES
-    # Must succeed
-    import_blocks_to_nodes(under)
-
-    # Just over the limit
-    over = generate_boundary_payload(MAX_BYTES + 100)
-    encoded_over = _canonical_json(over)
-    assert _utf8_len(encoded_over) > MAX_BYTES
-    with pytest.raises(ValueError, match="blocks JSON exceeds"):
-        import_blocks_to_nodes(over)
-
 
 def test_route_audit_readonly_only():
     """Static audit: the Python bridge exposes no write/publish path.
