@@ -6,7 +6,8 @@
 ## État du câblage Principal
 
 - `youpii-sync-principals` interroge ISPConfig (`sites_web_domain_get`, même API que `provision.py`) et écrit `/etc/youpii/principals.json` (0600 root). Pont key-id : `YOUPII_SSH_KEY_ID` dans `/etc/youpii.env` (pas un champ ISPConfig).
-- Wrapper `youpi-ssh-garde` : avec `--key-id` (command= seulement) → lit le registre → `write_principal_for_session` → **exécute encore** `garde_ssh.py`.
+- Wrapper `youpi-ssh-garde` : avec `--key-id` (command= seulement) → lit le registre → `write_principal_for_session` → backend selon cutover (défaut **OFF** → `garde_ssh.py`).
+- Cutover contrôlé (prép, **non activé en prod**) : flag `/etc/youpii/use-ssh-dispatcher` et/ou `YOUPII_SSH_DISPATCHER_CUTOVER=1` → `ssh_dispatcher` **uniquement** si `--key-id` présent. Sans `--key-id` / switch OFF → legacy `garde_ssh`. Rollback = retirer flag/env ; `garde_ssh` **non** neutralisé.
 - Sans `--key-id` : chemin legacy, aucun Principal écrit (ne fait pas confiance au client).
 - Le dispatcher lit le Principal via `principal_transport.read_principal_once` lorsque `YOUPI_SESSION_ID` est présent.
 - `resolve_site()` refuse toujours (`server-side site registry not available`) — **unix_map non consommé** même s'il est présent dans le JSON.
@@ -39,12 +40,14 @@ Le câblage Option 2 + filtre DB est in-repo. **Reste BLOCK** pour :
 2. Compte MySQL RO `youpii_principals_ro` créé + secret `YOUPII_PRINCIPALS_DB_PASSWORD`
    via `youpi-secret` / coffre (systemd-creds → `/run/youpii/secrets` au boot ; hors chat).
 3. E2E staging 2 clés × 2 clients PASS (cross-tenant refusé).
-4. Décisions **séparées** encore requises : cutover `garde_ssh`, levée `resolve_site`, deploy prod / `sshd` reload.
+4. Décisions **séparées** encore requises : **activer** le cutover (flag/env) en staging puis prod, levée `resolve_site`, deploy / `sshd` reload.
+5. Code cutover (switch défaut OFF + tests E2E fixtures) est in-repo — **activation** VPS = décision séparée.
 
 ## Hors périmètre (ne pas faire sans E2E staging PASS + décision séparée)
 
 - Déploiement VPS / `authorized_keys` / reload sshd
-- Neutralisation de `garde_ssh`
+- **Activation** du cutover sur VPS (`use-ssh-dispatcher` / `YOUPII_SSH_DISPATCHER_CUTOVER=1`)
+- Neutralisation permanente de `garde_ssh`
 - Levée du fail-closed `resolve_site`
 
 **BLOCK** pour production jusqu'à preuve E2E staging PASS (+ map live peuplée).

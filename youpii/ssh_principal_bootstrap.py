@@ -2,7 +2,8 @@
 
 Uniquement lorsque --key-id vient de authorized_keys command= (jamais du client).
 Lit le registre root-only, écrit le fichier session via principal_transport, puis
-le wrapper exécute encore garde_ssh.py (pas de bascule dispatcher).
+le wrapper exécute garde_ssh.py (défaut) ou ssh_dispatcher si cutover ON
+(voir youpii.ssh_cutover / deploy/youpi-ssh-garde).
 """
 
 from __future__ import annotations
