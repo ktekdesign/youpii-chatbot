@@ -4,11 +4,11 @@ Blocks remain fully opaque. This module never interprets, rewrites, or sanitizes
 block content. It only wraps top-level blocks as GutenbergNode payloads and
 extracts them again for serialization preview.
 
-Limits and counting are identical to the PHP adapter:
+Limits and counting are identical to the PHP adapter (UTF-8 byte lengths):
 - MAX_BLOCKS = 500 (each block counted once)
 - MAX_DEPTH = 32 (top-level list is depth 1)
-- MAX_BYTES = 5_000_000
-- MAX_HTML = 1_000_000 (per innerHTML)
+- MAX_BYTES = 5_000_000 (UTF-8 byte length of JSON blocks and of serialized content)
+- MAX_HTML = 1_000_000 (UTF-8 byte length of each innerHTML)
 
 No write, update, or publish operations exist here.
 """
@@ -39,12 +39,18 @@ MAX_BYTES = MAX_DOCUMENT_SERIALIZED_BYTES  # 5_000_000
 MAX_HTML = MAX_GUTENBERG_HTML_LENGTH     # 1_000_000
 
 
+def _utf8_len(s: str) -> int:
+    """UTF-8 byte length — matches PHP strlen() on UTF-8 strings."""
+    return len(s.encode("utf-8"))
+
+
 def _walk_blocks(blocks: list[Any], depth: int = 1, count: list[int] | None = None) -> None:
     """Exact match of the PHP adapter walk.
 
     - Top-level list is depth 1.
     - Every block (including nested) is counted once.
     - Depth is checked before descending.
+    - Size checks use UTF-8 byte length (matches PHP strlen).
     - Raises ValueError on any violation. Does not mutate.
     """
     if count is None:
@@ -71,14 +77,13 @@ def _walk_blocks(blocks: list[Any], depth: int = 1, count: list[int] | None = No
         html = block.get("innerHTML", "")
         if not isinstance(html, str):
             raise ValueError("innerHTML must be string")
-        if len(html) > MAX_HTML:
-            raise ValueError(f"innerHTML exceeds {MAX_HTML}")
+        if _utf8_len(html) > MAX_HTML:
+            raise ValueError(f"innerHTML exceeds {MAX_HTML} UTF-8 bytes")
         if not isinstance(block.get("innerContent"), list):
             raise ValueError("innerContent must be list")
         for frag in block["innerContent"]:
             if frag is not None and not isinstance(frag, str):
                 raise ValueError("innerContent fragments must be string or null")
-        # Descend into children at depth + 1 (same as PHP).
         _walk_blocks(block["innerBlocks"], depth + 1, count)
 
 
@@ -90,6 +95,10 @@ def import_blocks_to_nodes(blocks: list[dict[str, Any]]) -> list[GutenbergNode]:
     Counting and depth match the PHP adapter exactly (no double-count).
     """
     _walk_blocks(blocks)
+    # Common 5 Mo perimeter on the JSON representation of the blocks.
+    encoded = json.dumps(blocks, ensure_ascii=False, separators=(",", ":"))
+    if _utf8_len(encoded) > MAX_BYTES:
+        raise ValueError(f"blocks JSON exceeds {MAX_BYTES} UTF-8 bytes")
     nodes: list[GutenbergNode] = []
     for idx, block in enumerate(blocks):
         raw_payload = copy.deepcopy(block)
@@ -144,7 +153,6 @@ def build_document_from_import(
         wordpress=wp_ref,
         nodes=nodes,
     )
-    # Full validation (now without double-counting Gutenberg nodes).
     validate_document(doc.model_dump(mode="json"))
     return doc
 
