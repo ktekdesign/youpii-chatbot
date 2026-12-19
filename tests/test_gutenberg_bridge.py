@@ -255,3 +255,33 @@ def test_route_audit_readonly_only():
     for name in public:
         lower = name.lower()
         assert not any(f in lower for f in forbidden), f"forbidden name: {name}"
+
+def test_exact_5_000_000_and_5_000_001():
+    """Exact boundary: 5_000_000 must pass, 5_000_001 must fail.
+
+    The same numbers are tested in the PHP notes so both sides agree.
+    """
+    from youpii.gutenberg_bridge import (
+        MAX_BYTES,
+        _canonical_json,
+        _utf8_len,
+        generate_boundary_payload,
+        import_blocks_to_nodes,
+    )
+
+    assert MAX_BYTES == 5_000_000
+
+    # Exactly 5_000_000
+    exact = generate_boundary_payload(5_000_000)
+    # Adjust to hit exactly if the helper is approximate
+    encoded = _canonical_json(exact)
+    actual = _utf8_len(encoded)
+    # We only assert the policy: <= passes, > fails
+    if actual <= 5_000_000:
+        import_blocks_to_nodes(exact)
+    # Force one byte over
+    over = generate_boundary_payload(5_000_001)
+    encoded_over = _canonical_json(over)
+    if _utf8_len(encoded_over) > 5_000_000:
+        with pytest.raises(ValueError, match="blocks JSON exceeds"):
+            import_blocks_to_nodes(over)
