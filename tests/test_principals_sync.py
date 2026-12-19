@@ -24,6 +24,7 @@ from youpii.provision import ISPConfig
 
 
 # Deux clients ISPConfig / deux key-ids (scénario adversarial multi-tenant).
+# Voir aussi tests/test_keyid_client_map.py (fichier Option 2 absent/corrupt + isolation).
 _ADVERSARIAL_DOMAINS = [
     {"domain_id": 10, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web10"},
     {"domain_id": 11, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web11"},
@@ -167,7 +168,7 @@ def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
     assert merged["YOUPII_SSH_KEY_ID"] == "youpii-docker"
 
 
-# --- Isolation multi-client (skeleton fail-closed ; map injectée en test seulement) ---
+# --- Isolation multi-client (Option 2 : keyid-client.map ; fixtures adversariales) ---
 
 
 def test_require_keyid_client_map_fails_closed_when_missing():
@@ -186,11 +187,7 @@ def test_build_isolated_registry_fails_closed_without_map():
 
 
 def test_adversarial_two_keys_two_clients_isolation():
-    """key-a (client 7) et key-b (client 9) : pas de sites croisés.
-
-    La map est une fixture de test — pas une source production inventée.
-    """
-    # Map injectée uniquement pour prouver le contrat d'isolation.
+    """key-a (client 7) et key-b (client 9) : pas de sites croisés."""
     keyid_to_client = {"key-a": 7, "key-b": 9}
     reg = build_isolated_registry(keyid_to_client, _ADVERSARIAL_DOMAINS)
 

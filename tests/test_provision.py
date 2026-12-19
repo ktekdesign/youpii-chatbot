@@ -1,6 +1,8 @@
 """Mise en ligne : ISPConfig et Cloudflare simulés (httpx.MockTransport), serveur SSH simulé."""
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -30,6 +32,7 @@ ENV = {
     "YOUPII_CF_ZONE_ID": "zone1",
     "YOUPII_DOMAINE": "youpii.africa",
     "YOUPII_VPS_IP": "203.0.113.10",
+    "YOUPII_SSH_KEY_ID": "youpii-docker",
 }
 
 def _site(name: str, domain: str) -> OnlineSite:
@@ -193,8 +196,22 @@ class FakeShell:
         self.uploads.append(remote)
 
 
-def provisioner(ispc: FakeISPConfig, cf: FakeCloudflare, shell: FakeShell) -> Provisioner:
-    cfg = ProvisionConfig.from_env(ENV)
+def provisioner(
+    ispc: FakeISPConfig,
+    cf: FakeCloudflare,
+    shell: FakeShell,
+    *,
+    map_path: Path | None = None,
+    env: dict | None = None,
+) -> Provisioner:
+    values = dict(env or ENV)
+    if map_path is None:
+        fd, name = tempfile.mkstemp(prefix="keyid-client-", suffix=".map")
+        os.close(fd)
+        os.unlink(name)  # upsert crée le fichier ; évite une map vide corrupt
+        map_path = Path(name)
+    values["YOUPII_KEYID_CLIENT_MAP"] = str(map_path)
+    cfg = ProvisionConfig.from_env(values)
     return Provisioner(
         cfg,
         ispc=ISPConfig(cfg.ispc_url, cfg.ispc_user, cfg.ispc_password, http=httpx.Client(transport=httpx.MockTransport(ispc.handler))),
@@ -210,6 +227,34 @@ def test_config_missing_values_are_listed():
         ProvisionConfig.from_env({k: v for k, v in ENV.items() if k != "YOUPII_CF_TOKEN"})
     cfg = ProvisionConfig.from_env(ENV)
     assert cfg.ssh_host == "203.0.113.10" and cfg.ssh_user == "root"
+    assert cfg.ssh_key_id == "youpii-docker"
+
+
+def test_client_add_upserts_keyid_client_map(tmp_path):
+    """Après client_add : ligne key-id:client_id atomique (Option 2)."""
+    from youpii.keyid_client_map import load_keyid_client_map
+
+    map_path = tmp_path / "keyid-client.map"
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    provisioner(ispc, cf, shell, map_path=map_path).run(brief(), site, str(zip_path))
+    assert site.ispc_client_id == 7
+    assert load_keyid_client_map(map_path) == {"youpii-docker": 7}
+    assert (map_path.stat().st_mode & 0o777) == 0o600
+
+
+def test_client_add_fails_closed_without_ssh_key_id(tmp_path):
+    map_path = tmp_path / "keyid-client.map"
+    env = {k: v for k, v in ENV.items() if k != "YOUPII_SSH_KEY_ID"}
+    ispc, cf, shell = FakeISPConfig(), FakeCloudflare(), FakeShell()
+    site = _site("studio-lagune", "youpii.africa")
+    zip_path = tmp_path / "theme.zip"
+    zip_path.write_bytes(b"zip")
+    with pytest.raises(ProvisionError, match="YOUPII_SSH_KEY_ID"):
+        provisioner(ispc, cf, shell, map_path=map_path, env=env).run(brief(), site, str(zip_path))
+    assert not map_path.exists()
 
 
 def test_slug_and_site_names():

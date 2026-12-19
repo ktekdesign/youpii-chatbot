@@ -28,6 +28,11 @@ from typing import Callable, Protocol
 import httpx
 
 from . import coffre, config, wp_commun
+from .keyid_client_map import (
+    KEYID_CLIENT_MAP,
+    KeyidClientMapError,
+    upsert_keyid_client_map,
+)
 from .langues import LOCALES_WP
 
 log = logging.getLogger("youpii.provision")
@@ -66,6 +71,10 @@ class ProvisionConfig:
     web_params_file: str = ""  # JSON facultatif qui complète/écrase les champs du site web
     client_params_file: str = ""  # idem pour le client
     wp_php: str = ""  # PHP utilisé par WP-CLI ; vide = premier PHP du serveur qui a mysqli
+    # Identifiant opaque authorized_keys --key-id (Option 2 → /etc/youpii/keyid-client.map).
+    ssh_key_id: str = ""
+    # Chemin injectable (tests) ; prod = /etc/youpii/keyid-client.map.
+    keyid_client_map_path: str = ""
 
     REQUIRED = {
         "YOUPII_ISPC_URL": "ispc_url",
@@ -104,6 +113,8 @@ class ProvisionConfig:
             web_params_file=env.get("YOUPII_ISPC_WEB_PARAMS", ""),
             client_params_file=env.get("YOUPII_ISPC_CLIENT_PARAMS", ""),
             wp_php=env.get("YOUPII_WP_PHP", ""),
+            ssh_key_id=(env.get("YOUPII_SSH_KEY_ID") or "").strip(),
+            keyid_client_map_path=(env.get("YOUPII_KEYID_CLIENT_MAP") or "").strip(),
         )
 
 
@@ -979,7 +990,30 @@ class Provisioner:
             if self.cfg.client_params_file:
                 params.update(json.loads(Path(self.cfg.client_params_file).read_text(encoding="utf-8")))
             site.ispc_client_id = int(self.ispc.call("client_add", reseller_id=0, params=params))
+            # Option 2 : autorité key-id → client_id (root-only, fail-closed).
+            self._upsert_keyid_client_map(site.ispc_client_id)
         site.etapes.append("client")
+
+    def _upsert_keyid_client_map(self, client_id: int) -> None:
+        """Après client_add : écrit / met à jour key-id:client_id dans keyid-client.map."""
+        key_id = (self.cfg.ssh_key_id or "").strip()
+        if not key_id:
+            raise ProvisionError(
+                "YOUPII_SSH_KEY_ID manquant : impossible d'enregistrer "
+                "key-id→client_id dans keyid-client.map (fail-closed)"
+            )
+        map_path = Path(self.cfg.keyid_client_map_path) if self.cfg.keyid_client_map_path else KEYID_CLIENT_MAP
+        # Hors /etc/youpii (ex. tests) : pas d'exigence root ; prod reste root-only.
+        require_root = map_path.resolve() == KEYID_CLIENT_MAP.resolve() or str(map_path) == str(KEYID_CLIENT_MAP)
+        try:
+            upsert_keyid_client_map(
+                key_id,
+                client_id,
+                path=map_path,
+                require_root=require_root,
+            )
+        except KeyidClientMapError as err:
+            raise ProvisionError(f"keyid-client.map : {err}") from err
 
     def _make_room(self, client_id: int) -> None:
         """Augmente de 1 les limites de sites et de bases d'un client existant (sauf illimité)."""

@@ -11,22 +11,35 @@
 - Le dispatcher lit le Principal via `principal_transport.read_principal_once` lorsque `YOUPI_SESSION_ID` est présent.
 - `resolve_site()` refuse toujours (`server-side site registry not available`) — **unix_map non consommé** même s'il est présent dans le JSON.
 
-## Isolation multi-client (key-id → ISPConfig `client_id`)
+## Isolation multi-client (key-id → ISPConfig `client_id`) — Option 2
 
-**BLOCK.** Aucune source root-only réelle (fichier 0600, colonne DB, champ ISPConfig) ne mappe un key-id Youpii vers un `client_id` ISPConfig. Le sync mono-clé actuel attache **tous** les vhosts actifs à `YOUPII_SSH_KEY_ID` — ce n’est pas une isolation multi-client.
+**Source désignée :** `/etc/youpii/keyid-client.map` (0600 root:root ; dir `/etc/youpii` 0700).  
+Format : une ligne `key-id:client_id` (entier > 0). Pas d’autre map / env / table.
 
-Hunt VPS (2026-12-19) : `principals.json` sans `client_id` ; `web_domain` MySQL **sans** colonne `client_id` ; `client` / `shell_user` inutilisables pour ce rôle.
+```text
+Flux :
+  provision.py  --client_add-->  upsert atomique key-id:client_id  -->  keyid-client.map
+  youpii-sync-principals       -->  load map (fail-closed)         -->  filter domains by client_id
+                               -->  principals.json (une entrée / key-id)
+```
 
-- Helpers fail-closed : `require_keyid_client_map` / `build_isolated_registry` (refuse si map absente).
-- Tests adversarial skeleton : deux key-ids / deux `client_id` (map injectée en test seulement).
-- Ne pas inventer de mapping ni brancher `main()` sur une source fictive.
+- Producteur : `provision.py` après `client_add` (`YOUPII_SSH_KEY_ID` obligatoire ; root-only sur le chemin prod).
+- Consommateur : `principals_sync.main()` → `build_registry_isolated` (map absente / corrupt / vide → SyncError).
+- Filtre : champ API `client_id` de `sites_web_domain_get` (pas colonne MySQL `web_domain.client_id`).
+- Tests adversarial : isolation A/B + fail-closed absent/corrupt (`tests/test_keyid_client_map.py`).
 
-Prérequis opérateur pour lever ce BLOCK : **créer et désigner** une source (fichier 0600, table+colonnes key-id↔client_id, ou API prouvée), puis câbler `build_isolated_registry` dessus.
+### BLOCK — conditions de réouverture restantes
 
-## Hors périmètre (ne pas faire sans E2E staging PASS)
+Le câblage Option 2 est in-repo. **Reste BLOCK** pour :
+
+1. Présence réelle de la map sur le VPS (entrées root-only, pas seulement fixtures).
+2. E2E staging 2 clés × 2 clients PASS (cross-tenant refusé).
+3. Décisions **séparées** encore requises : cutover `garde_ssh`, levée `resolve_site`, deploy prod / `sshd` reload.
+
+## Hors périmètre (ne pas faire sans E2E staging PASS + décision séparée)
 
 - Déploiement VPS / `authorized_keys` / reload sshd
 - Neutralisation de `garde_ssh`
 - Levée du fail-closed `resolve_site`
 
-**BLOCK** pour production jusqu'à preuve E2E staging PASS (+ isolation multi-client si plusieurs clés d’automatisation).
+**BLOCK** pour production jusqu'à preuve E2E staging PASS (+ map live peuplée).

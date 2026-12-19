@@ -1,29 +1,21 @@
 """Construction du registre Principal depuis ISPConfig (hors chemin SSH).
 
 Pont d'autorité (key-id n'est pas un champ natif ISPConfig) :
-- YOUPII_SSH_KEY_ID dans /etc/youpii.env (root-only) = identifiant opaque
-  passé par authorized_keys command=… --key-id …
 - Sites / Unix : API déjà utilisée par provision.py — sites_web_domain_get
   (primary_id=-1 = liste, convention remote API ISPConfig 3.x pour la même
   méthode ; pas d'endpoint inventé).
-- tenant_id du Principal d'automatisation = le key-id (une clé SSH Youpi
-  couvre tous les sites qu'elle provisionne).
 - allowed_sites = domain_id ISPConfig (chaîne) ; unix_map = domain_id → system_user.
   resolve_site() ne consomme PAS encore unix_map (fail-closed volontaire).
 
-Multi-client (key-id → ISPConfig client_id) :
-- Aucune source root-only réelle (fichier 0600, colonne DB, champ ISPConfig)
-  n'est câblée. Ne pas inventer de mapping.
-- VPS hunt (2026-12-19) : web_domain MySQL n'a PAS de colonne client_id ;
-  principals.json n'a pas de client_id ; client.ssh_rsa / shell_user inutilisables.
-- build_isolated_registry() refuse (fail-closed) si la map est absente / vide.
-- filter_domains_by_client_id() attend un champ client_id sur la row API
-  (comme provision.py), PAS une colonne MySQL web_domain — à confirmer
-  opérateur avant câblage prod.
-- main() reste le chemin mono-clé (YOUPII_SSH_KEY_ID → tous les vhosts actifs)
-  jusqu'à désignation opérateur d'une map réelle.
+Multi-client (Option 2, désignée opérateur) :
+- Source réelle : /etc/youpii/keyid-client.map (0600 root) — format key-id:client_id.
+- Producteur : provision.py après client_add (upsert atomique).
+- Consommateur : ce module uniquement ; main() charge la map et filtre les domaines
+  par client_id (champ API sites_web_domain_get, pas colonne MySQL web_domain).
+- Absent / corrupt / vide → SyncError (fail-closed). Pas d'autre map inventée.
+- resolve_site / garde_ssh / prod : hors périmètre (décisions séparées).
 
-Ne jamais inventer de mapping. Refuser d'écrire un registre vide.
+Refuser d'écrire un registre vide.
 """
 
 from __future__ import annotations
@@ -36,6 +28,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import coffre
+from .keyid_client_map import (
+    KEYID_CLIENT_MAP,
+    KeyidClientMapError,
+    load_keyid_client_map,
+)
 from .provision import ISPConfig, ProvisionError
 
 ENV_FILE = Path("/etc/youpii.env")
@@ -116,9 +113,8 @@ def fetch_web_domains(ispc: ISPConfig) -> list[dict[str, Any]]:
 def require_keyid_client_map(keyid_to_client: dict[str, int] | None) -> dict[str, int]:
     """Exige une map key-id → ISPConfig client_id (fail-closed si absente).
 
-    Aucune source production n'est lue ici : l'appelant doit fournir une map
-    déjà validée (fixture de test, ou future source opérateur désignée).
-    Inventer un fichier / colonne / env n'est pas autorisé.
+    L'appelant fournit un dict déjà lu (load_keyid_client_map) ou une fixture
+    de test. La source production désignée est /etc/youpii/keyid-client.map.
     """
     if not keyid_to_client:
         raise SyncError(
@@ -232,8 +228,7 @@ def build_isolated_registry(
 ) -> dict[str, dict[str, Any]]:
     """Registre multi-clé filtré par ISPConfig client_id (fail-closed sans map).
 
-    La map key-id → client_id doit être fournie explicitement. Aucune lecture
-    d'un fichier / env / table inventé : sans map → SyncError.
+    La map vient de /etc/youpii/keyid-client.map (ou fixture de test).
     """
     mapping = require_keyid_client_map(keyid_to_client)
     fps = ssh_key_fp_by_key or {}
@@ -251,12 +246,25 @@ def build_isolated_registry(
     return registry
 
 
+def _ispc_creds(env: dict[str, str]) -> tuple[str, str, str, bool]:
+    url = (env.get("YOUPII_ISPC_URL") or "").strip()
+    user = (env.get("YOUPII_ISPC_USER") or "").strip()
+    password = (env.get("YOUPII_ISPC_PASSWORD") or "").strip()
+    if not url or not user or not password:
+        raise SyncError("YOUPII_ISPC_URL / USER / PASSWORD missing — cannot query ISPConfig")
+    verify = env.get("YOUPII_ISPC_VERIFY_TLS", "1") not in ("0", "non", "false")
+    return url, user, password, verify
+
+
 def build_registry(
     env: dict[str, str],
     *,
     ispc_factory: Callable[..., ISPConfig] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Interroge ISPConfig une fois et construit le registre."""
+    """Chemin mono-clé legacy (YOUPII_SSH_KEY_ID → tous les vhosts actifs).
+
+    Conservé pour tests / transition. ``main()`` utilise ``build_registry_isolated``.
+    """
     key_id = (env.get("YOUPII_SSH_KEY_ID") or "").strip()
     if not key_id:
         raise SyncError(
@@ -264,13 +272,7 @@ def build_registry(
             "key-id is not an ISPConfig field; set the opaque id used in authorized_keys --key-id"
         )
 
-    url = (env.get("YOUPII_ISPC_URL") or "").strip()
-    user = (env.get("YOUPII_ISPC_USER") or "").strip()
-    password = (env.get("YOUPII_ISPC_PASSWORD") or "").strip()
-    if not url or not user or not password:
-        raise SyncError("YOUPII_ISPC_URL / USER / PASSWORD missing — cannot query ISPConfig")
-
-    verify = env.get("YOUPII_ISPC_VERIFY_TLS", "1") not in ("0", "non", "false")
+    url, user, password, verify = _ispc_creds(env)
     factory = ispc_factory or ISPConfig
     ispc = factory(url, user, password, verify=verify)
     try:
@@ -293,6 +295,47 @@ def build_registry(
     )
 
 
+def build_registry_isolated(
+    env: dict[str, str],
+    *,
+    ispc_factory: Callable[..., ISPConfig] | None = None,
+    map_path: Path = KEYID_CLIENT_MAP,
+) -> dict[str, dict[str, Any]]:
+    """Interroge ISPConfig et construit un registre multi-clé filtré par client_id.
+
+    Source d'autorité : /etc/youpii/keyid-client.map (Option 2). Fail-closed si
+    absente / corrupt / vide.
+    """
+    try:
+        keyid_to_client = load_keyid_client_map(map_path)
+    except KeyidClientMapError as err:
+        raise SyncError(str(err)) from err
+
+    url, user, password, verify = _ispc_creds(env)
+    factory = ispc_factory or ISPConfig
+    ispc = factory(url, user, password, verify=verify)
+    try:
+        domains = fetch_web_domains(ispc)
+    except ProvisionError as err:
+        raise SyncError(str(err)) from err
+    finally:
+        try:
+            ispc.logout()
+        except Exception:
+            pass
+
+    if not domains:
+        raise SyncError("ISPConfig source empty (no web domains) — refusing to write")
+
+    fps: dict[str, str] = {}
+    default_fp = (env.get("YOUPII_SSH_KEY_FP") or "").strip()
+    if default_fp and len(keyid_to_client) == 1:
+        only_key = next(iter(keyid_to_client))
+        fps[only_key] = default_fp
+
+    return build_isolated_registry(keyid_to_client, domains, ssh_key_fp_by_key=fps)
+
+
 def write_registry(registry: dict[str, dict[str, Any]], output: Path = OUTPUT, tmp: Path = TMP) -> None:
     if not registry:
         raise SyncError("refusing to write empty registry")
@@ -313,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         file_env = load_env_file(ENV_FILE)
         env = _merge_runtime_env(file_env)
-        registry = build_registry(env)
+        registry = build_registry_isolated(env)
         write_registry(registry)
     except SyncError as err:
         print(f"youpii-sync-principals: {err}", file=sys.stderr)
