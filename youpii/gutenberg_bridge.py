@@ -7,8 +7,13 @@ extracts them again for serialization preview.
 Limits and counting are identical to the PHP adapter (UTF-8 byte lengths):
 - MAX_BLOCKS = 500 (each block counted once)
 - MAX_DEPTH = 32 (top-level list is depth 1)
-- MAX_BYTES = 5_000_000 (UTF-8 byte length of JSON blocks and of serialized content)
+- MAX_BYTES = 5_000_000 (UTF-8 byte length of JSON blocks *and* of the Document)
 - MAX_HTML = 1_000_000 (UTF-8 byte length of each innerHTML)
+
+JSON Unicode alignment:
+- PHP uses wp_json_encode() which emits raw UTF-8 (JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).
+- Python uses the same: ensure_ascii=False, no extra escaping of / or unicode.
+- Size checks and fingerprints use this common encoding.
 
 No write, update, or publish operations exist here.
 """
@@ -42,6 +47,16 @@ MAX_HTML = MAX_GUTENBERG_HTML_LENGTH     # 1_000_000
 def _utf8_len(s: str) -> int:
     """UTF-8 byte length — matches PHP strlen() on UTF-8 strings."""
     return len(s.encode("utf-8"))
+
+
+def _canonical_json(obj: Any) -> str:
+    """JSON encoding that matches wp_json_encode() defaults.
+
+    - Raw UTF-8 characters (no \\uXXXX)
+    - Unescaped slashes
+    - Compact separators
+    """
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
 def _walk_blocks(blocks: list[Any], depth: int = 1, count: list[int] | None = None) -> None:
@@ -95,8 +110,9 @@ def import_blocks_to_nodes(blocks: list[dict[str, Any]]) -> list[GutenbergNode]:
     Counting and depth match the PHP adapter exactly (no double-count).
     """
     _walk_blocks(blocks)
-    # Common 5 Mo perimeter on the JSON representation of the blocks.
-    encoded = json.dumps(blocks, ensure_ascii=False, separators=(",", ":"))
+    # Common 5 Mo perimeter on the JSON representation of the blocks
+    # (same encoding as PHP wp_json_encode).
+    encoded = _canonical_json(blocks)
     if _utf8_len(encoded) > MAX_BYTES:
         raise ValueError(f"blocks JSON exceeds {MAX_BYTES} UTF-8 bytes")
     nodes: list[GutenbergNode] = []
@@ -153,6 +169,10 @@ def build_document_from_import(
         wordpress=wp_ref,
         nodes=nodes,
     )
+    # Also enforce the common 5 Mo limit on the Document JSON itself.
+    doc_json = doc.model_dump_json()
+    if _utf8_len(doc_json) > MAX_BYTES:
+        raise ValueError(f"document JSON exceeds {MAX_BYTES} UTF-8 bytes")
     validate_document(doc.model_dump(mode="json"))
     return doc
 
@@ -162,6 +182,7 @@ def content_fingerprint(blocks: list[dict[str, Any]]) -> str:
 
     This is distinct from the PHP content_sha256 which hashes the serialized HTML.
     Use this only for block-structure identity checks.
+    Encoding matches the common Unicode rules (raw UTF-8).
     """
     canonical = json.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
