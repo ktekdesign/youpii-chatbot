@@ -200,3 +200,17 @@ def test_common_5mo_perimeter_on_json():
     # The walk itself is fine (HTML is small), but the JSON check must catch it
     with pytest.raises(ValueError, match="blocks JSON exceeds"):
         import_blocks_to_nodes([block])
+
+def test_json_unicode_alignment_with_php():
+    """JSON encoding must emit raw UTF-8, matching wp_json_encode()."""
+    from youpii.gutenberg_bridge import _canonical_json
+    blocks = [_minimal_block(html="<p>café — /path</p>", extra={"emoji": "🚀"})]
+    encoded = _canonical_json(blocks)
+    # Raw characters, not \\uXXXX
+    assert "café" in encoded
+    assert "🚀" in encoded
+    assert "\\u00e9" not in encoded
+    assert "\\u2014" not in encoded
+    # Unescaped slash
+    assert "/path" in encoded
+    assert "\\/" not in encoded
