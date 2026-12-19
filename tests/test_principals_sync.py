@@ -166,8 +166,10 @@ def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
     monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path))
     monkeypatch.delenv("YOUPII_ISPC_USER", raising=False)
     monkeypatch.delenv("YOUPII_ISPC_PASSWORD", raising=False)
+    monkeypatch.delenv("YOUPII_PRINCIPALS_DB_PASSWORD", raising=False)
     (tmp_path / "YOUPII_ISPC_USER").write_text("youpi\n")
     (tmp_path / "YOUPII_ISPC_PASSWORD").write_text("secret\n")
+    (tmp_path / "YOUPII_PRINCIPALS_DB_PASSWORD").write_text("db-pass\n")
     file_env = {
         "YOUPII_SSH_KEY_ID": "youpii-docker",
         "YOUPII_ISPC_URL": "https://x",
@@ -177,7 +179,25 @@ def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
     merged = _merge_runtime_env(file_env)
     assert merged["YOUPII_ISPC_USER"] == "youpi"
     assert merged["YOUPII_ISPC_PASSWORD"] == "secret"
+    assert merged["YOUPII_PRINCIPALS_DB_PASSWORD"] == "db-pass"
     assert merged["YOUPII_SSH_KEY_ID"] == "youpii-docker"
+
+
+def test_merge_fails_closed_on_unreadable_coffre(tmp_path, monkeypatch):
+    """Coffre présent mais illisible → SyncError (pas fallback silencieux)."""
+    from youpii.principals_sync import SyncError, _merge_runtime_env
+
+    monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path))
+    monkeypatch.delenv("YOUPII_PRINCIPALS_DB_PASSWORD", raising=False)
+    secret = tmp_path / "YOUPII_PRINCIPALS_DB_PASSWORD"
+    secret.write_text("x")
+
+    def boom(*_a, **_k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(type(secret), "read_text", boom)
+    with pytest.raises(SyncError, match="coffre unreadable"):
+        _merge_runtime_env({})
 
 
 # --- Isolation multi-client (Option 2 : keyid-client.map + jointure MySQL) ---

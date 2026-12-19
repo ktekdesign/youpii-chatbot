@@ -40,3 +40,22 @@ def test_provision_config_reads_secret_files(tmp_path, monkeypatch):
     (tmp_path / "YOUPII_CF_TOKEN").write_text("jeton")
     cfg = ProvisionConfig.from_env()
     assert cfg.ispc_user == "youpi" and cfg.ispc_password == "mdp" and cfg.cf_token == "jeton"
+
+
+def test_principals_db_password_in_secrets_list():
+    assert "YOUPII_PRINCIPALS_DB_PASSWORD" in coffre.SECRETS
+
+
+def test_secret_unreadable_fails_closed(tmp_path, monkeypatch):
+    """Fichier coffre présent mais PermissionError → RuntimeError (pas fallback env)."""
+    monkeypatch.setenv("YOUPII_SECRETS_DIR", str(tmp_path))
+    monkeypatch.setenv("YOUPII_PRINCIPALS_DB_PASSWORD", "depuis-env-ne-doit-pas-gagner")
+    secret = tmp_path / "YOUPII_PRINCIPALS_DB_PASSWORD"
+    secret.write_text("dans-coffre")
+
+    def boom(*_a, **_k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(type(secret), "read_text", boom)
+    with pytest.raises(RuntimeError, match="illisible"):
+        coffre.lire("YOUPII_PRINCIPALS_DB_PASSWORD")

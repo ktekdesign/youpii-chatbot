@@ -36,7 +36,8 @@ Flux :
 Le câblage Option 2 + filtre DB est in-repo. **Reste BLOCK** pour :
 
 1. Présence réelle de la map sur le VPS (entrées root-only, pas seulement fixtures).
-2. Compte MySQL RO `youpii_principals_ro` créé + secret `YOUPII_PRINCIPALS_DB_PASSWORD` (hors chat).
+2. Compte MySQL RO `youpii_principals_ro` créé + secret `YOUPII_PRINCIPALS_DB_PASSWORD`
+   via `youpi-secret` / coffre (systemd-creds → `/run/youpii/secrets` au boot ; hors chat).
 3. E2E staging 2 clés × 2 clients PASS (cross-tenant refusé).
 4. Décisions **séparées** encore requises : cutover `garde_ssh`, levée `resolve_site`, deploy prod / `sshd` reload.
 

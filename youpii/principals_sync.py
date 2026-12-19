@@ -94,6 +94,10 @@ def _merge_runtime_env(file_env: dict[str, str]) -> dict[str, str]:
     Une valeur vide pour une clé YOUPII_* dans le fichier compte comme absente :
     os.environ / coffre peuvent alors la remplir (ex. YOUPII_ISPC_USER= dans
     /etc/youpii.env ne doit pas masquer le secret ouvert sous /run/youpii/secrets).
+
+    ``YOUPII_PRINCIPALS_DB_PASSWORD`` est dans ``coffre.SECRETS`` / youpi-secret
+    LISTE : lu depuis le coffre ouvert (re-seed boot via systemd-creds). Un
+    fichier coffre présent mais illisible (droits) → SyncError fail-closed.
     """
     # Sur l'hôte les secrets ouverts sont sous /run/youpii/secrets (pas /run/secrets).
     if not os.environ.get("YOUPII_SECRETS_DIR") and Path(HOST_SECRETS_DIR).is_dir():
@@ -106,9 +110,12 @@ def _merge_runtime_env(file_env: dict[str, str]) -> dict[str, str]:
     for key, value in os.environ.items():
         if key.startswith("YOUPII_") and value != "":
             merged[key] = value
-    for name, value in coffre.tous().items():
-        if value:
-            merged[name] = value
+    try:
+        for name, value in coffre.tous().items():
+            if value:
+                merged[name] = value
+    except RuntimeError as err:
+        raise SyncError(f"coffre unreadable — refusing sync (fail-closed): {err}") from err
     return merged
 
 
@@ -194,6 +201,9 @@ def mysql_fetch_domain_ids_for_client(client_id: int, env: dict[str, str]) -> se
     if client_id <= 0:
         raise SyncError("invalid ISPConfig client_id for domain ownership query")
     user = (env.get("YOUPII_PRINCIPALS_DB_USER") or "youpii_principals_ro").strip()
+    # Mot de passe via merge env/coffre (_merge_runtime_env → coffre.SECRETS /
+    # youpi-secret). Absent → fail-closed. Coffre illisible (droits) lève déjà
+    # RuntimeError dans coffre.lire / _merge_runtime_env.
     password = (env.get("YOUPII_PRINCIPALS_DB_PASSWORD") or "").strip()
     database = (env.get("YOUPII_PRINCIPALS_DB_NAME") or "dbispconfig").strip()
     socket = (env.get("YOUPII_PRINCIPALS_DB_SOCKET") or "").strip()
