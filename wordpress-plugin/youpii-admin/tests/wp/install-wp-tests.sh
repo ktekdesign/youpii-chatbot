@@ -43,7 +43,7 @@ install_test_suite() {
 }
 
 install_db() {
-  mysqladmin create "$DB_NAME" --user="$DB_USER" --password="$DB_PASS" --host="$DB_HOST" --skip-ssl || true
+  mysqladmin create "$DB_NAME" --user="$DB_USER" --password="$DB_PASS" --host="$DB_HOST" || true
 }
 
 install_wp
