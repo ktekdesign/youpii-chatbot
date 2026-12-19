@@ -12,18 +12,24 @@ Plugin WordPress indépendant du thème pour fournir une interface simplifiée a
 - Entrée « Modifier avec Youpii » dans la barre d'administration du site, uniquement pour un utilisateur connecté avec la capacité dédiée.
 - Navigation d'administration simplifiée pour les rôles client non administrateurs.
 
-## Installation
+## Installation et mises à jour
 
-1. Compresser le dossier `youpii-admin` en ZIP ou le copier dans `wp-content/plugins/`.
-2. Activer « Youpii — Administration du site » dans Extensions.
-3. La capacité `manage_youpii_site` est attribuée aux rôles WordPress `administrator` et `editor` à l'activation.
-4. Ouvrir « Mon site » dans l'administration.
+Le provisioning Youpii installe et active automatiquement ce plugin sur chaque site WordPress créé ou reprovisionné :
 
-## Limites connues — intégration en cours
+1. Le backend construit un ZIP déterministe à partir de `wordpress-plugin/youpii-admin/` et calcule son empreinte SHA-256.
+2. L'archive est transférée temporairement dans `/tmp` sur le VPS, puis attribuée à l'utilisateur du site.
+3. WP-CLI installe ou remplace le plugin avec `--force --activate`, sous l'identité Unix du site.
+4. Le provisioning vérifie ensuite que `youpii-admin` est actif et supprime l'archive temporaire.
 
-Le bouton ouvre actuellement une page d'intégration dédiée dans WordPress. Il **ne crée pas de session chatbot**. Le backend Youpii actuel ne fournit pas encore de protocole d'échange de code à usage unique. Aucun identifiant de site, rôle ou compte n'est donc passé en query string et aucune session n'est simulée.
+La même opération est rejouée à chaque exécution de `youpii mettre-en-ligne <site>` : elle met donc à jour le plugin des sites existants sans intervention manuelle. En cas d'échec de l'installation ou de l'activation, le provisioning échoue au lieu de déclarer le site prêt.
 
-Le handoff SSO est maintenant implémenté dans la branche `feature/wordpress-sso-handoff` :
+La capacité `manage_youpii_site` est attribuée aux rôles WordPress `administrator` et `editor` par le hook d'activation du plugin. Ouvrir ensuite « Mon site » dans l'administration.
+
+L'actualisation du plugin ne met pas à jour le cœur WordPress, les thèmes ou les autres extensions.
+
+## Connexion SSO WordPress → Youpii
+
+Le handoff SSO est implémenté dans le backend et le plugin :
 
 1. Le provisioning génère un secret SSO dédié par site (distinct de la clé de purge) et le stocke dans l'option WordPress non autoloadée.
 2. Le plugin vérifie la capacité WordPress, demande un consentement explicite et signe une requête serveur-à-serveur HMAC avec timestamp et nonce.
@@ -34,7 +40,7 @@ Le handoff SSO est maintenant implémenté dans la branche `feature/wordpress-ss
 
 Le SSO échoue volontairement si Redis n'est pas configuré ou disponible, si l'URL publique HTTPS du chat n'est pas configurée, si le site n'est pas associé à un compte vérifié, ou si la formule ne permet pas l'édition par chat.
 
-Pour les sites déjà provisionnés avant ce changement, le champ `admin_secret` et les options WordPress ne sont pas ajoutés rétroactivement : une procédure de rotation/provisionnement doit être exécutée avant activation du SSO. Le plugin doit être installé et activé sur le site WordPress.
+Pour les sites provisionnés avant l'introduction du SSO, relancer `youpii mettre-en-ligne <site>` après déploiement du backend : le provisioning crée le secret dédié s'il manque, met à jour les options WordPress et installe/actualise puis active le plugin. Le site doit être associé à un compte vérifié et son offre doit autoriser l'édition par chat.
 
 ## Sécurité
 

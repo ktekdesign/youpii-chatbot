@@ -205,6 +205,33 @@ def provisioner(ispc: FakeISPConfig, cf: FakeCloudflare, shell: FakeShell) -> Pr
     )
 
 
+def test_admin_plugin_archive_is_deterministic_and_versioned(tmp_path):
+    from zipfile import ZipFile
+    from youpii.provision import build_admin_plugin_archive
+
+    first, second = tmp_path / "first.zip", tmp_path / "second.zip"
+    version1, digest1 = build_admin_plugin_archive(first)
+    version2, digest2 = build_admin_plugin_archive(second)
+
+    assert version1 == version2 == "0.1.0"
+    assert digest1 == digest2
+    with ZipFile(first) as archive:
+        names = archive.namelist()
+        assert "youpii-admin/youpii-admin.php" in names
+        assert "youpii-admin/includes/class-youpii-admin.php" in names
+        assert all(not name.startswith("/") and ".." not in Path(name).parts for name in names)
+
+
+def test_admin_plugin_temporary_archive_paths_are_narrowly_allowed():
+    from youpii.garde_ssh import command_allowed
+
+    assert command_allowed("chown web12:client7 /tmp/youpii-admin-0123456789abcdef.zip")
+    assert command_allowed("rm -f /tmp/youpii-admin-0123456789abcdef.zip")
+    assert not command_allowed("chown root:root /tmp/youpii-admin-0123456789abcdef.zip")
+    assert not command_allowed("rm -f /tmp/youpii-admin-latest.zip")
+    assert not command_allowed("chown web12:client7 /tmp/youpii-admin-0123456789abcdef.zip /etc/shadow")
+
+
 def test_config_missing_values_are_listed():
     with pytest.raises(ProvisionError, match="YOUPII_CF_TOKEN"):
         ProvisionConfig.from_env({k: v for k, v in ENV.items() if k != "YOUPII_CF_TOKEN"})
@@ -254,6 +281,10 @@ def test_full_provisioning(tmp_path):
     assert "--dbname=c7wp12" in joined and "HTTP_X_FORWARDED_PROTO" in joined
     assert "core install --url=https://studio-lagune.youpii.africa" in joined
     assert "theme install" in joined and "--activate" in joined and shell.uploads
+    assert "plugin install /tmp/youpii-admin-" in joined and "--force --activate" in joined
+    assert "plugin is-active youpii-admin" in joined
+    assert any(c.startswith("rm -f /tmp/youpii-admin-") for c in shell.commands)
+    assert len(shell.uploads) == 2  # thème + plugin d'administration
 
     assert site.wp_app_password == "AbCd EfGh IjKl"
     assert site.etapes == ["dns", "client", "web", "database", "wordpress"]
@@ -283,6 +314,8 @@ def test_rerun_skips_done_steps(tmp_path):
     # WordPress déjà installé : seul le thème est remplacé par la version courante.
     assert not any("core install --url" in c or "tar -xz" in c for c in shell.commands)
     assert any("theme install" in c for c in shell.commands)
+    assert any("plugin install /tmp/youpii-admin-" in c and "--force --activate" in c for c in shell.commands)
+    assert any("plugin is-active youpii-admin" in c for c in shell.commands)
     assert again.etapes.count("wordpress") == 1
 
 
