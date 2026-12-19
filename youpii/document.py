@@ -154,6 +154,8 @@ DocumentNode = Annotated[
 ]
 ContainerNode.model_rebuild()
 
+ContainerNode.model_rebuild()
+
 
 class Document(StrictModel):
     """A single editable WordPress document, independent of Gutenberg serialization."""
