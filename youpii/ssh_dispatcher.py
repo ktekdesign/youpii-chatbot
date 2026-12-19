@@ -18,10 +18,6 @@ PROTOCOL_VERSION = 1
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_JSON_DEPTH = 8
 
-# Transport : fichier temporaire root-only par session (voir principal_transport.py).
-# SSH_ORIGINAL_COMMAND est ignoré pour l'identité.
-# Les variables d'environnement client sont ignorées (env -i).
-
 OPERATIONS = {
     "site.inspect",
     "site.prepare",
@@ -184,10 +180,11 @@ def main() -> None:
         print(json.dumps(_error(code)))
         sys.exit(1)
 
-    # Identité uniquement via fichier session (principal_transport.read_principal_once).
-    # SSH_ORIGINAL_COMMAND est ignoré.
-    # Pour l'instant, aucun Principal n'est fourni tant que le wrapper n'écrit pas le fichier.
-    principal = None
+    # Identité uniquement via fichier session écrit par le wrapper root.
+    from . import principal_transport
+    session_id = os.environ.get("YOUPI_SESSION_ID", "")
+    principal = principal_transport.read_principal_once(session_id) if session_id else None
+
     response = handle(request, principal)
     print(json.dumps(response, ensure_ascii=False))
     sys.exit(0 if response.get("success") else 1)
