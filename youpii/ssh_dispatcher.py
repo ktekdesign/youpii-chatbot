@@ -123,7 +123,8 @@ def handle(request: dict[str, Any], principal: dict[str, Any] | None = None) -> 
         return _error("invalid_request_id")
     try:
         parsed = uuid.UUID(request_id)
-        if str(parsed) != request_id.lower():
+        # Exige la forme canonique minuscule
+        if str(parsed) != request_id:
             return _error("invalid_request_id")
     except ValueError:
         return _error("invalid_request_id")
