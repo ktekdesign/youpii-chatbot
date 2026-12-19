@@ -19,12 +19,22 @@ from youpii.principals_sync import (
 )
 
 
+# API rows sans client_id (live VPS) — ownership via fixture jointure MySQL.
 _ADVERSARIAL_DOMAINS = [
-    {"domain_id": 10, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web10"},
-    {"domain_id": 11, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web11"},
-    {"domain_id": 20, "client_id": 9, "type": "vhost", "active": "y", "system_user": "web20"},
-    {"domain_id": 21, "client_id": 9, "type": "alias", "active": "y", "system_user": "web21"},
+    {"domain_id": 10, "type": "vhost", "active": "y", "system_user": "web10"},
+    {"domain_id": 11, "type": "vhost", "active": "y", "system_user": "web11"},
+    {"domain_id": 20, "type": "vhost", "active": "y", "system_user": "web20"},
+    {"domain_id": 21, "type": "alias", "active": "y", "system_user": "web21"},
 ]
+
+_ADVERSARIAL_DB = {
+    7: {10, 11},
+    9: {20, 21},
+}
+
+
+def _db_ids(client_id: int) -> set[int]:
+    return set(_ADVERSARIAL_DB.get(client_id, set()))
 
 
 def test_load_fails_closed_when_absent(tmp_path):
@@ -81,12 +91,16 @@ def test_upsert_fails_closed_without_root_on_default_semantics(tmp_path, monkeyp
 
 
 def test_adversarial_isolation_from_map_file(tmp_path):
-    """A/B : key-a↔client 7, key-b↔client 9 — aucun site croisé (fixture map réelle)."""
+    """A/B : key-a↔client 7, key-b↔client 9 — aucun site croisé (map + jointure DB)."""
     path = tmp_path / "keyid-client.map"
     upsert_keyid_client_map("key-a", 7, path=path, require_root=False)
     upsert_keyid_client_map("key-b", 9, path=path, require_root=False)
     mapping = load_keyid_client_map(path)
-    reg = build_isolated_registry(mapping, _ADVERSARIAL_DOMAINS)
+    reg = build_isolated_registry(
+        mapping,
+        _ADVERSARIAL_DOMAINS,
+        domain_ids_for_client=_db_ids,
+    )
 
     assert set(reg) == {"key-a", "key-b"}
     assert reg["key-a"]["allowed_sites"] == ["10", "11"]
@@ -106,6 +120,7 @@ def test_build_registry_isolated_fails_closed_absent_map(tmp_path):
                 "YOUPII_ISPC_PASSWORD": "p",
             },
             map_path=missing,
+            domain_ids_for_client=_db_ids,
         )
 
 
@@ -120,10 +135,11 @@ def test_build_registry_isolated_fails_closed_corrupt_map(tmp_path):
                 "YOUPII_ISPC_PASSWORD": "p",
             },
             map_path=path,
+            domain_ids_for_client=_db_ids,
         )
 
 
-def test_build_registry_isolated_filters_by_map(tmp_path):
+def test_build_registry_isolated_filters_by_map_and_db(tmp_path):
     path = tmp_path / "keyid-client.map"
     path.write_text("key-a:7\nkey-b:9\n", encoding="utf-8")
 
@@ -151,7 +167,41 @@ def test_build_registry_isolated_filters_by_map(tmp_path):
         },
         ispc_factory=Fake,
         map_path=path,
+        domain_ids_for_client=_db_ids,
     )
     assert set(reg) == {"key-a", "key-b"}
     assert reg["key-a"]["allowed_sites"] == ["10", "11"]
     assert reg["key-b"]["allowed_sites"] == ["20"]
+
+
+def test_build_registry_isolated_fails_closed_without_db_password(tmp_path):
+    """Sans injectable DB : exige YOUPII_PRINCIPALS_DB_PASSWORD (fail-closed)."""
+    path = tmp_path / "keyid-client.map"
+    path.write_text("key-a:7\n", encoding="utf-8")
+
+    class Fake:
+        def __init__(self, *a, **k):
+            pass
+
+        def call(self, method, **params):
+            if method == "login":
+                return "s"
+            if method == "sites_web_domain_get":
+                return list(_ADVERSARIAL_DOMAINS)
+            if method == "logout":
+                return True
+            raise AssertionError(method)
+
+        def logout(self):
+            pass
+
+    with pytest.raises(SyncError, match="YOUPII_PRINCIPALS_DB_PASSWORD"):
+        build_registry_isolated(
+            {
+                "YOUPII_ISPC_URL": "https://x/remote/json.php",
+                "YOUPII_ISPC_USER": "u",
+                "YOUPII_ISPC_PASSWORD": "p",
+            },
+            ispc_factory=Fake,
+            map_path=path,
+        )

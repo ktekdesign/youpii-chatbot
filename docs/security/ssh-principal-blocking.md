@@ -19,22 +19,26 @@ Format : une ligne `key-id:client_id` (entier > 0). Pas d’autre map / env / ta
 ```text
 Flux :
   provision.py  --client_add-->  upsert atomique key-id:client_id  -->  keyid-client.map
-  youpii-sync-principals       -->  load map (fail-closed)         -->  filter domains by client_id
+  youpii-sync-principals       -->  load map (fail-closed)
+                               -->  MySQL RO : web_domain.sys_groupid → sys_group.client_id
+                               -->  croiser domain_id avec sites_web_domain_get
                                -->  principals.json (une entrée / key-id)
 ```
 
 - Producteur : `provision.py` après `client_add` (`YOUPII_SSH_KEY_ID` obligatoire ; root-only sur le chemin prod).
 - Consommateur : `principals_sync.main()` → `build_registry_isolated` (map absente / corrupt / vide → SyncError).
-- Filtre : champ API `client_id` de `sites_web_domain_get` (pas colonne MySQL `web_domain.client_id`).
-- Tests adversarial : isolation A/B + fail-closed absent/corrupt (`tests/test_keyid_client_map.py`).
+- Filtre ownership : jointure MySQL `sys_group` (compte RO localhost/socket) — **pas** champ API `client_id` (absent live) ni colonne `web_domain.client_id` (absente).
+- Fail-closed aussi si requête DB échoue ou 0 `domain_id` pour un `client_id` de la map.
+- Tests adversarial : isolation A/B + fail-closed absent/corrupt/DB (`tests/test_keyid_client_map.py`, `tests/test_principals_sync.py`).
 
 ### BLOCK — conditions de réouverture restantes
 
-Le câblage Option 2 est in-repo. **Reste BLOCK** pour :
+Le câblage Option 2 + filtre DB est in-repo. **Reste BLOCK** pour :
 
 1. Présence réelle de la map sur le VPS (entrées root-only, pas seulement fixtures).
-2. E2E staging 2 clés × 2 clients PASS (cross-tenant refusé).
-3. Décisions **séparées** encore requises : cutover `garde_ssh`, levée `resolve_site`, deploy prod / `sshd` reload.
+2. Compte MySQL RO `youpii_principals_ro` créé + secret `YOUPII_PRINCIPALS_DB_PASSWORD` (hors chat).
+3. E2E staging 2 clés × 2 clients PASS (cross-tenant refusé).
+4. Décisions **séparées** encore requises : cutover `garde_ssh`, levée `resolve_site`, deploy prod / `sshd` reload.
 
 ## Hors périmètre (ne pas faire sans E2E staging PASS + décision séparée)
 

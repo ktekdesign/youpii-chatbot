@@ -15,8 +15,9 @@ from youpii.principals_sync import (
     build_registry,
     build_registry_from_domains,
     fetch_web_domains,
-    filter_domains_by_client_id,
+    filter_domains_by_domain_ids,
     load_env_file,
+    mysql_fetch_domain_ids_for_client,
     require_keyid_client_map,
     write_registry,
 )
@@ -24,13 +25,24 @@ from youpii.provision import ISPConfig
 
 
 # Deux clients ISPConfig / deux key-ids (scénario adversarial multi-tenant).
+# Rows API sans champ client_id (contrat live VPS) — ownership via jointure MySQL.
 # Voir aussi tests/test_keyid_client_map.py (fichier Option 2 absent/corrupt + isolation).
 _ADVERSARIAL_DOMAINS = [
-    {"domain_id": 10, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web10"},
-    {"domain_id": 11, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web11"},
-    {"domain_id": 20, "client_id": 9, "type": "vhost", "active": "y", "system_user": "web20"},
-    {"domain_id": 21, "client_id": 9, "type": "alias", "active": "y", "system_user": "web21"},
+    {"domain_id": 10, "type": "vhost", "active": "y", "system_user": "web10"},
+    {"domain_id": 11, "type": "vhost", "active": "y", "system_user": "web11"},
+    {"domain_id": 20, "type": "vhost", "active": "y", "system_user": "web20"},
+    {"domain_id": 21, "type": "alias", "active": "y", "system_user": "web21"},
 ]
+
+# client_id 7 → domains 10,11 ; client_id 9 → domains 20,21 (alias exclu plus bas).
+_ADVERSARIAL_DB = {
+    7: {10, 11},
+    9: {20, 21},
+}
+
+
+def _db_ids(client_id: int) -> set[int]:
+    return set(_ADVERSARIAL_DB.get(client_id, set()))
 
 
 def test_build_registry_from_domains_maps_system_user():
@@ -168,7 +180,7 @@ def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
     assert merged["YOUPII_SSH_KEY_ID"] == "youpii-docker"
 
 
-# --- Isolation multi-client (Option 2 : keyid-client.map ; fixtures adversariales) ---
+# --- Isolation multi-client (Option 2 : keyid-client.map + jointure MySQL) ---
 
 
 def test_require_keyid_client_map_fails_closed_when_missing():
@@ -181,15 +193,19 @@ def test_require_keyid_client_map_fails_closed_when_missing():
 def test_build_isolated_registry_fails_closed_without_map():
     """Sans map key-id→client_id : refuse (ne donne pas tous les sites à chaque clé)."""
     with pytest.raises(SyncError, match="map missing"):
-        build_isolated_registry(None, _ADVERSARIAL_DOMAINS)
+        build_isolated_registry(None, _ADVERSARIAL_DOMAINS, domain_ids_for_client=_db_ids)
     with pytest.raises(SyncError, match="map missing"):
-        build_isolated_registry({}, _ADVERSARIAL_DOMAINS)
+        build_isolated_registry({}, _ADVERSARIAL_DOMAINS, domain_ids_for_client=_db_ids)
 
 
 def test_adversarial_two_keys_two_clients_isolation():
-    """key-a (client 7) et key-b (client 9) : pas de sites croisés."""
+    """key-a (client 7) et key-b (client 9) : pas de sites croisés (filtre DB)."""
     keyid_to_client = {"key-a": 7, "key-b": 9}
-    reg = build_isolated_registry(keyid_to_client, _ADVERSARIAL_DOMAINS)
+    reg = build_isolated_registry(
+        keyid_to_client,
+        _ADVERSARIAL_DOMAINS,
+        domain_ids_for_client=_db_ids,
+    )
 
     assert set(reg) == {"key-a", "key-b"}
     assert reg["key-a"]["tenant_id"] == "key-a"
@@ -206,21 +222,65 @@ def test_adversarial_two_keys_two_clients_isolation():
 
 
 def test_adversarial_cross_tenant_filter_only():
-    only_a = filter_domains_by_client_id(_ADVERSARIAL_DOMAINS, 7)
-    only_b = filter_domains_by_client_id(_ADVERSARIAL_DOMAINS, 9)
+    only_a = filter_domains_by_domain_ids(_ADVERSARIAL_DOMAINS, _db_ids(7))
+    only_b = filter_domains_by_domain_ids(_ADVERSARIAL_DOMAINS, _db_ids(9))
     assert {int(r["domain_id"]) for r in only_a} == {10, 11}
     assert {int(r["domain_id"]) for r in only_b} == {20, 21}
     assert not ({int(r["domain_id"]) for r in only_a} & {int(r["domain_id"]) for r in only_b})
 
 
 def test_isolated_registry_refuses_key_with_no_domains():
-    with pytest.raises(SyncError, match="no usable web domains"):
-        build_isolated_registry({"orphan-key": 99}, _ADVERSARIAL_DOMAINS)
+    with pytest.raises(SyncError, match="no domains for ISPConfig client_id=99"):
+        build_isolated_registry(
+            {"orphan-key": 99},
+            _ADVERSARIAL_DOMAINS,
+            domain_ids_for_client=_db_ids,
+        )
 
 
-def test_filter_domains_requires_client_id_field():
-    with pytest.raises(SyncError, match="missing client_id"):
-        filter_domains_by_client_id(
-            [{"domain_id": 1, "type": "vhost", "active": "y", "system_user": "web1"}],
-            7,
+def test_isolated_registry_fails_closed_on_query_error():
+    def boom(client_id: int) -> set[int]:
+        raise RuntimeError("mysql down")
+
+    with pytest.raises(SyncError, match="domain ownership query failed"):
+        build_isolated_registry(
+            {"key-a": 7},
+            _ADVERSARIAL_DOMAINS,
+            domain_ids_for_client=boom,
+        )
+
+
+def test_filter_domains_requires_domain_id_field():
+    with pytest.raises(SyncError, match="missing domain_id"):
+        filter_domains_by_domain_ids(
+            [{"type": "vhost", "active": "y", "system_user": "web1"}],
+            {1},
+        )
+
+
+def test_mysql_fetch_fails_closed_without_password():
+    with pytest.raises(SyncError, match="YOUPII_PRINCIPALS_DB_PASSWORD"):
+        mysql_fetch_domain_ids_for_client(1, {"YOUPII_PRINCIPALS_DB_USER": "ro"})
+
+
+def test_mysql_fetch_fails_closed_on_remote_host():
+    with pytest.raises(SyncError, match="localhost or Unix socket"):
+        mysql_fetch_domain_ids_for_client(
+            1,
+            {
+                "YOUPII_PRINCIPALS_DB_USER": "ro",
+                "YOUPII_PRINCIPALS_DB_PASSWORD": "x",
+                "YOUPII_PRINCIPALS_DB_HOST": "evil.example",
+            },
+        )
+
+
+def test_mysql_fetch_fails_closed_on_client_id_zero():
+    with pytest.raises(SyncError, match="invalid ISPConfig client_id"):
+        mysql_fetch_domain_ids_for_client(
+            0,
+            {
+                "YOUPII_PRINCIPALS_DB_USER": "ro",
+                "YOUPII_PRINCIPALS_DB_PASSWORD": "x",
+            },
         )
