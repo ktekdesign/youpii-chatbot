@@ -311,6 +311,22 @@ def test_ispconfig_error_is_readable():
         client.login()
 
 
+def test_cloudflare_a_lookup_filters_record_type():
+    requests = []
+
+    def handler(request):
+        requests.append((request.method, dict(request.url.params)))
+        if request.method == "GET":
+            return httpx.Response(200, json={"success": True, "result": []})
+        return httpx.Response(200, json={"success": True, "result": {"id": "a-record"}})
+
+    cf = Cloudflare("cf-token", "zone1", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert cf.ensure_a_record("site.youpii.africa", "203.0.113.10") == "a-record"
+    assert requests[0][0] == "GET"
+    assert requests[0][1]["type"] == "A"
+    assert requests[1][0] == "POST"
+
+
 def test_cloudflare_error_is_readable():
     def handler(request):
         return httpx.Response(403, json={"success": False, "errors": [{"message": "Authentication error"}]})
