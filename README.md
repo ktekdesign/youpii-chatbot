@@ -440,6 +440,14 @@ Le conteneur utilise le réseau de l'hôte (`network_mode: host`) : il écoute s
 Il tourne sans droits root, avec un système de fichiers en lecture seule ; seules les données
 (`/opt/youpii/donnees`) sont modifiables.
 
+**Vérification de la clé SSH du VPS (obligatoire)** : avant le premier démarrage, créez
+`/opt/youpii/donnees/ssh/known_hosts` avec la clé d'hôte du VPS et vérifiez son empreinte
+par un canal indépendant (console du fournisseur, documentation d'administration ou empreinte
+déjà connue). `ssh-keyscan` peut récupérer la clé publique, mais ne prouve pas à lui seul
+son authenticité. Le fichier est monté en lecture seule dans le conteneur ; Youpi refuse
+désormais toute clé inconnue et échoue si ce fichier configuré est absent. Ne désactivez pas
+cette vérification pour contourner une erreur de connexion.
+
 - Mise à jour : `git -C /opt/youpii/src pull && docker compose -f /opt/youpii/src/docker-compose.yml up -d --build`
 - Journal : `docker logs -f youpii`
 - Redémarrage : `docker restart youpii` (ferme les conversations en cours)
