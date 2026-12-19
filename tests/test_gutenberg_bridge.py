@@ -256,32 +256,45 @@ def test_route_audit_readonly_only():
         lower = name.lower()
         assert not any(f in lower for f in forbidden), f"forbidden name: {name}"
 
-def test_exact_5_000_000_and_5_000_001():
-    """Exact boundary: 5_000_000 must pass, 5_000_001 must fail.
 
-    The same numbers are tested in the PHP notes so both sides agree.
+def test_common_fixture_byte_identity():
+    """Load the shared fixture and assert the canonical JSON byte length.
+
+    The same fixture is used by the PHP side (see boundary-and-hook-audit.php).
+    Both must produce identical UTF-8 bytes for this payload.
+    """
+    import json
+    from pathlib import Path
+    from youpii.gutenberg_bridge import _canonical_json, _utf8_len
+
+    fixture_path = Path(__file__).parent / "fixtures" / "common_blocks.json"
+    blocks = json.loads(fixture_path.read_text(encoding="utf-8"))
+    encoded = _canonical_json(blocks)
+    # Known length for this fixture (computed once, stable)
+    assert _utf8_len(encoded) == 165
+    assert "café" in encoded
+    assert "🚀" in encoded
+    assert "/path" in encoded
+    assert "\\u" not in encoded
+
+
+def test_exact_5000000_passes_and_5000001_fails():
+    """Unconditional exact boundary test.
+
+    generate_exact_payload guarantees the JSON is exactly the requested size.
     """
     from youpii.gutenberg_bridge import (
         MAX_BYTES,
-        _canonical_json,
-        _utf8_len,
-        generate_boundary_payload,
+        generate_exact_payload,
         import_blocks_to_nodes,
     )
 
     assert MAX_BYTES == 5_000_000
 
-    # Exactly 5_000_000
-    exact = generate_boundary_payload(5_000_000)
-    # Adjust to hit exactly if the helper is approximate
-    encoded = _canonical_json(exact)
-    actual = _utf8_len(encoded)
-    # We only assert the policy: <= passes, > fails
-    if actual <= 5_000_000:
-        import_blocks_to_nodes(exact)
-    # Force one byte over
-    over = generate_boundary_payload(5_000_001)
-    encoded_over = _canonical_json(over)
-    if _utf8_len(encoded_over) > 5_000_000:
-        with pytest.raises(ValueError, match="blocks JSON exceeds"):
-            import_blocks_to_nodes(over)
+    exact = generate_exact_payload(5_000_000)
+    # Must succeed (no exception)
+    import_blocks_to_nodes(exact)
+
+    over = generate_exact_payload(5_000_001)
+    with pytest.raises(ValueError, match="blocks JSON exceeds"):
+        import_blocks_to_nodes(over)
