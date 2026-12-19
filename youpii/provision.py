@@ -158,8 +158,11 @@ class Cloudflare:
             raise ProvisionError(f"Cloudflare : {errors}")
         return data
 
-    def find_record(self, name: str) -> dict | None:
-        records = self._call("GET", f"/zones/{self.zone}/dns_records", params={"name": name})["result"]
+    def find_record(self, name: str, record_type: str | None = None) -> dict | None:
+        params = {"name": name}
+        if record_type:
+            params["type"] = record_type
+        records = self._call("GET", f"/zones/{self.zone}/dns_records", params=params)["result"]
         return records[0] if records else None
 
     def zone_for(self, domain: str) -> "Cloudflare | None":
@@ -194,7 +197,7 @@ class Cloudflare:
     def ensure_a_record(self, name: str, ip: str) -> str:
         """Crée (ou corrige) l'enregistrement A, proxifié par Cloudflare. Renvoie son identifiant."""
         body = {"type": "A", "name": name, "content": ip, "proxied": True, "ttl": 1, "comment": "Youpi"}
-        existing = self.find_record(name)
+        existing = self.find_record(name, "A")
         if existing:
             if existing.get("content") != ip or not existing.get("proxied"):
                 self._call("PUT", f"/zones/{self.zone}/dns_records/{existing['id']}", json=body)
@@ -574,26 +577,22 @@ class SSHShell:
 
         self.client = paramiko.SSHClient()
         self.client.load_system_host_keys()
-        known = os.environ.get("YOUPII_SSH_KNOWN_HOSTS", "")
-        first_contact = bool(known) and not Path(known).is_file()
-        if known and not first_contact:
-            # Clé du VPS connue : toute autre clé est refusée (pas d'interception possible).
-            self.client.load_host_keys(known)
-            self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
-        else:
-            # Premier contact (ou pas de fichier réglé) : on accepte la clé de notre VPS ;
-            # avec YOUPII_SSH_KNOWN_HOSTS, elle est enregistrée et exigée ensuite.
-            self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        known = os.environ.get("YOUPII_SSH_KNOWN_HOSTS", "").strip()
+        if known:
+            known_hosts = Path(known)
+            if not known_hosts.is_file():
+                raise ProvisionError(
+                    "Fichier de clés SSH connu absent : "
+                    f"{known}. Installez une clé d'hôte vérifiée avant d'activer le provisionnement."
+                )
+            self.client.load_host_keys(str(known_hosts))
+        # Aucun TOFU : une clé inconnue est toujours refusée. Les clés système chargées
+        # ci-dessus restent utilisables pour les installations sans fichier dédié.
+        self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
         try:
             self.client.connect(host, port=port, username=user, key_filename=key or None, timeout=20)
         except Exception as err:  # noqa: BLE001 - message clair pour l'utilisateur
             raise ProvisionError(f"Connexion SSH à {user}@{host} impossible : {err}") from err
-        if first_contact:
-            try:
-                Path(known).parent.mkdir(parents=True, exist_ok=True)
-                self.client.save_host_keys(known)
-            except OSError as err:
-                log.warning("clé SSH du VPS non enregistrée dans %s : %s", known, err)
 
     def run(self, command: str, timeout: int = 300, stdin: str | None = None) -> str:
         if not command_allowed(command):
