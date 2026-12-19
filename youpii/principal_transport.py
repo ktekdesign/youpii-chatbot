@@ -1,6 +1,7 @@
 """Transport sécurisé du Principal via fichier temporaire root-only.
 
 Opérations relatives à un dirfd. Tous les open utilisent O_CLOEXEC.
+Échec explicite si O_CLOEXEC est indisponible.
 
 Analyse des courses :
 - open + fstat + read + unlink sont séquentiels sur le même dirfd.
@@ -28,7 +29,11 @@ from typing import Any
 from .ssh_dispatcher import Principal, SITE_ID_RE
 
 PRINCIPAL_DIR = "/run/youpii/principals"
-O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+
+if not hasattr(os, "O_CLOEXEC"):
+    raise RuntimeError("O_CLOEXEC is required for secure principal transport")
+
+O_CLOEXEC = os.O_CLOEXEC
 
 
 def _verify_dir_fd(fd: int) -> bool:
@@ -100,6 +105,7 @@ def _write_all(fd: int, payload: bytes) -> bool:
 
 
 def generate_session_id() -> str:
+    """Généré uniquement côté wrapper (serveur)."""
     return secrets.token_urlsafe(24)
 
 
