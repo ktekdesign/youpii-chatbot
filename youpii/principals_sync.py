@@ -1,17 +1,24 @@
 """Construction du registre Principal depuis ISPConfig (hors chemin SSH).
 
 Pont d'autorité (key-id n'est pas un champ natif ISPConfig) :
-- YOUPII_SSH_KEY_ID dans /etc/youpii.env (root-only) = identifiant opaque
-  passé par authorized_keys command=… --key-id …
 - Sites / Unix : API déjà utilisée par provision.py — sites_web_domain_get
   (primary_id=-1 = liste, convention remote API ISPConfig 3.x pour la même
   méthode ; pas d'endpoint inventé).
-- tenant_id du Principal d'automatisation = le key-id (une clé SSH Youpi
-  couvre tous les sites qu'elle provisionne).
 - allowed_sites = domain_id ISPConfig (chaîne) ; unix_map = domain_id → system_user.
   resolve_site() ne consomme PAS encore unix_map (fail-closed volontaire).
 
-Ne jamais inventer de mapping. Refuser d'écrire un registre vide.
+Multi-client (Option 2, désignée opérateur) :
+- Source réelle : /etc/youpii/keyid-client.map (0600 root) — format key-id:client_id.
+- Producteur : provision.py après client_add (upsert atomique).
+- Consommateur : ce module uniquement ; main() charge la map, interroge MySQL
+  (compte RO localhost/socket) pour domain_id ∈ client via
+  web_domain.sys_groupid → sys_group.groupid → sys_group.client_id, puis croise
+  les rows API par domain_id (le champ API client_id est ABSENT live).
+- Map absente / corrupt / vide, requête DB en échec, ou aucun domain_id →
+  SyncError (fail-closed). Pas d'autre map inventée.
+- resolve_site / garde_ssh / prod : hors périmètre (décisions séparées).
+
+Refuser d'écrire un registre vide.
 """
 
 from __future__ import annotations
@@ -19,11 +26,18 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
 from . import coffre
+from .keyid_client_map import (
+    KEYID_CLIENT_MAP,
+    KeyidClientMapError,
+    load_keyid_client_map,
+)
 from .provision import ISPConfig, ProvisionError
 
 ENV_FILE = Path("/etc/youpii.env")
@@ -34,6 +48,20 @@ HOST_SECRETS_DIR = "/run/youpii/secrets"
 KEY_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 UNIX_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+
+# Jointure VPS prouvée (dbispconfig) — SELECT domain_id pour un client_id > 0.
+# web_domain.client_id n'existe pas ; ownership = sys_group.client_id.
+DOMAINS_BY_CLIENT_SQL = (
+    "SELECT wd.domain_id "
+    "FROM web_domain wd "
+    "INNER JOIN sys_group sg ON sg.groupid = wd.sys_groupid "
+    "WHERE sg.client_id = {client_id} "
+    "AND wd.active = 'y' "
+    "AND (wd.type = 'vhost' OR wd.type = '' OR wd.type IS NULL) "
+    "ORDER BY wd.domain_id"
+)
+
+DomainIdsForClient = Callable[[int], set[int]]
 
 
 class SyncError(RuntimeError):
@@ -66,6 +94,10 @@ def _merge_runtime_env(file_env: dict[str, str]) -> dict[str, str]:
     Une valeur vide pour une clé YOUPII_* dans le fichier compte comme absente :
     os.environ / coffre peuvent alors la remplir (ex. YOUPII_ISPC_USER= dans
     /etc/youpii.env ne doit pas masquer le secret ouvert sous /run/youpii/secrets).
+
+    ``YOUPII_PRINCIPALS_DB_PASSWORD`` est dans ``coffre.SECRETS`` / youpi-secret
+    LISTE : lu depuis le coffre ouvert (re-seed boot via systemd-creds). Un
+    fichier coffre présent mais illisible (droits) → SyncError fail-closed.
     """
     # Sur l'hôte les secrets ouverts sont sous /run/youpii/secrets (pas /run/secrets).
     if not os.environ.get("YOUPII_SECRETS_DIR") and Path(HOST_SECRETS_DIR).is_dir():
@@ -78,9 +110,12 @@ def _merge_runtime_env(file_env: dict[str, str]) -> dict[str, str]:
     for key, value in os.environ.items():
         if key.startswith("YOUPII_") and value != "":
             merged[key] = value
-    for name, value in coffre.tous().items():
-        if value:
-            merged[name] = value
+    try:
+        for name, value in coffre.tous().items():
+            if value:
+                merged[name] = value
+    except RuntimeError as err:
+        raise SyncError(f"coffre unreadable — refusing sync (fail-closed): {err}") from err
     return merged
 
 
@@ -99,6 +134,179 @@ def fetch_web_domains(ispc: ISPConfig) -> list[dict[str, Any]]:
     if isinstance(result, list):
         return [row for row in result if isinstance(row, dict)]
     raise SyncError(f"unexpected sites_web_domain_get shape: {type(result).__name__}")
+
+
+def require_keyid_client_map(keyid_to_client: dict[str, int] | None) -> dict[str, int]:
+    """Exige une map key-id → ISPConfig client_id (fail-closed si absente).
+
+    L'appelant fournit un dict déjà lu (load_keyid_client_map) ou une fixture
+    de test. La source production désignée est /etc/youpii/keyid-client.map.
+    """
+    if not keyid_to_client:
+        raise SyncError(
+            "key-id→ISPConfig client_id map missing — "
+            "refusing multi-client registry (fail-closed)"
+        )
+    cleaned: dict[str, int] = {}
+    for raw_key, raw_cid in keyid_to_client.items():
+        key_id = str(raw_key).strip()
+        if not KEY_ID_RE.fullmatch(key_id):
+            raise SyncError(f"invalid key-id in client map: {key_id!r}")
+        try:
+            client_id = int(raw_cid)
+        except (TypeError, ValueError) as err:
+            raise SyncError(f"invalid ISPConfig client_id for key-id {key_id!r}") from err
+        if client_id <= 0:
+            raise SyncError(f"invalid ISPConfig client_id for key-id {key_id!r}")
+        if key_id in cleaned:
+            raise SyncError(f"duplicate key-id in client map: {key_id}")
+        cleaned[key_id] = client_id
+    if not cleaned:
+        raise SyncError(
+            "key-id→ISPConfig client_id map missing — "
+            "refusing multi-client registry (fail-closed)"
+        )
+    return cleaned
+
+
+def filter_domains_by_domain_ids(
+    domains: list[dict[str, Any]],
+    allowed_domain_ids: set[int],
+) -> list[dict[str, Any]]:
+    """Retient les rows API dont ``domain_id`` est dans l'ensemble MySQL autorisé.
+
+    L'ensemble vient de ``mysql_fetch_domain_ids_for_client`` (jointure
+    sys_group), pas du champ API ``client_id`` (absent live).
+    """
+    if not allowed_domain_ids:
+        return []
+    matched: list[dict[str, Any]] = []
+    for row in domains:
+        try:
+            domain_id = int(row["domain_id"])
+        except (KeyError, TypeError, ValueError) as err:
+            raise SyncError("web_domain row missing domain_id") from err
+        if domain_id in allowed_domain_ids:
+            matched.append(row)
+    return matched
+
+
+def mysql_fetch_domain_ids_for_client(client_id: int, env: dict[str, str]) -> set[int]:
+    """SELECT domain_id pour un client via jointure sys_group (compte RO local).
+
+    Connexion limitée : user/password depuis env/coffre ; host localhost ou
+    socket Unix uniquement. Fail-closed si crédentials manquants, mysql absent,
+    ou la commande échoue. ``client_id`` doit être un entier > 0 (jamais 0/admin).
+    """
+    if client_id <= 0:
+        raise SyncError("invalid ISPConfig client_id for domain ownership query")
+    user = (env.get("YOUPII_PRINCIPALS_DB_USER") or "youpii_principals_ro").strip()
+    # Mot de passe via merge env/coffre (_merge_runtime_env → coffre.SECRETS /
+    # youpi-secret). Absent → fail-closed. Coffre illisible (droits) lève déjà
+    # RuntimeError dans coffre.lire / _merge_runtime_env.
+    password = (env.get("YOUPII_PRINCIPALS_DB_PASSWORD") or "").strip()
+    database = (env.get("YOUPII_PRINCIPALS_DB_NAME") or "dbispconfig").strip()
+    socket = (env.get("YOUPII_PRINCIPALS_DB_SOCKET") or "").strip()
+    host = (env.get("YOUPII_PRINCIPALS_DB_HOST") or "localhost").strip()
+    if not user:
+        raise SyncError("YOUPII_PRINCIPALS_DB_USER missing — refusing (fail-closed)")
+    if not password:
+        raise SyncError(
+            "YOUPII_PRINCIPALS_DB_PASSWORD missing — "
+            "cannot query domain ownership (fail-closed)"
+        )
+    if not database:
+        raise SyncError("YOUPII_PRINCIPALS_DB_NAME missing — refusing (fail-closed)")
+    if socket:
+        endpoint_ok = True
+    elif host in ("localhost", "127.0.0.1", "::1"):
+        endpoint_ok = True
+    else:
+        endpoint_ok = False
+    if not endpoint_ok:
+        raise SyncError(
+            "principals DB must use localhost or Unix socket only (fail-closed)"
+        )
+
+    sql = DOMAINS_BY_CLIENT_SQL.format(client_id=int(client_id))
+    # defaults-extra-file : mot de passe hors argv /proc.
+    cfg_lines = [
+        "[client]",
+        f"user={user}",
+        f"password={password}",
+        f"database={database}",
+    ]
+    if socket:
+        cfg_lines.append(f"socket={socket}")
+    else:
+        cfg_lines.append(f"host={host}")
+    cfg_body = "\n".join(cfg_lines) + "\n"
+    cfg_path: str | None = None
+    try:
+        fd, cfg_path = tempfile.mkstemp(prefix=".youpii-principals-my.", suffix=".cnf")
+        try:
+            os.write(fd, cfg_body.encode("utf-8"))
+        finally:
+            os.close(fd)
+        os.chmod(cfg_path, 0o600)
+        cmd = [
+            "mysql",
+            f"--defaults-extra-file={cfg_path}",
+            "--batch",
+            "--raw",
+            "--skip-column-names",
+            "-e",
+            sql,
+        ]
+        try:
+            proc = subprocess.run(
+                cmd,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except FileNotFoundError as err:
+            raise SyncError(
+                "mysql client missing — cannot query domain ownership (fail-closed)"
+            ) from err
+        except subprocess.TimeoutExpired as err:
+            raise SyncError(
+                f"domain ownership query timed out for client_id={client_id}"
+            ) from err
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            hint = detail[-1] if detail else f"exit {proc.returncode}"
+            raise SyncError(
+                f"domain ownership query failed for client_id={client_id}: {hint}"
+            )
+        ids: set[int] = set()
+        for line in proc.stdout.splitlines():
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                ids.add(int(raw))
+            except ValueError as err:
+                raise SyncError(
+                    f"domain ownership query returned non-integer domain_id: {raw!r}"
+                ) from err
+        return ids
+    finally:
+        if cfg_path is not None:
+            try:
+                os.unlink(cfg_path)
+            except OSError:
+                pass
+
+
+def make_domain_ids_query(env: dict[str, str]) -> DomainIdsForClient:
+    """Fabrique le callable root-only MySQL pour ``build_isolated_registry``."""
+
+    def query(client_id: int) -> set[int]:
+        return mysql_fetch_domain_ids_for_client(client_id, env)
+
+    return query
 
 
 def build_registry_from_domains(
@@ -154,12 +362,65 @@ def build_registry_from_domains(
     return {key_id: entry}
 
 
+def build_isolated_registry(
+    keyid_to_client: dict[str, int] | None,
+    domains: list[dict[str, Any]],
+    *,
+    domain_ids_for_client: DomainIdsForClient,
+    ssh_key_fp_by_key: dict[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Registre multi-clé filtré par ownership MySQL (fail-closed sans map / sans match).
+
+    Pour chaque key-id → client_id (map), interroge les ``domain_id`` appartenant
+    à ce client (jointure sys_group), puis croise les rows API ``sites_web_domain_get``.
+    """
+    mapping = require_keyid_client_map(keyid_to_client)
+    fps = ssh_key_fp_by_key or {}
+    registry: dict[str, dict[str, Any]] = {}
+    for key_id, client_id in mapping.items():
+        try:
+            allowed_ids = domain_ids_for_client(client_id)
+        except SyncError:
+            raise
+        except Exception as err:
+            raise SyncError(
+                f"domain ownership query failed for client_id={client_id}"
+            ) from err
+        if not allowed_ids:
+            raise SyncError(
+                f"no domains for ISPConfig client_id={client_id} — refusing (fail-closed)"
+            )
+        filtered = filter_domains_by_domain_ids(domains, allowed_ids)
+        entry_reg = build_registry_from_domains(
+            key_id,
+            filtered,
+            ssh_key_fp=(fps.get(key_id) or "").strip() or None,
+        )
+        registry.update(entry_reg)
+    if not registry:
+        raise SyncError("refusing to write empty multi-client registry")
+    return registry
+
+
+def _ispc_creds(env: dict[str, str]) -> tuple[str, str, str, bool]:
+    url = (env.get("YOUPII_ISPC_URL") or "").strip()
+    user = (env.get("YOUPII_ISPC_USER") or "").strip()
+    password = (env.get("YOUPII_ISPC_PASSWORD") or "").strip()
+    if not url or not user or not password:
+        raise SyncError("YOUPII_ISPC_URL / USER / PASSWORD missing — cannot query ISPConfig")
+    verify = env.get("YOUPII_ISPC_VERIFY_TLS", "1") not in ("0", "non", "false")
+    return url, user, password, verify
+
+
 def build_registry(
     env: dict[str, str],
     *,
     ispc_factory: Callable[..., ISPConfig] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Interroge ISPConfig une fois et construit le registre."""
+    """Chemin mono-clé legacy (YOUPII_SSH_KEY_ID → tous les vhosts actifs).
+
+    Conservé pour tests / transition. ``main()`` utilise ``build_registry_isolated``.
+    """
     key_id = (env.get("YOUPII_SSH_KEY_ID") or "").strip()
     if not key_id:
         raise SyncError(
@@ -167,13 +428,7 @@ def build_registry(
             "key-id is not an ISPConfig field; set the opaque id used in authorized_keys --key-id"
         )
 
-    url = (env.get("YOUPII_ISPC_URL") or "").strip()
-    user = (env.get("YOUPII_ISPC_USER") or "").strip()
-    password = (env.get("YOUPII_ISPC_PASSWORD") or "").strip()
-    if not url or not user or not password:
-        raise SyncError("YOUPII_ISPC_URL / USER / PASSWORD missing — cannot query ISPConfig")
-
-    verify = env.get("YOUPII_ISPC_VERIFY_TLS", "1") not in ("0", "non", "false")
+    url, user, password, verify = _ispc_creds(env)
     factory = ispc_factory or ISPConfig
     ispc = factory(url, user, password, verify=verify)
     try:
@@ -193,6 +448,55 @@ def build_registry(
         key_id,
         domains,
         ssh_key_fp=(env.get("YOUPII_SSH_KEY_FP") or "").strip() or None,
+    )
+
+
+def build_registry_isolated(
+    env: dict[str, str],
+    *,
+    ispc_factory: Callable[..., ISPConfig] | None = None,
+    map_path: Path = KEYID_CLIENT_MAP,
+    domain_ids_for_client: DomainIdsForClient | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Interroge ISPConfig + MySQL et construit un registre multi-clé isolé.
+
+    Source d'autorité key-id→client_id : /etc/youpii/keyid-client.map (Option 2).
+    Ownership domain→client : jointure MySQL sys_group (compte RO local).
+    Fail-closed si map absente/corrupt/vide, requête DB en échec, ou aucun match.
+    """
+    try:
+        keyid_to_client = load_keyid_client_map(map_path)
+    except KeyidClientMapError as err:
+        raise SyncError(str(err)) from err
+
+    url, user, password, verify = _ispc_creds(env)
+    factory = ispc_factory or ISPConfig
+    ispc = factory(url, user, password, verify=verify)
+    try:
+        domains = fetch_web_domains(ispc)
+    except ProvisionError as err:
+        raise SyncError(str(err)) from err
+    finally:
+        try:
+            ispc.logout()
+        except Exception:
+            pass
+
+    if not domains:
+        raise SyncError("ISPConfig source empty (no web domains) — refusing to write")
+
+    fps: dict[str, str] = {}
+    default_fp = (env.get("YOUPII_SSH_KEY_FP") or "").strip()
+    if default_fp and len(keyid_to_client) == 1:
+        only_key = next(iter(keyid_to_client))
+        fps[only_key] = default_fp
+
+    query = domain_ids_for_client or make_domain_ids_query(env)
+    return build_isolated_registry(
+        keyid_to_client,
+        domains,
+        domain_ids_for_client=query,
+        ssh_key_fp_by_key=fps,
     )
 
 
@@ -216,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         file_env = load_env_file(ENV_FILE)
         env = _merge_runtime_env(file_env)
-        registry = build_registry(env)
+        registry = build_registry_isolated(env)
         write_registry(registry)
     except SyncError as err:
         print(f"youpii-sync-principals: {err}", file=sys.stderr)

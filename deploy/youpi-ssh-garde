@@ -5,10 +5,16 @@
 # --key-id fourni exclusivement via command= dans authorized_keys.
 #
 # Avec --key-id : charge /etc/youpii/principals.json (root), écrit le Principal
-# de session, puis exécute encore garde_ssh.py (pas de bascule dispatcher).
+# de session, puis :
+#   - cutover OFF (défaut) → garde_ssh.py (legacy)
+#   - cutover ON → ssh_dispatcher (JSON) si switch root-only actif
 # Sans --key-id : chemin legacy inchangé, aucun Principal écrit (ne fait pas
-# confiance au client ; l'identité structurée reste absente / fail-closed côté
-# dispatcher). Choix documenté : ne pas casser le forced-command live actuel.
+# confiance au client).
+#
+# Switch cutover (rollback = OFF) — ne pas activer en prod sans décision :
+#   flag : /etc/youpii/use-ssh-dispatcher
+#   et/ou YOUPII_SSH_DISPATCHER_CUTOVER=1 dans /etc/youpii.env
+# garde_ssh.py reste installé ; resolve_site reste fail-closed.
 
 set -eu
 
@@ -34,7 +40,7 @@ esac
 # Session ID généré côté serveur uniquement.
 SESSION_ID=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
 
-# Si --key-id (command= serveur) : écrire le Principal avant garde_ssh.
+# Si --key-id (command= serveur) : écrire le Principal avant le backend.
 # Échec = refus de session (fail-closed sur le chemin identity-aware).
 if [ -n "$KEY_ID" ]; then
   WRITE_PRINCIPAL="/opt/youpii/src/deploy/write-session-principal"
@@ -45,8 +51,23 @@ if [ -n "$KEY_ID" ]; then
   /usr/bin/python3 "$WRITE_PRINCIPAL" --key-id "$KEY_ID" --session-id "$SESSION_ID" || exit 1
 fi
 
+# Backend : legacy garde_ssh sauf cutover ON + key-id.
+BACKEND="garde_ssh"
+CUTOVER_HELPER="/opt/youpii/src/deploy/ssh-cutover-backend"
+if [ -n "$KEY_ID" ] && [ -f "$CUTOVER_HELPER" ]; then
+  BACKEND=$(/usr/bin/python3 "$CUTOVER_HELPER" --key-id "$KEY_ID") || BACKEND="garde_ssh"
+fi
 
 # Environnement minimal. KEY_ID / SESSION_ID seulement s'ils viennent du serveur.
-# garde_ssh ignore YOUPI_* aujourd'hui ; le dispatcher les lira plus tard.
+if [ "$BACKEND" = "dispatcher" ]; then
+  DISPATCHER_BIN="/opt/youpii/src/deploy/run-ssh-dispatcher"
+  if [ ! -f "$DISPATCHER_BIN" ]; then
+    echo "youpi-ssh-garde: run-ssh-dispatcher missing (cutover ON)" >&2
+    exit 1
+  fi
+  exec env -i PATH="/usr/bin:/bin" YOUPI_SESSION_ID="$SESSION_ID" YOUPI_KEY_ID="$KEY_ID" \
+    /usr/bin/python3 -I "$DISPATCHER_BIN"
+fi
+
 exec env -i PATH="/usr/bin:/bin" YOUPI_SESSION_ID="$SESSION_ID" YOUPI_KEY_ID="$KEY_ID" \
   /usr/bin/python3 -I /opt/youpii/src/youpii/garde_ssh.py

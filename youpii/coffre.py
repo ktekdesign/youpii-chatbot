@@ -25,6 +25,7 @@ SECRETS = (
     "PEXELS_API_KEY",
     "YOUPII_ISPC_USER",
     "YOUPII_ISPC_PASSWORD",
+    "YOUPII_PRINCIPALS_DB_PASSWORD",
     "YOUPII_CF_TOKEN",
     "YOUPII_SMTP_PASSWORD",
     "YOUPII_TELEGRAM_TOKEN",
@@ -41,18 +42,24 @@ def _dir() -> Path:
 
 
 def _read(path: Path) -> str | None:
+    """Lit un fichier secret. ``None`` si absent ; lève si illisible (droits)."""
     try:
         return path.read_text(encoding="utf-8").strip()
     except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
         return None
-    except PermissionError:
-        # Droits du fichier à corriger (doit appartenir à l'utilisateur de Youpi, uid 10001).
+    except PermissionError as err:
+        # Fail-closed : un fichier présent mais illisible ne doit pas basculer
+        # silencieusement sur l'environnement (doit être uid 10001, mode 0400).
         log.error("secret illisible (droits) : %s", path)
-        return None
+        raise RuntimeError(f"secret illisible (droits) : {path}") from err
 
 
 def lire(name: str, default: str = "") -> str:
-    """Valeur d'un secret (chaîne vide s'il n'est réglé nulle part)."""
+    """Valeur d'un secret (chaîne vide s'il n'est réglé nulle part).
+
+    Fichier présent dans le coffre mais illisible (PermissionError) → RuntimeError
+    (fail-closed), y compris pour ``YOUPII_PRINCIPALS_DB_PASSWORD``.
+    """
     explicit = os.environ.get(f"{name}_FILE")
     if explicit:
         value = _read(Path(explicit))
