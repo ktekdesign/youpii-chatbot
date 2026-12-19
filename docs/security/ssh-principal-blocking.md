@@ -15,29 +15,27 @@
 - Le wrapper ne transmet pas de Principal au dispatcher.
 - Aucun mapping clé SSH → tenant → sites n'existe.
 
-## Prérequis d'intégration (source d'autorité réelle)
+## Prérequis non satisfaits
 
-Pour lever le blocage, une source d'autorité réelle (non inventée) doit fournir :
+Les éléments suivants sont absents du code et de la configuration actuelle :
 
 1. **Provenance du key-id**  
-   Chaque clé dans `authorized_keys` doit avoir un `command=` unique fournissant un key-id statique, exclusivement via OpenSSH.
+   Aucun `command=` distinct par clé n'est configuré dans `authorized_keys`.
 
 2. **Source root-only authoritative**  
-   Une source existante et root-only (fichier 0600 ou socket) doit mapper key-id → tenant + sites. La source doit valider le mapping avant de le fournir.
+   Aucune source existante (fichier ou socket) ne mappe key-id → tenant + sites.
 
 3. **Liaison session / Principal**  
-   Le wrapper doit écrire le Principal lié au session ID après authentification. Le dispatcher doit refuser si le session ID ne correspond pas.
+   Le wrapper n'écrit pas de Principal. Le dispatcher ne lit pas de Principal.
 
-## Critères de refus
+## Preuves attendues (sans inventer de source)
 
-- key-id inconnu, tenant désactivé ou site non autorisé → refus.
-- Session incorrecte ou Principal absent → refus.
+Pour lever le blocage, les preuves suivantes doivent exister :
 
-## Preuves manquantes
-
-- Aucune source d'autorité réelle key-id → tenant n'existe dans le code ou la configuration actuelle.
-- Aucun `command=` par clé n'est configuré.
-- Aucun test d'intégration bout-en-bout n'existe.
+- Preuve que chaque clé a un `command=` unique fournissant un key-id statique via OpenSSH.
+- Preuve d'une source root-only existante validant le mapping key-id → tenant + sites.
+- Preuve que le wrapper écrit le Principal lié au session ID et que le dispatcher le lit une seule fois.
+- Tests négatifs et d'intégration bout-en-bout reproductibles.
 
 Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
 
