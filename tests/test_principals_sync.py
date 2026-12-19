@@ -141,7 +141,8 @@ def test_write_registry_atomic(tmp_path, monkeypatch):
     )
     write_registry(reg, output=out, tmp=tmp)
     assert out.exists()
-    assert (out.stat().st_mode & 0o777) == 0o600
+    if os.name == "posix":
+        assert (out.stat().st_mode & 0o777) == 0o600
     data = json.loads(out.read_text(encoding="utf-8"))
     assert "youpii-docker" in data
 
@@ -303,4 +304,92 @@ def test_mysql_fetch_fails_closed_on_client_id_zero():
                 "YOUPII_PRINCIPALS_DB_USER": "ro",
                 "YOUPII_PRINCIPALS_DB_PASSWORD": "x",
             },
+        )
+
+
+def test_domains_sql_filters_by_server_id():
+    """DOMAINS_BY_CLIENT_SQL must pin wd.server_id (multi-node ISPConfig isolation)."""
+    from youpii.principals_sync import DOMAINS_BY_CLIENT_SQL, resolve_ispc_server_id
+
+    assert "wd.server_id = {server_id}" in DOMAINS_BY_CLIENT_SQL
+    assert "sg.client_id = {client_id}" in DOMAINS_BY_CLIENT_SQL
+    sql = DOMAINS_BY_CLIENT_SQL.format(client_id=7, server_id=1)
+    assert "sg.client_id = 7" in sql
+    assert "wd.server_id = 1" in sql
+    assert resolve_ispc_server_id({}) == 1
+    assert resolve_ispc_server_id({"YOUPII_ISPC_SERVER_ID": "2"}) == 2
+
+
+def test_resolve_ispc_server_id_rejects_non_positive():
+    from youpii.principals_sync import resolve_ispc_server_id
+
+    with pytest.raises(SyncError, match="YOUPII_ISPC_SERVER_ID"):
+        resolve_ispc_server_id({"YOUPII_ISPC_SERVER_ID": "0"})
+    with pytest.raises(SyncError, match="YOUPII_ISPC_SERVER_ID"):
+        resolve_ispc_server_id({"YOUPII_ISPC_SERVER_ID": "-1"})
+    with pytest.raises(SyncError, match="YOUPII_ISPC_SERVER_ID"):
+        resolve_ispc_server_id({"YOUPII_ISPC_SERVER_ID": "abc"})
+
+
+def test_mysql_fetch_embeds_server_id_in_query(monkeypatch):
+    """Negative: wrong/foreign server_id must appear in SQL (filter demonstrated)."""
+    captured: list[str] = []
+
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        # cmd[-1] is the -e SQL argument
+        captured.append(cmd[-1])
+        return FakeProc()
+
+    monkeypatch.setattr("youpii.principals_sync.subprocess.run", fake_run)
+    ids = mysql_fetch_domain_ids_for_client(
+        7,
+        {
+            "YOUPII_PRINCIPALS_DB_USER": "ro",
+            "YOUPII_PRINCIPALS_DB_PASSWORD": "x",
+            "YOUPII_ISPC_SERVER_ID": "99",
+        },
+    )
+    assert ids == set()
+    assert captured and "wd.server_id = 99" in captured[0]
+    assert "sg.client_id = 7" in captured[0]
+
+
+def test_mysql_fetch_fails_closed_on_invalid_server_id():
+    with pytest.raises(SyncError, match="YOUPII_ISPC_SERVER_ID"):
+        mysql_fetch_domain_ids_for_client(
+            1,
+            {
+                "YOUPII_PRINCIPALS_DB_USER": "ro",
+                "YOUPII_PRINCIPALS_DB_PASSWORD": "x",
+                "YOUPII_ISPC_SERVER_ID": "0",
+            },
+        )
+
+
+def test_build_registry_refuses_nonexistent_system_user(monkeypatch):
+    """system_user absent de l'hôte → refuse (fail-closed)."""
+    from youpii import principals_sync
+
+    monkeypatch.setattr(principals_sync, "unix_user_exists", lambda name: name != "ghostweb")
+    with pytest.raises(SyncError, match="system_user does not exist"):
+        build_registry_from_domains(
+            "key-a",
+            [{"domain_id": 10, "type": "vhost", "active": "y", "system_user": "ghostweb"}],
+        )
+
+
+def test_isolated_registry_refuses_nonexistent_system_user(monkeypatch):
+    from youpii import principals_sync
+
+    monkeypatch.setattr(principals_sync, "unix_user_exists", lambda name: False)
+    with pytest.raises(SyncError, match="system_user does not exist"):
+        build_isolated_registry(
+            {"key-a": 7},
+            _ADVERSARIAL_DOMAINS,
+            domain_ids_for_client=_db_ids,
         )

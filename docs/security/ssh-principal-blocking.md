@@ -31,8 +31,11 @@ Flux :
 - Producteur : `provision.py` après `client_add` (`YOUPII_SSH_KEY_ID` obligatoire ; root-only sur le chemin prod).
 - Consommateur : `principals_sync.main()` → `build_registry_isolated` (map absente / corrupt / vide → SyncError).
 - Filtre ownership : jointure MySQL `sys_group` (compte RO localhost/socket) — **pas** champ API `client_id` (absent live) ni colonne `web_domain.client_id` (absente).
+- Filtre `wd.server_id = YOUPII_ISPC_SERVER_ID` (défaut 1) — isole le nœud local en multi-serveur.
+- `system_user` : vérifié via `pwd.getpwnam` avant écriture dans `unix_map` (absent → SyncError).
+- Map : lock flock lecture/écriture ; réassignation `key-id` → autre `client_id` refusée (idempotent si même id).
 - Fail-closed aussi si requête DB échoue ou 0 `domain_id` pour un `client_id` de la map.
-- Tests adversarial : isolation A/B + fail-closed absent/corrupt/DB (`tests/test_keyid_client_map.py`, `tests/test_principals_sync.py`).
+- Tests adversarial : isolation A/B + fail-closed absent/corrupt/DB/server_id/system_user/reassign/concurrency (`tests/test_keyid_client_map.py`, `tests/test_principals_sync.py`).
 
 ### BLOCK — conditions de réouverture restantes
 

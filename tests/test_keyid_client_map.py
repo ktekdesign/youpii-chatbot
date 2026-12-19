@@ -73,21 +73,61 @@ def test_upsert_atomic_and_mode(tmp_path):
     path = tmp_path / "keyid-client.map"
     upsert_keyid_client_map("key-a", 7, path=path, require_root=False)
     assert path.is_file()
-    assert (path.stat().st_mode & 0o777) == 0o600
+    if hasattr(os, "chmod") and os.name == "posix":
+        assert (path.stat().st_mode & 0o777) == 0o600
     assert load_keyid_client_map(path) == {"key-a": 7}
 
     upsert_keyid_client_map("key-b", 9, path=path, require_root=False)
-    upsert_keyid_client_map("key-a", 8, path=path, require_root=False)  # update
-    assert load_keyid_client_map(path) == {"key-a": 8, "key-b": 9}
-    assert path.read_text(encoding="utf-8") == "key-a:8\nkey-b:9\n"
+    # Idempotent : même client_id accepté ; réassignation refusée (test dédié).
+    upsert_keyid_client_map("key-a", 7, path=path, require_root=False)
+    assert load_keyid_client_map(path) == {"key-a": 7, "key-b": 9}
+    assert path.read_text(encoding="utf-8") == "key-a:7\nkey-b:9\n"
 
 
 def test_upsert_fails_closed_without_root_on_default_semantics(tmp_path, monkeypatch):
     path = tmp_path / "keyid-client.map"
-    if os.geteuid() == 0:
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None:
+        pytest.skip("geteuid unavailable on this platform")
+    if geteuid() == 0:
         pytest.skip("running as root")
     with pytest.raises(KeyidClientMapError, match="requires root"):
         upsert_keyid_client_map("key-a", 7, path=path, require_root=True)
+
+
+def test_upsert_refuses_keyid_client_reassignment(tmp_path):
+    """key-id déjà lié : changement de client_id → refuse (fail-closed)."""
+    path = tmp_path / "keyid-client.map"
+    upsert_keyid_client_map("key-a", 7, path=path, require_root=False)
+    with pytest.raises(KeyidClientMapError, match="refusing reassignment"):
+        upsert_keyid_client_map("key-a", 9, path=path, require_root=False)
+    # Map inchangée après refus.
+    assert load_keyid_client_map(path) == {"key-a": 7}
+
+
+def test_map_concurrent_upserts_remain_consistent(tmp_path):
+    """Deux upserts parallèles (clés distinctes) → map finale cohérente (lock)."""
+    import threading
+
+    path = tmp_path / "keyid-client.map"
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(2)
+
+    def writer(key_id: str, client_id: int) -> None:
+        try:
+            barrier.wait(timeout=5)
+            upsert_keyid_client_map(key_id, client_id, path=path, require_root=False)
+        except BaseException as err:  # noqa: BLE001 — collect for assert
+            errors.append(err)
+
+    t1 = threading.Thread(target=writer, args=("key-a", 7))
+    t2 = threading.Thread(target=writer, args=("key-b", 9))
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+    assert not errors, f"concurrent upsert failed: {errors!r}"
+    assert load_keyid_client_map(path) == {"key-a": 7, "key-b": 9}
 
 
 def test_adversarial_isolation_from_map_file(tmp_path):

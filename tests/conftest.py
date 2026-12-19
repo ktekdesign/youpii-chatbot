@@ -57,3 +57,14 @@ def isolated_budget(monkeypatch, tmp_path):
 
     monkeypatch.setenv("YOUPII_BUDGET_FICHIER", str(tmp_path / "budget.json"))
     monkeypatch.setattr(config, "VERIFICATION_AVANT_CHAT", False)
+
+
+@pytest.fixture(autouse=True)
+def stub_unix_user_exists(monkeypatch):
+    """Fixtures ISPConfig utilisent des system_user fictifs (webN) absents de l'hôte CI.
+
+    Les tests négatifs ``system_user`` nonexistent monkeypatchent explicitement.
+    """
+    from youpii import principals_sync
+
+    monkeypatch.setattr(principals_sync, "unix_user_exists", lambda _name: True)
