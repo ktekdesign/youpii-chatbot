@@ -79,9 +79,28 @@ no_new_privileges="$(docker inspect --format '{{json .HostConfig.SecurityOpt}}' 
 [[ "$cap_drop" == *"ALL"* ]] || { echo "Container capabilities were not dropped: $cap_drop"; exit 1; }
 [[ "$no_new_privileges" == *"no-new-privileges:true"* ]] || { echo "no-new-privileges is missing"; exit 1; }
 
-health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$CONTAINER")"
+# Docker health checks run on their own interval (30s in the image).
+# Do not fail merely because the first HTTP request succeeded before the
+# first scheduled health-check probe completed.
+echo "Waiting for Docker health check..."
+health=starting
+for _ in $(seq 1 45); do
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$CONTAINER")"
+  case "$health" in
+    healthy) break ;;
+    unhealthy|missing)
+      echo "Container health check failed (status: $health)"
+      docker inspect --format '{{json .State.Health}}' "$CONTAINER" || true
+      docker logs "$CONTAINER" || true
+      exit 1
+      ;;
+  esac
+  sleep 2
+done
+
 [[ "$health" == "healthy" ]] || {
-  echo "Container health check did not pass (status: $health)"
+  echo "Container health check timed out (status: $health)"
+  docker inspect --format '{{json .State.Health}}' "$CONTAINER" || true
   docker logs "$CONTAINER" || true
   exit 1
 }
