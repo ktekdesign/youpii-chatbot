@@ -7,7 +7,7 @@
 
 - Code : transport implémenté, non connecté au dispatcher.
 - Documentation : état actuel et limites alignés avec le code.
-- Tests : 19/19 passent (tests adversariaux renforcés : JSON invalide, payload vide, symlink).
+- Tests : 21/21 passent (tests adversariaux : JSON invalide, payload vide, symlink, mode incorrect, structure non-dict).
 
 ## État actuel
 
@@ -17,33 +17,23 @@
 
 ## Prérequis non satisfaits
 
-Les éléments suivants sont absents du code et de la configuration actuelle :
-
-1. **Provenance du key-id**  
-   Aucun `command=` distinct par clé n'est configuré dans `authorized_keys`.
-
-2. **Source root-only authoritative**  
-   Aucune source existante (fichier ou socket) ne mappe key-id → tenant + sites.
-
-3. **Liaison session / Principal**  
-   Le wrapper n'écrit pas de Principal. Le dispatcher ne lit pas de Principal.
+1. **Provenance du key-id** : aucun `command=` distinct par clé.
+2. **Source root-only authoritative** : aucune source existante key-id → tenant + sites.
+3. **Liaison session / Principal** : le wrapper n'écrit pas de Principal.
 
 ## Preuves attendues (sans inventer de source)
 
-Pour lever le blocage, les preuves suivantes doivent exister :
-
 - Preuve que chaque clé a un `command=` unique fournissant un key-id statique via OpenSSH.
-- Preuve d'une source root-only existante validant le mapping key-id → tenant + sites.
-- Preuve que le wrapper écrit le Principal lié au session ID et que le dispatcher le lit une seule fois.
-- Tests négatifs et d'intégration bout-en-bout reproductibles.
+- Preuve d'une source root-only existante validant le mapping.
+- Preuve que le wrapper écrit le Principal lié au session ID.
+- Tests d'intégration bout-en-bout reproductibles.
 
-**Aucune validation PASS ne sera ouverte tant que ces preuves n'existent pas.**
+**Aucune validation PASS ne sera annoncée tant que ces preuves n'existent pas.**
 
-Tant que ces preuves n'existent pas, `resolve_site()` reste fail-closed.
+## Limites restantes (documentées)
 
-## Limites restantes
-
-- Processus root concurrent peut substituer le fichier.
+- Un processus root concurrent peut toujours substituer le fichier entre open et read.
 - Absence de source authoritative key-id → tenant.
+- Le transport est prêt mais non connecté.
 
 **BLOCK** pour merge et production.
