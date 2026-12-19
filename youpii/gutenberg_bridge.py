@@ -10,10 +10,11 @@ Limits and counting are identical to the PHP adapter (UTF-8 byte lengths):
 - MAX_BYTES = 5_000_000 (UTF-8 byte length of JSON blocks *and* of the Document)
 - MAX_HTML = 1_000_000 (UTF-8 byte length of each innerHTML)
 
-JSON Unicode alignment:
-- PHP uses wp_json_encode() which emits raw UTF-8 (JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).
-- Python uses the same: ensure_ascii=False, no extra escaping of / or unicode.
-- Size checks and fingerprints use this common encoding.
+JSON Unicode alignment (strict):
+- PHP: wp_json_encode() = json_encode(..., JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+- Python: json.dumps(..., ensure_ascii=False, separators=(",", ":"))
+- Both emit raw UTF-8, unescaped slashes, compact form.
+- Size checks use this exact encoding. Fingerprints use sorted keys for stability.
 
 No write, update, or publish operations exist here.
 """
@@ -197,3 +198,32 @@ def assert_no_side_effects(original_blocks: list[dict[str, Any]]) -> None:
         raise AssertionError("round-trip mutated blocks")
     if original_blocks != snapshot:
         raise AssertionError("input was mutated")
+
+
+# ---------------------------------------------------------------------------
+# Inter-language boundary proof helpers (used by tests)
+# ---------------------------------------------------------------------------
+
+def generate_boundary_payload(target_bytes: int) -> list[dict[str, Any]]:
+    """Generate a minimal block list whose canonical JSON is close to target_bytes.
+
+    Used by tests to prove the 5 Mo boundary is identical in PHP and Python.
+    """
+    # Base structure overhead
+    base = _minimal_block_for_test()
+    base_json = _canonical_json([base])
+    overhead = _utf8_len(base_json)
+    # Fill the remaining with a single string attribute
+    remaining = max(0, target_bytes - overhead - 20)  # small margin
+    base["attrs"]["payload"] = "x" * remaining
+    return [base]
+
+
+def _minimal_block_for_test() -> dict[str, Any]:
+    return {
+        "blockName": "core/paragraph",
+        "attrs": {},
+        "innerBlocks": [],
+        "innerHTML": "<p></p>",
+        "innerContent": ["<p></p>"],
+    }
