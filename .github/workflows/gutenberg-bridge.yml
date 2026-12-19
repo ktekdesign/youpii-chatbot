@@ -26,11 +26,16 @@ jobs:
         with:
           php-version: '8.2'
           tools: phpunit:11.5
-      - name: Run validate_blocks boundary tests
+      - name: Run lightweight PHPUnit tests
         run: |
           phpunit \
-            --bootstrap wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpbootstrap.php \
-            wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wp
+            --bootstrap wordpress-plugin/youpii-admin/tests/bootstrap.php \
+            --exclude-group wp-integration \
+            wordpress-plugin/youpii-admin/tests/RestReadOnlyTest.php \
+            wordpress-plugin/youpii-admin/tests/RestDbStateTest.php \
+            wordpress-plugin/youpii-admin/tests/RestDispatchIntegrationTest.php \
+            wordpress-plugin/youpii-admin/tests/ValidateBlocksBoundaryTest.php
+
   php-wp-rest-transactional:
     runs-on: ubuntu-latest
     services:
@@ -56,10 +61,9 @@ jobs:
       - name: Install subversion
         run: sudo apt-get update && sudo apt-get install -y subversion
       - name: Install WordPress test suite
-        run: |
-          bash wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpwp/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
+        run: bash wordpress-plugin/youpii-admin/tests/wp/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
       - name: Run transactional REST tests
         run: |
           phpunit \
             --bootstrap /tmp/wordpress-tests-lib/includes/bootstrap.php \
-            wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpwp/RestTransactionalTest.php
+            wordpress-plugin/youpii-admin/tests/wp/RestTransactionalTest.php
