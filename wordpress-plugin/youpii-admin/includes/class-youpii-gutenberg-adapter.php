@@ -9,6 +9,12 @@ if (!defined('ABSPATH')) {
  *
  * This adapter deliberately does not persist content. Writes require a separate
  * concurrency, validation and publication design.
+ *
+ * Limits are identical to the Python bridge:
+ * - MAX_BLOCKS = 500
+ * - MAX_DEPTH  = 32 (top-level list is depth 1)
+ * - MAX_BYTES  = 5000000
+ * - MAX_HTML   = 1000000 (per innerHTML)
  */
 final class Youpii_Gutenberg_Adapter
 {
@@ -16,6 +22,7 @@ final class Youpii_Gutenberg_Adapter
     private const MAX_BLOCKS = 500;
     private const MAX_DEPTH = 32;
     private const MAX_BYTES = 5000000;
+    private const MAX_HTML = 1000000;
 
     public static function register_routes(): void
     {
@@ -108,6 +115,7 @@ final class Youpii_Gutenberg_Adapter
     /**
      * Resource-boundary validation only. This is not an HTML sanitizer.
      * Unknown Gutenberg keys are deliberately retained.
+     * Counting and depth match the Python bridge exactly.
      */
     private static function validate_blocks($blocks)
     {
@@ -141,6 +149,10 @@ final class Youpii_Gutenberg_Adapter
                     || !is_array($block['innerContent'])
                 ) {
                     return new WP_Error('youpii_invalid_block', __('Un bloc Gutenberg possède une structure invalide.', 'youpii-admin'), ['status' => 400]);
+                }
+
+                if (strlen($block['innerHTML']) > self::MAX_HTML) {
+                    return new WP_Error('youpii_document_limits', __('Un bloc dépasse la taille HTML autorisée.', 'youpii-admin'), ['status' => 413]);
                 }
 
                 foreach ($block['innerContent'] as $fragment) {

@@ -4,6 +4,12 @@ Blocks remain fully opaque. This module never interprets, rewrites, or sanitizes
 block content. It only wraps top-level blocks as GutenbergNode payloads and
 extracts them again for serialization preview.
 
+Limits and counting are identical to the PHP adapter:
+- MAX_BLOCKS = 500 (each block counted once)
+- MAX_DEPTH = 32 (top-level list is depth 1)
+- MAX_BYTES = 5_000_000
+- MAX_HTML = 1_000_000 (per innerHTML)
+
 No write, update, or publish operations exist here.
 """
 from __future__ import annotations
@@ -26,15 +32,21 @@ from .document import (
     validate_document,
 )
 
-# Limits must stay identical to the PHP adapter constants.
-MAX_BLOCKS = MAX_DOCUMENT_NODES
-MAX_DEPTH = MAX_DOCUMENT_DEPTH
-MAX_BYTES = MAX_DOCUMENT_SERIALIZED_BYTES
-MAX_HTML = MAX_GUTENBERG_HTML_LENGTH
+# Strict alignment with PHP adapter constants.
+MAX_BLOCKS = MAX_DOCUMENT_NODES          # 500
+MAX_DEPTH = MAX_DOCUMENT_DEPTH           # 32
+MAX_BYTES = MAX_DOCUMENT_SERIALIZED_BYTES  # 5_000_000
+MAX_HTML = MAX_GUTENBERG_HTML_LENGTH     # 1_000_000
 
 
 def _walk_blocks(blocks: list[Any], depth: int = 1, count: list[int] | None = None) -> None:
-    """Validate structure and limits without mutating. Raises ValueError on violation."""
+    """Exact match of the PHP adapter walk.
+
+    - Top-level list is depth 1.
+    - Every block (including nested) is counted once.
+    - Depth is checked before descending.
+    - Raises ValueError on any violation. Does not mutate.
+    """
     if count is None:
         count = [0]
     if not isinstance(blocks, list):
@@ -66,6 +78,7 @@ def _walk_blocks(blocks: list[Any], depth: int = 1, count: list[int] | None = No
         for frag in block["innerContent"]:
             if frag is not None and not isinstance(frag, str):
                 raise ValueError("innerContent fragments must be string or null")
+        # Descend into children at depth + 1 (same as PHP).
         _walk_blocks(block["innerBlocks"], depth + 1, count)
 
 
@@ -74,19 +87,14 @@ def import_blocks_to_nodes(blocks: list[dict[str, Any]]) -> list[GutenbergNode]:
 
     The raw payload is deep-copied so the caller cannot mutate the Document.
     Extra keys on blocks are preserved by GutenbergRawBlock (extra=allow).
+    Counting and depth match the PHP adapter exactly (no double-count).
     """
     _walk_blocks(blocks)
     nodes: list[GutenbergNode] = []
     for idx, block in enumerate(blocks):
-        # Deep copy to guarantee no shared mutable state.
         raw_payload = copy.deepcopy(block)
         raw = GutenbergRawBlock.model_validate(raw_payload)
-        nodes.append(
-            GutenbergNode(
-                id=f"gb-{idx}",
-                raw=raw,
-            )
-        )
+        nodes.append(GutenbergNode(id=f"gb-{idx}", raw=raw))
     return nodes
 
 
@@ -96,7 +104,6 @@ def export_nodes_to_blocks(nodes: list[GutenbergNode]) -> list[dict[str, Any]]:
     for node in nodes:
         if not isinstance(node, GutenbergNode):
             raise TypeError("only GutenbergNode may be exported in this bridge")
-        # model_dump keeps extra fields.
         dumped = node.raw.model_dump(mode="json", by_alias=True)
         blocks.append(dumped)
     return blocks
@@ -117,6 +124,7 @@ def build_document_from_import(
     """Construct a validated Document from a WordPress import response.
 
     This is the read-only path. It does not call WordPress.
+    content_sha256 is the SHA-256 of the original post_content (HTML), matching PHP.
     """
     nodes = import_blocks_to_nodes(blocks)
     wp_ref = WordPressReference(
@@ -124,7 +132,6 @@ def build_document_from_import(
         revision_id=revision_id,
         content_sha256=content_sha256,
     )
-    # modified_gmt parsing is left to the caller if needed; we store as-is via model.
     doc = Document(
         document_id=f"wp-{post_id}",
         document_type=post_type if post_type in {"page", "post"} else "page",
@@ -137,19 +144,23 @@ def build_document_from_import(
         wordpress=wp_ref,
         nodes=nodes,
     )
-    # Force full validation including size.
+    # Full validation (now without double-counting Gutenberg nodes).
     validate_document(doc.model_dump(mode="json"))
     return doc
 
 
 def content_fingerprint(blocks: list[dict[str, Any]]) -> str:
-    """Stable SHA-256 of the JSON-normalized block list (sorted keys)."""
+    """Stable SHA-256 of the canonical JSON block list (sorted keys, no spaces).
+
+    This is distinct from the PHP content_sha256 which hashes the serialized HTML.
+    Use this only for block-structure identity checks.
+    """
     canonical = json.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def assert_no_side_effects(original_blocks: list[dict[str, Any]]) -> None:
-    """Utility used by tests: import then export must be identical and input untouched."""
+    """Prove import then export is identical and the caller's data is untouched."""
     snapshot = copy.deepcopy(original_blocks)
     nodes = import_blocks_to_nodes(original_blocks)
     exported = export_nodes_to_blocks(nodes)

@@ -18,7 +18,9 @@ define('YOUPII_ADMIN_FILE', __FILE__);
 define('YOUPII_ADMIN_DIR', plugin_dir_path(__FILE__));
 define('YOUPII_ADMIN_URL', plugin_dir_url(__FILE__));
 
+// Reconciled with merged PR #4 bootstrap.
 require_once YOUPII_ADMIN_DIR . 'includes/class-youpii-admin.php';
+// Read-only Gutenberg adapter (import + serialize-preview only).
 require_once YOUPII_ADMIN_DIR . 'includes/class-youpii-gutenberg-adapter.php';
 
 register_activation_hook(__FILE__, ['Youpii_Admin', 'activate']);
@@ -28,8 +30,7 @@ add_action('plugins_loaded', static function (): void {
     Youpii_Admin::instance();
 });
 
-// Read-only Gutenberg bridge. Routes only import and serialize-preview.
-// No write, update or publish endpoints are registered.
+// Wire the read-only bridge. No write/update/publish routes are registered.
 add_action('rest_api_init', static function (): void {
     Youpii_Gutenberg_Adapter::register_routes();
 });

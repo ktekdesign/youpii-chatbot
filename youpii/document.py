@@ -154,8 +154,7 @@ DocumentNode = Annotated[
     Field(discriminator="kind"),
 ]
 ContainerNode.model_rebuild()
-
-ContainerNode.model_rebuild()
+GutenbergRawBlock.model_rebuild()
 
 
 class Document(StrictModel):
@@ -187,17 +186,19 @@ class Document(StrictModel):
                 for child in node.children:
                     visit(child, depth + 1)
             elif isinstance(node, GutenbergNode):
-                visit_raw(node.raw, depth + 1)
+                # GutenbergNode represents the root block. Count it once,
+                # then walk only its innerBlocks (avoids double-counting).
+                _walk_raw_children(node.raw, depth + 1)
 
-        def visit_raw(block: GutenbergRawBlock, depth: int) -> None:
+        def _walk_raw_children(block: GutenbergRawBlock, depth: int) -> None:
             nonlocal count
-            count += 1
-            if count > MAX_DOCUMENT_NODES:
-                raise ValueError(f"document exceeds {MAX_DOCUMENT_NODES} nodes")
-            if depth > MAX_DOCUMENT_DEPTH:
-                raise ValueError(f"document exceeds maximum nesting depth {MAX_DOCUMENT_DEPTH}")
             for child in block.innerBlocks:
-                visit_raw(child, depth + 1)
+                count += 1
+                if count > MAX_DOCUMENT_NODES:
+                    raise ValueError(f"document exceeds {MAX_DOCUMENT_NODES} nodes")
+                if depth > MAX_DOCUMENT_DEPTH:
+                    raise ValueError(f"document exceeds maximum nesting depth {MAX_DOCUMENT_DEPTH}")
+                _walk_raw_children(child, depth + 1)
 
         for item in self.nodes:
             visit(item, 1)
