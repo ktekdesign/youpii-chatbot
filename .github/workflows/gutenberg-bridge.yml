@@ -67,5 +67,5 @@ jobs:
       - name: Run transactional REST tests
         run: |
           phpunit \
-            --bootstrap /tmp/wordpress-tests-lib/includes/bootstrap.php \
+            --bootstrap wordpress-plugin/youpii-admin/tests/wp/bootstrap-wp.php \
             wordpress-plugin/youpii-admin/tests/wp/RestTransactionalTest.php
