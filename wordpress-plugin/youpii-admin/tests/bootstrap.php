@@ -2,8 +2,9 @@
 /**
  * Minimal bootstrap for ValidateBlocksBoundaryTest.
  *
- * Defines ABSPATH (required by the adapter guard), provides WP_Error,
- * and loads the adapter. Does not boot WordPress and enables no write path.
+ * Defines ABSPATH (required by the adapter guard), provides WP_Error
+ * and a no-op __() translation stub, then loads the adapter.
+ * Does not boot WordPress and enables no write path.
  */
 
 declare(strict_types=1);
@@ -38,6 +39,15 @@ if (!function_exists('is_wp_error')) {
     function is_wp_error($thing): bool
     {
         return $thing instanceof WP_Error;
+    }
+}
+
+// Minimal translation stub. The adapter calls __() for error messages.
+// This stub returns the string unchanged so tests can run without WordPress.
+if (!function_exists('__')) {
+    function __(string $text, string $domain = 'default'): string
+    {
+        return $text;
     }
 }
 
