@@ -183,3 +183,49 @@ def test_gutenberg_inner_html_limit_is_enforced():
     payload["nodes"][1]["raw"]["innerHTML"] = "x" * 1_000_001
     with pytest.raises(ValidationError):
         validate_document(payload)
+
+
+
+def test_gutenberg_inner_block_depth_limit_is_enforced():
+    payload = sample_document()
+    raw = {
+        "blockName": "vendor/leaf",
+        "attrs": {},
+        "innerBlocks": [],
+        "innerHTML": "",
+        "innerContent": [],
+    }
+    for index in reversed(range(32)):
+        raw = {
+            "blockName": f"vendor/container-{index}",
+            "attrs": {},
+            "innerBlocks": [raw],
+            "innerHTML": "",
+            "innerContent": [None],
+        }
+    payload["nodes"][1]["raw"] = raw
+    with pytest.raises(ValidationError, match="maximum nesting depth 32"):
+        validate_document(payload)
+
+
+def test_gutenberg_inner_blocks_count_toward_document_limit():
+    payload = sample_document()
+    payload["nodes"][1]["raw"]["innerBlocks"] = [
+        {
+            "blockName": f"vendor/block-{index}",
+            "attrs": {},
+            "innerBlocks": [],
+            "innerHTML": "",
+            "innerContent": [],
+        }
+        for index in range(501)
+    ]
+    with pytest.raises(ValidationError, match="exceeds 500 nodes"):
+        validate_document(payload)
+
+
+def test_total_serialized_document_size_is_limited():
+    payload = sample_document()
+    payload["nodes"][1]["raw"]["attrs"] = {"payload": "x" * 5_000_001}
+    with pytest.raises(ValidationError, match="serialized bytes"):
+        validate_document(payload)
