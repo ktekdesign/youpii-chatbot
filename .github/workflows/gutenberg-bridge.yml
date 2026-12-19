@@ -30,4 +30,4 @@ jobs:
         run: |
           phpunit \
             --bootstrap wordpress-plugin/youpii-admin/tests/bootstrap.php \
-            wordpress-plugin/youpii-admin/tests/ValidateBlocksBoundaryTest.php
+            wordpress-plugin/youpii-admin/tests/
