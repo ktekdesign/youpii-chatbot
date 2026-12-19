@@ -28,16 +28,10 @@ def main() -> None:
     if os.geteuid() != 0:
         fail("must be run as root")
 
-    # TODO: remplacer ce bloc par l'interrogation réelle de la source d'autorité
-    # (API ISPConfig, base locale, etc.). Ne jamais inventer de mapping.
-    # Exemple de structure attendue :
-    registry = {
-        # "youpii-docker": {
-        #     "tenant_id": "client42",
-        #     "allowed_sites": ["site-abc123"],
-        #     "unix_map": {"site-abc123": "web42"},
-        # }
-    }
+    # Source d'autorité réelle non encore désignée.
+    # Ne jamais inventer de mapping. Le script refuse d'écrire tant que
+    # une source (API ISPConfig, base locale, etc.) n'est pas câblée ici.
+    registry: dict = {}
 
     if not registry:
         fail("no authoritative source configured — refusing to write empty registry")
