@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from youpii.ssh_dispatcher import handle, parse_request, PROTOCOL_VERSION
+from youpii.ssh_dispatcher import Principal, handle, parse_request, PROTOCOL_VERSION
 
 
 def _valid_base() -> dict:
@@ -20,16 +20,30 @@ def _valid_base() -> dict:
     }
 
 
+def _principal(tenant: str = "tenant-a", sites: set[str] | None = None) -> Principal:
+    return Principal(
+        ssh_key_fingerprint="SHA256:test",
+        tenant_id=tenant,
+        allowed_site_ids=frozenset(sites or {"site-abc123"}),
+    )
+
+
 def test_missing_principal_rejected():
     req = _valid_base()
     result = handle(req, principal=None)
     assert result["error"] == "unauthenticated"
 
 
-def test_valid_schema_with_principal_still_blocked():
+def test_dict_principal_rejected():
+    """Un dict client ne peut pas être accepté comme principal."""
     req = _valid_base()
-    result = handle(req, principal={"tenant_id": "tenant-a"})
-    # Registre serveur non disponible → échec
+    result = handle(req, principal={"tenant_id": "tenant-a", "allowed_site_ids": ["site-abc123"]})
+    assert result["error"] == "unauthenticated"
+
+
+def test_valid_principal_still_blocked_by_missing_registry():
+    req = _valid_base()
+    result = handle(req, principal=_principal())
     assert result["success"] is False
     assert result["error"] == "site_resolution_failed"
 
@@ -37,7 +51,7 @@ def test_valid_schema_with_principal_still_blocked():
 def test_unknown_field_rejected():
     req = _valid_base()
     req["extra"] = "evil"
-    result = handle(req, principal={})
+    result = handle(req, principal=_principal())
     assert result["error"] == "invalid_schema"
 
 
@@ -45,14 +59,14 @@ def test_version_must_be_strict_int():
     for bad in ["1", 1.0, True, None]:
         req = _valid_base()
         req["version"] = bad
-        result = handle(req, principal={})
+        result = handle(req, principal=_principal())
         assert result["error"] == "unsupported_version"
 
 
 def test_non_canonical_uuid_rejected():
     req = _valid_base()
-    req["request_id"] = str(uuid.uuid4()).upper()  # non canonique
-    result = handle(req, principal={})
+    req["request_id"] = str(uuid.uuid4()).upper()
+    result = handle(req, principal=_principal())
     assert result["error"] == "invalid_request_id"
 
 
@@ -60,14 +74,14 @@ def test_invalid_site_id():
     for bad in ["", "../etc", "site with space", "a" * 100]:
         req = _valid_base()
         req["site_id"] = bad
-        result = handle(req, principal={})
+        result = handle(req, principal=_principal())
         assert result["error"] == "invalid_site_id"
 
 
 def test_unknown_param_rejected():
     req = _valid_base()
     req["params"] = {"path": "../../etc/passwd", "unix_user": "root"}
-    result = handle(req, principal={})
+    result = handle(req, principal=_principal())
     assert result["error"] == "unknown_param"
 
 
@@ -94,17 +108,25 @@ def test_excessive_depth_rejected():
         parse_request(raw)
 
 
-def test_inter_tenant_attempt_blocked():
-    """Même avec un principal, un site_id d'un autre tenant est refusé
-    tant que le registre serveur n'existe pas."""
+def test_inter_tenant_access_blocked():
+    """Un principal du tenant A ne peut pas accéder à un site du tenant B."""
     req = _valid_base()
     req["site_id"] = "site-of-tenant-b"
-    result = handle(req, principal={"tenant_id": "tenant-a"})
+    principal = _principal(tenant="tenant-a", sites={"site-abc123"})
+    result = handle(req, principal=principal)
     assert result["error"] == "site_resolution_failed"
+
+
+def test_principal_cannot_be_injected_via_json():
+    """Même si le JSON contient un champ principal, il est ignoré."""
+    req = _valid_base()
+    req["principal"] = {"tenant_id": "attacker"}  # sera rejeté par le schéma
+    result = handle(req, principal=_principal())
+    assert result["error"] == "invalid_schema"
 
 
 def test_no_error_detail_leakage():
     req = _valid_base()
-    result = handle(req, principal={})
+    result = handle(req, principal=_principal())
     assert "detail" not in result
     assert "PermissionError" not in json.dumps(result)
