@@ -945,14 +945,20 @@ def create_app(interview_factory: Callable[[], object] | None = None,
 
         redis = saved.redis
         replay_key = "youpii:sso:nonce:" + hashlib.sha256((site_id + ":" + nonce).encode()).hexdigest()
-        if not redis.set(replay_key, "1", ex=120, nx=True):
-            raise HTTPException(409, "Demande déjà utilisée.")
         code = secrets.token_urlsafe(36)
         code_key = "youpii:sso:code:" + hashlib.sha256(code.encode()).hexdigest()
         payload = json.dumps({"site_id": site_id, "email": email, "wp_user_id": body.wp_user_id,
                               "issued_at": int(time.time()), "consent": POLICY_VERSION})
-        if not redis.set(code_key, payload, ex=60, nx=True):
-            raise HTTPException(503, "Impossible de créer le code de connexion.")
+        try:
+            if not redis.set(replay_key, "1", ex=120, nx=True):
+                raise HTTPException(409, "Demande déjà utilisée.")
+            if not redis.set(code_key, payload, ex=60, nx=True):
+                raise HTTPException(503, "Impossible de créer le code de connexion.")
+        except HTTPException:
+            raise
+        except Exception as err:  # Redis indisponible : SSO fermé, sans repli mémoire.
+            log.warning("stockage SSO indisponible : %s", type(err).__name__)
+            raise HTTPException(503, "Service de connexion temporairement indisponible.") from None
         return {"code": code, "expires_in": 60}
 
     @app.post("/api/wordpress/sso/exchange")
@@ -963,7 +969,11 @@ def create_app(interview_factory: Callable[[], object] | None = None,
         if saved is None or not hasattr(saved, "redis"):
             raise HTTPException(503, "SSO indisponible.")
         code_key = "youpii:sso:code:" + hashlib.sha256(body.code.encode()).hexdigest()
-        raw = saved.redis.getdel(code_key)
+        try:
+            raw = saved.redis.getdel(code_key)
+        except Exception as err:  # Redis indisponible : ne jamais accepter sans consommation atomique.
+            log.warning("échange SSO indisponible : %s", type(err).__name__)
+            raise HTTPException(503, "Service de connexion temporairement indisponible.") from None
         if not raw:
             raise HTTPException(401, "Code invalide, expiré ou déjà utilisé.")
         try:
