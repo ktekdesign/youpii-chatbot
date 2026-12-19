@@ -3,11 +3,16 @@
 **Branche :** `security/ssh-command-dispatcher-p0`  
 **Statut :** composant isolé clôturé. `resolve_site()` fail-closed. Aucun handler métier. Aucun registre fictif.
 
+## Recherche de source d'autorité
+
+Recherche effectuée dans le code et les configurations existantes (authorized_keys, ISPConfig, fichiers root).  
+**Aucune source d'autorité réelle key-id / fingerprint → tenant → sites n'a été trouvée.**
+
 ## Cohérence code / documentation
 
 - Code : transport implémenté, non connecté au dispatcher.
 - Documentation : état actuel et limites alignés avec le code.
-- Tests : 21/21 passent (tests adversariaux : JSON invalide, payload vide, symlink, mode incorrect, structure non-dict).
+- Tests : 21/21 passent.
 
 ## État actuel
 
@@ -18,22 +23,22 @@
 ## Prérequis non satisfaits
 
 1. **Provenance du key-id** : aucun `command=` distinct par clé.
-2. **Source root-only authoritative** : aucune source existante key-id → tenant + sites.
-3. **Liaison session / Principal** : le wrapper n'écrit pas de Principal.
+2. **Source root-only authoritative** : aucune source existante.
+3. **Liaison session / Principal** : non connectée.
 
-## Preuves attendues (sans inventer de source)
+## Préparation E2E (sans lever fail-closed)
 
-- Preuve que chaque clé a un `command=` unique fournissant un key-id statique via OpenSSH.
-- Preuve d'une source root-only existante validant le mapping.
-- Preuve que le wrapper écrit le Principal lié au session ID.
-- Tests d'intégration bout-en-bout reproductibles.
+Structure préparée pour une intégration future :
+- Le transport accepte un Principal uniquement s'il est écrit par le wrapper root.
+- `resolve_site()` refuse systématiquement tant qu'aucune source d'autorité n'est injectée.
+- Aucun test E2E n'est exécutable sans la source réelle.
 
-**Aucune validation PASS ne sera annoncée tant que ces preuves n'existent pas.**
+**Aucune validation PASS ne sera annoncée tant que la source d'autorité réelle n'existe pas et que des tests E2E reproductibles n'ont pas été exécutés.**
 
-## Limites restantes (documentées)
+## Limites restantes
 
-- Un processus root concurrent peut toujours substituer le fichier entre open et read.
-- Absence de source authoritative key-id → tenant.
-- Le transport est prêt mais non connecté.
+- Processus root concurrent peut substituer le fichier.
+- Absence de source authoritative.
+- Transport non connecté.
 
 **BLOCK** pour merge et production.
