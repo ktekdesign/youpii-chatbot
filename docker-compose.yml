@@ -15,12 +15,15 @@ services:
     environment:
       YOUPII_VERSIONS_DIR: /donnees/versions
       YOUPII_SSH_KEY: /donnees/ssh/id_ed25519
+      YOUPII_SSH_KNOWN_HOSTS: /run/ssh/known_hosts
       # Conversations sauvegardées : une mise à jour ou un redémarrage ne coupe personne.
       YOUPII_REDIS_URL: unix:///donnees/redis/redis.sock
     depends_on:
       - redis
     volumes:
       - /opt/youpii/donnees:/donnees
+      # Clés d'hôte SSH vérifiées hors bande ; fichier monté en lecture seule.
+      - /opt/youpii/donnees/ssh/known_hosts:/run/ssh/known_hosts:ro
       # Secrets déchiffrés en mémoire par le service youpi-secrets (lisibles par l'uid 10001 seul)
       - /run/youpii/secrets:/run/secrets:ro
     # Le chat (Chromium pour lire les sites exemples) ne doit jamais ralentir les sites des
