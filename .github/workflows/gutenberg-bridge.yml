@@ -29,8 +29,8 @@ jobs:
       - name: Run validate_blocks boundary tests
         run: |
           phpunit \
-            --bootstrap wordpress-plugin/youpii-admin/tests/bootstrap.php \
-            wordpress-plugin/youpii-admin/tests/
+            --bootstrap wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpbootstrap.php \
+            wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wp
   php-wp-rest-transactional:
     runs-on: ubuntu-latest
     services:
@@ -53,11 +53,13 @@ jobs:
           php-version: '8.2'
           extensions: mysqli
           tools: phpunit:11.5
+      - name: Install subversion
+        run: sudo apt-get update && sudo apt-get install -y subversion
       - name: Install WordPress test suite
         run: |
-          bash wordpress-plugin/youpii-admin/tests/wp/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
+          bash wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpwp/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
       - name: Run transactional REST tests
         run: |
           phpunit \
             --bootstrap /tmp/wordpress-tests-lib/includes/bootstrap.php \
-            wordpress-plugin/youpii-admin/tests/wp/RestTransactionalTest.php
+            wordpress-plugin/youpii-admin/tests/ --exclude wordpress-plugin/youpii-admin/tests/wpwp/RestTransactionalTest.php
