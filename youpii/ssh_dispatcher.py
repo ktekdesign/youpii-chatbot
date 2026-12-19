@@ -18,14 +18,20 @@ PROTOCOL_VERSION = 1
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_JSON_DEPTH = 8
 
-# Variables d'environnement réservées au wrapper SSH (jamais lues depuis stdin).
-# Le wrapper (youpi-ssh-garde) doit les positionner après authentification SSH
-# et avant d'exécuter le dispatcher. Elles ne doivent jamais provenir du client.
+# Mécanisme proposé (non encore actif) :
+# Le wrapper SSH (youpi-ssh-garde), après authentification de la clé,
+# écrit un fichier root-only /run/youpii/principal.json (mode 0600, owner root)
+# contenant {"ssh_key_fp": "...", "tenant_id": "...", "allowed_sites": ["..."]}.
+# Le dispatcher le lit uniquement si uid==0 et permissions correctes, puis le supprime.
+# Aucune variable d'environnement client n'est consultée.
+#
+# Pour l'instant, from_wrapper_env() reste le point d'injection documenté,
+# mais resolve_site() reste fail-closed tant qu'aucune source réelle n'existe.
+
 ENV_SSH_KEY_FP = "YOUPI_SSH_KEY_FP"
 ENV_TENANT_ID = "YOUPI_TENANT_ID"
-ENV_ALLOWED_SITES = "YOUPI_ALLOWED_SITES"  # liste séparée par des virgules
+ENV_ALLOWED_SITES = "YOUPI_ALLOWED_SITES"
 
-# Catalogue fermé des opérations (handlers non implémentés pour l'instant)
 OPERATIONS = {
     "site.inspect",
     "site.prepare",
@@ -36,7 +42,6 @@ OPERATIONS = {
     "site.finalize",
 }
 
-# Schémas fermés de params par opération (pour l'instant vides)
 OPERATION_PARAMS: dict[str, dict[str, type]] = {
     "site.inspect": {},
     "site.prepare": {},
@@ -52,11 +57,7 @@ SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 @dataclass(frozen=True)
 class Principal:
-    """Identité authentifiée fournie exclusivement par le wrapper SSH.
-
-    Construction autorisée uniquement via from_wrapper_env().
-    Ne peut pas être instanciée depuis le JSON stdin.
-    """
+    """Identité authentifiée fournie exclusivement par le wrapper SSH."""
     ssh_key_fingerprint: str
     tenant_id: str
     allowed_site_ids: frozenset[str]
@@ -66,12 +67,7 @@ class Principal:
 
     @classmethod
     def from_wrapper_env(cls) -> "Principal | None":
-        """Construit le Principal depuis les variables d'environnement du wrapper.
-
-        Retourne None si les variables sont absentes ou invalides.
-        Ces variables ne doivent être positionnées que par le wrapper SSH
-        après authentification réussie de la clé.
-        """
+        """Point d'injection documenté. En production, préférer un fichier root-only."""
         fp = os.environ.get(ENV_SSH_KEY_FP, "").strip()
         tenant = os.environ.get(ENV_TENANT_ID, "").strip()
         sites_raw = os.environ.get(ENV_ALLOWED_SITES, "").strip()
@@ -92,7 +88,6 @@ class Principal:
 
 
 def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
-    """Erreur générique. Les détails internes ne sont jamais renvoyés au client."""
     body: dict[str, Any] = {"success": False, "error": code}
     if request_id:
         body["request_id"] = request_id
@@ -122,23 +117,7 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
 
 
 def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
-    """Résout site_id → contexte serveur.
-
-    Dépendance bloquante :
-    Aucune source existante (ISPConfig API, chemins locaux, base locale)
-    ne permet au dispatcher de vérifier de façon fiable, sans confiance
-    client, la relation site_id → tenant_id + chemin Unix + propriétaire.
-
-    ISPConfig est la source de vérité métier (client_id, domain_id, system_user),
-    mais l'appeler depuis le dispatcher nécessiterait des credentials et une
-    surface d'attaque supplémentaire non encore sécurisée.
-
-    Contrat minimal d'intégration future :
-    Le wrapper SSH doit, après authentification de la clé, positionner
-    YOUPI_SSH_KEY_FP, YOUPI_TENANT_ID et YOUPI_ALLOWED_SITES à partir
-    d'une source serveur (fichier root-only, socket, etc.), jamais depuis
-    SSH_ORIGINAL_COMMAND ou stdin.
-    """
+    """Fail-closed : aucune source fiable existante pour site↔tenant."""
     if not isinstance(principal, Principal):
         raise PermissionError("invalid principal type")
     if not principal.can_access(site_id):
@@ -218,7 +197,16 @@ def parse_request(raw: bytes) -> dict[str, Any]:
         raise ValueError("invalid_json") from err
 
 
+def _clear_client_env() -> None:
+    """Nettoie l'environnement avant toute opération sensible (simulation de env -i)."""
+    keep = {"PATH", "LANG", "LC_ALL"}
+    for k in list(os.environ):
+        if k not in keep and not k.startswith("YOUPI_"):
+            del os.environ[k]
+
+
 def main() -> None:
+    _clear_client_env()
     try:
         raw = sys.stdin.buffer.read(MAX_PAYLOAD_BYTES + 1)
         request = parse_request(raw)
@@ -227,8 +215,6 @@ def main() -> None:
         print(json.dumps(_error(code)))
         sys.exit(1)
 
-    # Injection exclusive via variables d'environnement du wrapper.
-    # Jamais depuis stdin ou SSH_ORIGINAL_COMMAND.
     principal = Principal.from_wrapper_env()
     response = handle(request, principal)
     print(json.dumps(response, ensure_ascii=False))
