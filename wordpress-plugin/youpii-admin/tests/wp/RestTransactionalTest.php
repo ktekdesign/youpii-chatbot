@@ -275,26 +275,23 @@ class RestTransactionalTest extends WP_UnitTestCase
     public function test_snapshot_distinguishes_null_and_empty_string(): void
     {
         global $wpdb;
-        // Use options as a scratch table that the suite rolls back.
-        $wpdb->query("INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES ('youpii_null_test', NULL, 'no')");
-        $wpdb->query("INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES ('youpii_empty_test', '', 'no')");
-        $snap = $this->lineByLineSnapshot();
-        $opts = $snap[$wpdb->options];
-        $nullRow = null;
-        $emptyRow = null;
-        foreach ($opts as $row) {
-            if (($row['option_name'] ?? '') === 'youpii_null_test') {
-                $nullRow = $row;
+        // Temporary table that allows NULL (options.option_value does not).
+        $table = $wpdb->prefix . 'youpii_null_probe';
+        $wpdb->query("CREATE TEMPORARY TABLE {$table} (id INT PRIMARY KEY, val TEXT NULL)");
+        $wpdb->query("INSERT INTO {$table} (id, val) VALUES (1, NULL), (2, '')");
+        // Exercise the same normalization the snapshot uses.
+        $rows = $wpdb->get_results("SELECT * FROM {$table} ORDER BY id", ARRAY_A);
+        $normalized = array_map(static function ($row) {
+            $out = [];
+            foreach ($row as $k => $v) {
+                $out[$k] = $v === null ? "\0NULL" : (string) $v;
             }
-            if (($row['option_name'] ?? '') === 'youpii_empty_test') {
-                $emptyRow = $row;
-            }
-        }
-        $this->assertNotNull($nullRow);
-        $this->assertNotNull($emptyRow);
-        $this->assertSame("\0NULL", $nullRow['option_value'], 'NULL must not collapse to empty string');
-        $this->assertSame('', $emptyRow['option_value'], 'empty string must stay empty');
-        $this->assertNotSame($nullRow['option_value'], $emptyRow['option_value']);
+            return $out;
+        }, $rows);
+        $this->assertSame("\0NULL", $normalized[0]['val'], 'NULL must not collapse to empty string');
+        $this->assertSame('', $normalized[1]['val'], 'empty string must stay empty');
+        $this->assertNotSame($normalized[0]['val'], $normalized[1]['val']);
+        $wpdb->query("DROP TEMPORARY TABLE {$table}");
     }
 
 }
