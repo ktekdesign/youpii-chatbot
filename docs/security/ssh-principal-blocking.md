@@ -1,37 +1,37 @@
-# Socle transport Principal SSH — clôture formelle
+# Socle transport Principal SSH — clôture BLOCK formelle
 
 **Branche :** `security/ssh-command-dispatcher-p0` (+ sync ISPConfig)  
-**Statut :** sync + écriture Principal câblés in-repo. `resolve_site()` **reste fail-closed**. Aucun handler métier. Pas de déploiement VPS dans ce lot.
+**Statut :** **BLOCK**. `resolve_site()` fail-closed. Aucun handler métier. Aucun contournement.
 
-## État du câblage Principal
-
-- `youpii-sync-principals` interroge ISPConfig (`sites_web_domain_get`) et écrit `/etc/youpii/principals.json` (0600 root).
-- Modèle actuel : **un seul key-id** (`YOUPII_SSH_KEY_ID`) couvre tous les domaines actifs. `tenant_id` = key-id.
-- Wrapper : avec `--key-id` → écrit le Principal → exécute encore `garde_ssh.py`.
-- `resolve_site()` refuse toujours (`unix_map` non consommé).
-
-## Recherche de source key-id → client_id
+## Absence de source autoritative
 
 Recherche effectuée dans le code et les configurations existantes :
 - Aucun champ natif ISPConfig n'associe une clé SSH (ou un key-id) à un `client_id`.
 - Aucun fichier root-only, aucune table, aucune API existante ne fournit ce mapping.
 - `provision.py` utilise `client_id` pour les opérations ISPConfig, mais ne le lie jamais à une identité SSH.
 
-**Aucune source autoritative key-id → client_id n'a été trouvée. Aucun mapping supposé.**
+**Aucune source key-id → client_id n'a été trouvée. Aucun mapping inventé.**
 
-## Conséquence
+## Preuves manquantes
 
-L'isolation entre deux clients ISPConfig distincts ne peut pas être prouvée avec le modèle actuel. Le sync ne filtre pas par `client_id`.
+Pour lever le BLOCK, les preuves suivantes doivent exister :
+1. Une source root-only réelle et vérifiable mapant key-id → `client_id` ISPConfig.
+2. Un filtre dans `build_registry_from_domains` limitant les domaines au `client_id` du key-id.
+3. Des tests adversariaux reproductibles avec deux key-id et deux `client_id` distincts prouvant l'isolation.
+4. E2E staging multi-tenant PASS.
 
-## Tests existants
+## Conditions de réouverture
 
-- Isolation simulée entre deux key-id construits depuis des listes de domaines distinctes.
-- `resolve_site` reste fail-closed.
+Le BLOCK peut être réévalué uniquement si :
+- La source key-id → client_id est désignée et vérifiée (pas supposée).
+- Les tests d'isolation multi-client passent.
+- Une revue attaquant indépendante confirme l'isolation.
 
-## Hors périmètre
+## État actuel
 
-- Neutralisation de `garde_ssh`
-- Levée du fail-closed `resolve_site`
-- Déploiement production
+- Sync ISPConfig → `principals.json` câblé (single key-id).
+- Principal write/read_once validé en E2E oneshot.
+- `resolve_site()` fail-closed.
+- `garde_ssh` non neutralisé.
 
-**BLOCK** pour production. Aucune activation.
+**Aucun contournement. BLOCK maintenu.**
