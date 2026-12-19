@@ -7,6 +7,7 @@ L'identité site ↔ utilisateur Unix est résolue côté serveur à partir du c
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import uuid
@@ -16,6 +17,13 @@ from typing import Any
 PROTOCOL_VERSION = 1
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_JSON_DEPTH = 8
+
+# Variables d'environnement réservées au wrapper SSH (jamais lues depuis stdin).
+# Le wrapper (youpi-ssh-garde) doit les positionner après authentification SSH
+# et avant d'exécuter le dispatcher. Elles ne doivent jamais provenir du client.
+ENV_SSH_KEY_FP = "YOUPI_SSH_KEY_FP"
+ENV_TENANT_ID = "YOUPI_TENANT_ID"
+ENV_ALLOWED_SITES = "YOUPI_ALLOWED_SITES"  # liste séparée par des virgules
 
 # Catalogue fermé des opérations (handlers non implémentés pour l'instant)
 OPERATIONS = {
@@ -46,11 +54,8 @@ SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 class Principal:
     """Identité authentifiée fournie exclusivement par le wrapper SSH.
 
-    Ne peut pas être construite depuis le JSON stdin.
-    Champs minimaux attendus d'une source serveur réelle :
-    - ssh_key_fingerprint : empreinte de la clé SSH authentifiée
-    - tenant_id : identifiant du tenant (ex. client ISPConfig)
-    - allowed_site_ids : ensemble des site_id autorisés pour ce tenant
+    Construction autorisée uniquement via from_wrapper_env().
+    Ne peut pas être instanciée depuis le JSON stdin.
     """
     ssh_key_fingerprint: str
     tenant_id: str
@@ -58,6 +63,32 @@ class Principal:
 
     def can_access(self, site_id: str) -> bool:
         return site_id in self.allowed_site_ids
+
+    @classmethod
+    def from_wrapper_env(cls) -> "Principal | None":
+        """Construit le Principal depuis les variables d'environnement du wrapper.
+
+        Retourne None si les variables sont absentes ou invalides.
+        Ces variables ne doivent être positionnées que par le wrapper SSH
+        après authentification réussie de la clé.
+        """
+        fp = os.environ.get(ENV_SSH_KEY_FP, "").strip()
+        tenant = os.environ.get(ENV_TENANT_ID, "").strip()
+        sites_raw = os.environ.get(ENV_ALLOWED_SITES, "").strip()
+        if not fp or not tenant or not sites_raw:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9:]+={0,2}", fp):
+            return None
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", tenant):
+            return None
+        sites = {s.strip() for s in sites_raw.split(",") if s.strip()}
+        if not sites or not all(SITE_ID_RE.fullmatch(s) for s in sites):
+            return None
+        return cls(
+            ssh_key_fingerprint=fp,
+            tenant_id=tenant,
+            allowed_site_ids=frozenset(sites),
+        )
 
 
 def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
@@ -69,7 +100,6 @@ def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """object_pairs_hook qui refuse les clés dupliquées."""
     seen = set()
     result = {}
     for key, value in pairs:
@@ -81,7 +111,6 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def _check_depth(obj: Any, depth: int = 0) -> None:
-    """Refuse les structures JSON trop profondes."""
     if depth > MAX_JSON_DEPTH:
         raise ValueError("max depth exceeded")
     if isinstance(obj, dict):
@@ -95,28 +124,29 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
 def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
     """Résout site_id → contexte serveur.
 
-    Dépendance bloquante documentée :
-    Aucune source serveur existante ne permet de vérifier de façon fiable
-    site_id → tenant_id + chemin Unix sans faire confiance au client.
+    Dépendance bloquante :
+    Aucune source existante (ISPConfig API, chemins locaux, base locale)
+    ne permet au dispatcher de vérifier de façon fiable, sans confiance
+    client, la relation site_id → tenant_id + chemin Unix + propriétaire.
 
-    Les chemins ISPConfig (/var/www/clients/clientN/webN/) et l'utilisateur
-    webN sont dérivés dynamiquement ; il n'existe pas de registre local
-    ou distant consultable de façon sécurisée par le dispatcher.
+    ISPConfig est la source de vérité métier (client_id, domain_id, system_user),
+    mais l'appeler depuis le dispatcher nécessiterait des credentials et une
+    surface d'attaque supplémentaire non encore sécurisée.
 
-    Tant qu'une source fiable n'est pas injectée dans le Principal
-    (par le wrapper SSH, jamais depuis stdin), toute résolution est refusée.
+    Contrat minimal d'intégration future :
+    Le wrapper SSH doit, après authentification de la clé, positionner
+    YOUPI_SSH_KEY_FP, YOUPI_TENANT_ID et YOUPI_ALLOWED_SITES à partir
+    d'une source serveur (fichier root-only, socket, etc.), jamais depuis
+    SSH_ORIGINAL_COMMAND ou stdin.
     """
     if not isinstance(principal, Principal):
         raise PermissionError("invalid principal type")
     if not principal.can_access(site_id):
         raise PermissionError("site not authorized for this principal")
-    # Même si le principal déclare des sites, aucune source réelle n'existe encore
-    # pour vérifier le chemin, le propriétaire Unix et l'état du site.
     raise PermissionError("server-side site registry not available")
 
 
 def _validate_params(operation: str, params: Any) -> str | None:
-    """Retourne un code d'erreur ou None si valide."""
     if not isinstance(params, dict):
         return "invalid_params_type"
     schema = OPERATION_PARAMS.get(operation, {})
@@ -126,7 +156,6 @@ def _validate_params(operation: str, params: Any) -> str | None:
 
 
 def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[str, Any]:
-    """Point d'entrée principal. principal = contexte SSH serveur (jamais du client)."""
     if not isinstance(request, dict):
         return _error("invalid_request")
 
@@ -160,7 +189,6 @@ def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[
     if params_err:
         return _error(params_err, request_id)
 
-    # Principal obligatoire, typé, jamais issu du JSON
     if not isinstance(principal, Principal):
         return _error("unauthenticated", request_id)
 
@@ -171,7 +199,6 @@ def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[
     except Exception:
         return _error("site_resolution_failed", request_id)
 
-    # Aucun handler métier pour l'instant
     return {
         "success": False,
         "error": "not_implemented",
@@ -180,7 +207,6 @@ def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[
 
 
 def parse_request(raw: bytes) -> dict[str, Any]:
-    """Parse et valide le payload JSON brut."""
     if len(raw) > MAX_PAYLOAD_BYTES:
         raise ValueError("payload_too_large")
     try:
@@ -201,10 +227,9 @@ def main() -> None:
         print(json.dumps(_error(code)))
         sys.exit(1)
 
-    # Le principal doit être fourni exclusivement par le wrapper SSH
-    # (authorized_keys forced command). Il n'est jamais lu depuis stdin.
-    # Interface actuelle : None tant que le wrapper n'injecte pas un Principal réel.
-    principal: Principal | None = None
+    # Injection exclusive via variables d'environnement du wrapper.
+    # Jamais depuis stdin ou SSH_ORIGINAL_COMMAND.
+    principal = Principal.from_wrapper_env()
     response = handle(request, principal)
     print(json.dumps(response, ensure_ascii=False))
     sys.exit(0 if response.get("success") else 1)
