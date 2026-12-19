@@ -77,6 +77,19 @@ if (!class_exists('WP_Post')) {
     class WP_Post extends stdClass {}
 }
 
+
+if (!class_exists('WP_REST_Request')) {
+    class WP_REST_Request implements ArrayAccess
+    {
+        public function __construct(private array $params = []) {}
+        public function offsetExists(mixed $offset): bool { return isset($this->params[$offset]); }
+        public function offsetGet(mixed $offset): mixed { return $this->params[$offset] ?? null; }
+        public function offsetSet(mixed $offset, mixed $value): void { $this->params[$offset] = $value; }
+        public function offsetUnset(mixed $offset): void { unset($this->params[$offset]); }
+        public function get_param(string $key) { return $this->params[$key] ?? null; }
+    }
+}
+
 $adapter = __DIR__ . '/../includes/class-youpii-gutenberg-adapter.php';
 if (!is_file($adapter)) {
     $adapter = dirname(__DIR__, 2) . '/wordpress-plugin/youpii-admin/includes/class-youpii-gutenberg-adapter.php';
