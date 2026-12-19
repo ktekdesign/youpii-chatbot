@@ -135,7 +135,10 @@ def read_principal_once(session_id: str) -> Principal | None:
             raw = _read_all(fd)
             if raw is None:
                 return None
-            data = json.loads(raw.decode("utf-8"))
+            try:
+                data = json.loads(raw.decode("utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return None
             if not isinstance(data, dict):
                 return None
             fp = data.get("ssh_key_fp", "")
