@@ -1,15 +1,14 @@
 <?php
 /**
- * Minimal bootstrap for ValidateBlocksBoundaryTest.
+ * Minimal bootstrap for read-only adapter tests.
  *
- * Defines ABSPATH (required by the adapter guard), provides WP_Error
- * and a no-op __() translation stub, then loads the adapter.
- * Does not boot WordPress and enables no write path.
+ * Defines ABSPATH, WP_Error, __(), and controllable stubs for
+ * get_post / current_user_can so permission tests can run without WordPress.
+ * Enables no write path.
  */
 
 declare(strict_types=1);
 
-// Adapter exits if ABSPATH is not defined.
 if (!defined('ABSPATH')) {
     define('ABSPATH', __DIR__ . '/');
 }
@@ -42,13 +41,40 @@ if (!function_exists('is_wp_error')) {
     }
 }
 
-// Minimal translation stub. The adapter calls __() for error messages.
-// This stub returns the string unchanged so tests can run without WordPress.
 if (!function_exists('__')) {
     function __(string $text, string $domain = 'default'): string
     {
         return $text;
     }
+}
+
+// Controllable stubs for permission tests.
+if (!function_exists('get_post')) {
+    function get_post($id)
+    {
+        $post = $GLOBALS['__test_get_post'] ?? null;
+        if ($post === null) {
+            return null;
+        }
+        // Minimal WP_Post stand-in
+        if (!($post instanceof stdClass)) {
+            return $post;
+        }
+        $post->ID = $post->ID ?? $id;
+        return $post;
+    }
+}
+
+if (!function_exists('current_user_can')) {
+    function current_user_can(string $cap, ...$args): bool
+    {
+        return (bool) ($GLOBALS['__test_current_user_can'] ?? false);
+    }
+}
+
+// Fake WP_Post class so instanceof checks pass.
+if (!class_exists('WP_Post')) {
+    class WP_Post extends stdClass {}
 }
 
 $adapter = __DIR__ . '/../includes/class-youpii-gutenberg-adapter.php';
