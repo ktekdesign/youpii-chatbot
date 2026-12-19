@@ -16,7 +16,9 @@ cleanup() {
   if [[ "${YOUPII_CI_KEEP_LOGS:-0}" == "1" ]]; then
     cat "$LOG_FILE"
   fi
-  rm -rf "$DATA_DIR" "$SECRETS_DIR" "$LOG_FILE"
+  # The mounted directories are owned by uid 10001 inside the container.
+  # Use sudo so cleanup also works after the container has run as that user.
+  sudo rm -rf -- "$DATA_DIR" "$SECRETS_DIR" "$LOG_FILE"
 }
 trap cleanup EXIT
 
@@ -40,6 +42,7 @@ docker run --detach \
   --cpus 1 \
   --env YOUPII_WEB_HOTE=0.0.0.0 \
   --env YOUPII_WEB_PORT=8000 \
+  --env YOUPII_DOMAINE=example.com \
   --env YOUPII_SECRETS_DIR=/run/secrets \
   "$IMAGE" >/dev/null
 
