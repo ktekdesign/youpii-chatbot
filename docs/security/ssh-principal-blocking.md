@@ -1,34 +1,41 @@
-# Blocage définitif — Transport du Principal SSH
+# Socle transport Principal SSH — clôture
 
 **Branche :** `security/ssh-command-dispatcher-p0`  
-**Statut :** fail-closed. Aucun handler métier.
+**Statut :** socle transport clôturé. `resolve_site()` fail-closed. Aucun handler métier.
+
+## État actuel
+
+- Le wrapper génère un session ID côté serveur.
+- Le wrapper **ne transmet pas encore** de Principal au dispatcher.
+- Aucun mapping clé SSH → tenant → sites n'existe ni n'a été inventé.
+- Le transport (fichier temporaire root-only) est implémenté et testé, mais non connecté.
 
 ## Protections implémentées
 
-- Fichier temporaire root-only par session
 - dirfd + vérification parents (root, 0700, pas de bits spéciaux)
 - Validation fichier : mode 0600, `st_nlink == 1`, pas de bits spéciaux, écriture non nulle
-- Tous les `open` utilisent `O_CLOEXEC` (échec explicite si indisponible)
-- Session ID généré uniquement côté wrapper (serveur)
+- `O_CLOEXEC` obligatoire (échec explicite si indisponible)
+- Session ID généré uniquement côté wrapper
 - `env -i` dans le wrapper
-- Analyse des courses : un processus non privilégié ne peut pas substituer le fichier entre open et read
+- Tests adversariaux : accès non-root, substitutions, échecs de permissions
 
-## Limites face aux processus privilégiés
+## Hypothèse de confiance sur /run
 
-Un processus root concurrent peut toujours remplacer ou supprimer le fichier entre l'ouverture et la lecture. Cette limite est intrinsèque.
+`/run` est un tmpfs root-owned monté par systemd. Un utilisateur non root ne peut pas le substituer. Les parents doivent être créés root 0700 par le wrapper.
 
-## Constats (sources existantes)
+## Limites restantes
 
-1. Aucune source authoritative existante ne permet de résoudre key-id / fingerprint → tenant_id → sites.
-2. ISPConfig n'est pas consultable de façon sécurisée par le dispatcher.
-3. Aucune configuration locale ne mappe une clé SSH à un tenant.
+- Un processus root concurrent peut toujours substituer le fichier.
+- Aucune source authoritative pour key-id → tenant → sites.
 
-## Intégrations futures (non implémentées)
+## Critères d'intégration future (séparés)
 
-1. `command=` distinct par clé fournissant un key-id statique.
-2. Source serveur root-only mapant key-id → tenant + sites.
-3. Wrapper écrivant le Principal après authentification OpenSSH.
+Pour lever le blocage, les trois éléments suivants doivent exister :
 
-`resolve_site()` reste fail-closed.
+1. `command=` distinct par clé dans `authorized_keys` fournissant un key-id statique non contrôlable par le client.
+2. Source serveur root-only (fichier ou socket) mapant key-id → tenant + sites.
+3. Wrapper écrivant le Principal (via le transport) après authentification OpenSSH réussie, puis le dispatcher le lisant.
+
+Tant que ces trois éléments n'existent pas, `resolve_site()` reste fail-closed.
 
 **BLOCK** pour merge et production.
