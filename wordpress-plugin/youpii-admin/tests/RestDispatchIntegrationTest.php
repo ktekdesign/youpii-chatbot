@@ -18,6 +18,7 @@ final class RestDispatchIntegrationTest extends TestCase
 {
     protected function setUp(): void
     {
+        unset($GLOBALS['__test_get_post']);
         WordPressHarness::reset();
         // Seed one page
         WordPressHarness::insertPost([
