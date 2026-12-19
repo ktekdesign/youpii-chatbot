@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from .principal_transport import write_principal_for_session
-from .ssh_dispatcher import Principal, SITE_ID_RE
+from .ssh_dispatcher import Principal, SITE_ID_RE, parse_unix_map
 
 REGISTRY_PATH = Path("/etc/youpii/principals.json")
 KEY_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
@@ -62,12 +62,18 @@ def principal_from_entry(key_id: str, entry: dict) -> Principal:
         raise ValueError("invalid allowed_sites")
     if not isinstance(fp, str) or not FP_RE.fullmatch(fp):
         raise ValueError("invalid ssh_key_fp")
-    # unix_map peut être présent dans le JSON ; volontairement ignoré ici
-    # (resolve_site reste fail-closed jusqu'à preuve séparée du registre site→Unix).
+    allowed = frozenset(sites)
+    # Autorité unique : unix_map du registre root (principals.json / sync ISPConfig).
+    # Absent / corrupt / incomplet → ValueError (fail-closed ; pas d'invention).
+    try:
+        unix_map = parse_unix_map(entry.get("unix_map"), allowed)
+    except ValueError as err:
+        raise ValueError(f"invalid unix_map in registry: {err}") from err
     return Principal(
         ssh_key_fingerprint=fp,
         tenant_id=tenant,
-        allowed_site_ids=frozenset(sites),
+        allowed_site_ids=allowed,
+        unix_map=unix_map,
     )
 
 

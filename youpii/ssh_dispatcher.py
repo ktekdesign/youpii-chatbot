@@ -12,6 +12,7 @@ import re
 import sys
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 PROTOCOL_VERSION = 1
@@ -39,6 +40,13 @@ OPERATION_PARAMS: dict[str, dict[str, type]] = {
 }
 
 SITE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+# Aligné sur principals_sync.UNIX_USER_RE (system_user ISPConfig).
+UNIX_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+
+# Gate staging reversible — défaut OFF (prod reste fail-closed).
+# Lift staging : touch /etc/youpii/allow-resolve-site
+# Rollback     : rm -f /etc/youpii/allow-resolve-site
+RESOLVE_SITE_GATE_PATH = Path("/etc/youpii/allow-resolve-site")
 
 
 @dataclass(frozen=True)
@@ -47,9 +55,18 @@ class Principal:
     ssh_key_fingerprint: str
     tenant_id: str
     allowed_site_ids: frozenset[str]
+    # Paires (site_id, unix_user) issues du registre root (/etc/youpii/principals.json).
+    # Jamais inventées ; vides ⇒ resolve_site refuse même si le gate est ON.
+    unix_map: frozenset[tuple[str, str]] = frozenset()
 
     def can_access(self, site_id: str) -> bool:
         return site_id in self.allowed_site_ids
+
+    def unix_user_for(self, site_id: str) -> str | None:
+        for sid, user in self.unix_map:
+            if sid == site_id:
+                return user
+        return None
 
 
 def _error(code: str, request_id: str | None = None) -> dict[str, Any]:
@@ -81,20 +98,88 @@ def _check_depth(obj: Any, depth: int = 0) -> None:
             _check_depth(v, depth + 1)
 
 
-def resolve_site(site_id: str, principal: Principal) -> dict[str, Any]:
-    """Fail-closed : aucune source authoritative site→Unix consommée ici.
+def _unix_user_shape_ok(unix_user: str) -> bool:
+    if not isinstance(unix_user, str) or not unix_user:
+        return False
+    if not UNIX_USER_RE.fullmatch(unix_user):
+        return False
+    # Défense en profondeur hors regex (traversal / séparateurs).
+    if "/" in unix_user or "\\" in unix_user or ".." in unix_user:
+        return False
+    return True
 
-    Même si /etc/youpii/principals.json contient unix_map (rempli par
-    youpii-sync-principals depuis ISPConfig system_user), ce mapping N'EST PAS
-    lu ni appliqué tant qu'il n'est pas prouvé séparément. Ne pas lever ce
-    fail-closed dans ce module sans décision explicite.
+
+def parse_unix_map(
+    raw: Any,
+    allowed_sites: frozenset[str] | set[str],
+) -> frozenset[tuple[str, str]]:
+    """Valide strictement unix_map du registre / transport (fail-closed).
+
+    Exige : dict non vide, clés = site_ids autorisés (couverture exacte),
+    valeurs = system_user Unix sûrs. Refuse types / clés étrangères / vides.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("invalid unix_map type")
+    if not raw:
+        raise ValueError("unix_map empty")
+    allowed = frozenset(allowed_sites)
+    if not allowed:
+        raise ValueError("allowed_sites empty for unix_map")
+    out: dict[str, str] = {}
+    for key, value in raw.items():
+        if type(key) is not str or not SITE_ID_RE.fullmatch(key):
+            raise ValueError("invalid unix_map site_id")
+        if key not in allowed:
+            raise ValueError("unix_map site_id not in allowed_sites")
+        if type(value) is not str or not _unix_user_shape_ok(value):
+            raise ValueError("invalid unix_map unix_user")
+        if key in out:
+            raise ValueError("duplicate unix_map site_id")
+        out[key] = value
+    if frozenset(out) != allowed:
+        raise ValueError("unix_map incomplete for allowed_sites")
+    return frozenset(out.items())
+
+
+def resolve_site_gate_enabled(*, gate_path: Path | None = None) -> bool:
+    """True seulement si le flag staging root-only est présent."""
+    path = RESOLVE_SITE_GATE_PATH if gate_path is None else gate_path
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def resolve_site(
+    site_id: str,
+    principal: Principal,
+    *,
+    gate_path: Path | None = None,
+) -> dict[str, Any]:
+    """Résout site_id → unix_user via unix_map du Principal (autorité registre).
+
+    Conditions (toutes obligatoires) :
+    1. gate staging ``/etc/youpii/allow-resolve-site`` présent (sinon fail-closed) ;
+    2. ``principal.can_access(site_id)`` ;
+    3. entrée ``unix_map`` valide pour ce site_id (forme stricte, pas d'invention).
+
+    Autorité : uniquement le ``unix_map`` déjà porté par le Principal (écrit depuis
+    ``/etc/youpii/principals.json`` par le wrapper root). Aucune autre source.
     """
     if not isinstance(principal, Principal):
         raise PermissionError("invalid principal type")
+    if not isinstance(site_id, str) or not SITE_ID_RE.fullmatch(site_id):
+        raise PermissionError("invalid site_id")
     if not principal.can_access(site_id):
         raise PermissionError("site not authorized for this principal")
-    # Intentionnel : pas de lecture de unix_map / ISPConfig ici.
-    raise PermissionError("server-side site registry not available")
+    if not resolve_site_gate_enabled(gate_path=gate_path):
+        raise PermissionError("server-side site registry not available")
+    unix_user = principal.unix_user_for(site_id)
+    if unix_user is None:
+        raise PermissionError("unix_map entry missing for site")
+    if not _unix_user_shape_ok(unix_user):
+        raise PermissionError("invalid unix_map entry")
+    return {"site_id": site_id, "unix_user": unix_user}
 
 
 def _validate_params(operation: str, params: Any) -> str | None:
@@ -144,11 +229,20 @@ def handle(request: dict[str, Any], principal: Principal | None = None) -> dict[
         return _error("unauthenticated", request_id)
 
     try:
-        resolve_site(site_id, principal)
+        site = resolve_site(site_id, principal)
     except PermissionError:
         return _error("site_resolution_failed", request_id)
     except Exception:
         return _error("site_resolution_failed", request_id)
+
+    # Handler minimal : prouve la résolution ; autres ops restent not_implemented.
+    if operation == "site.inspect":
+        return {
+            "success": True,
+            "request_id": request_id,
+            "site_id": site["site_id"],
+            "unix_user": site["unix_user"],
+        }
 
     return {
         "success": False,

@@ -47,7 +47,7 @@ def _root_stat(path: Path, monkeypatch):
     monkeypatch.setattr(Path, "stat", fake_stat)
 
 
-def test_principal_from_entry_ignores_unix_map():
+def test_principal_from_entry_consumes_unix_map():
     entry = {
         "tenant_id": "youpii-docker",
         "allowed_sites": ["12"],
@@ -57,7 +57,29 @@ def test_principal_from_entry_ignores_unix_map():
     p = principal_from_entry("youpii-docker", entry)
     assert isinstance(p, Principal)
     assert p.allowed_site_ids == frozenset({"12"})
-    assert not hasattr(p, "unix_map")
+    assert p.unix_map == frozenset({("12", "web12")})
+    assert p.unix_user_for("12") == "web12"
+
+
+def test_principal_from_entry_rejects_missing_unix_map():
+    entry = {
+        "tenant_id": "youpii-docker",
+        "allowed_sites": ["12"],
+        "ssh_key_fp": "SHA256:x",
+    }
+    with pytest.raises(ValueError, match="unix_map"):
+        principal_from_entry("youpii-docker", entry)
+
+
+def test_principal_from_entry_rejects_foreign_unix_map_key():
+    entry = {
+        "tenant_id": "youpii-docker",
+        "allowed_sites": ["12"],
+        "unix_map": {"12": "web12", "99": "web99"},
+        "ssh_key_fp": "SHA256:x",
+    }
+    with pytest.raises(ValueError, match="unix_map"):
+        principal_from_entry("youpii-docker", entry)
 
 
 def test_load_entry_unknown_key(tmp_path, monkeypatch):
@@ -90,21 +112,25 @@ def test_write_from_key_id(tmp_path, monkeypatch):
 
     sid = "a" * 24
     assert write_from_key_id("youpii-docker", sid, registry_path=path) is True
-    # Fichier session écrit (lecture one-shot exige st_uid==0 : hors portée hors-root).
     session_file = principals / f"{sid}.json"
     assert session_file.is_file()
     payload = json.loads(session_file.read_text(encoding="utf-8"))
     assert payload["tenant_id"] == "youpii-docker"
     assert set(payload["allowed_sites"]) == {"12", "7"}
-    assert "unix_map" not in payload  # transport Principal n'embarque pas unix_map
+    assert payload["unix_map"] == {"12": "web12", "7": "web7"}
 
 
-def test_resolve_site_still_fail_closed_despite_unix_map():
-    """unix_map in JSON must not unlock resolve_site."""
+def test_resolve_site_still_fail_closed_without_gate(tmp_path, monkeypatch):
+    """Avec unix_map sur Principal mais gate OFF → fail-closed."""
+    monkeypatch.setattr(
+        "youpii.ssh_dispatcher.RESOLVE_SITE_GATE_PATH",
+        tmp_path / "absent-allow-resolve-site",
+    )
     p = Principal(
         ssh_key_fingerprint="SHA256:t",
         tenant_id="youpii-docker",
         allowed_site_ids=frozenset({"12"}),
+        unix_map=frozenset({("12", "web12")}),
     )
     with pytest.raises(PermissionError, match="server-side site registry not available"):
         resolve_site("12", p)
