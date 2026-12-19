@@ -23,7 +23,18 @@ Plugin WordPress indépendant du thème pour fournir une interface simplifiée a
 
 Le bouton ouvre actuellement une page d'intégration dédiée dans WordPress. Il **ne crée pas de session chatbot**. Le backend Youpii actuel ne fournit pas encore de protocole d'échange de code à usage unique. Aucun identifiant de site, rôle ou compte n'est donc passé en query string et aucune session n'est simulée.
 
-La prochaine étape backend doit implémenter un handoff serveur-à-serveur : vérification de l'installation WordPress, code aléatoire à usage unique avec expiration courte, audience et nonce, échange côté serveur, révocation et autorisation de chaque action par site/tenant.
+Le handoff SSO est maintenant implémenté dans la branche `feature/wordpress-sso-handoff` :
+
+1. Le provisioning génère un secret SSO dédié par site (distinct de la clé de purge) et le stocke dans l'option WordPress non autoloadée.
+2. Le plugin vérifie la capacité WordPress, demande un consentement explicite et signe une requête serveur-à-serveur HMAC avec timestamp et nonce.
+3. Le backend vérifie la signature, l'association site/compte, l'état WordPress et l'éligibilité de la formule.
+4. Le backend crée un code opaque aléatoire, stocké dans Redis avec TTL de 60 secondes. Le nonce est protégé contre le rejeu.
+5. Le navigateur transporte le code dans le fragment URL (non transmis dans les requêtes HTTP), puis l'échange contre une session Youpii. Redis `GETDEL` garantit un échange unique.
+6. Le backend revérifie l'association et l'éligibilité avant d'ouvrir le site dans la conversation.
+
+Le SSO échoue volontairement si Redis n'est pas configuré ou disponible, si l'URL publique HTTPS du chat n'est pas configurée, si le site n'est pas associé à un compte vérifié, ou si la formule ne permet pas l'édition par chat.
+
+Pour les sites déjà provisionnés avant ce changement, le champ `admin_secret` et les options WordPress ne sont pas ajoutés rétroactivement : une procédure de rotation/provisionnement doit être exécutée avant activation du SSO. Le plugin doit être installé et activé sur le site WordPress.
 
 ## Sécurité
 
