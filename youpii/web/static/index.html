@@ -667,6 +667,7 @@ $('lang').onchange = e => {
 
 (async () => {
   if (ssoCode) {
+    localStorage.removeItem('youpii_sid');
     // Le code SSO reste dans le fragment (jamais envoyé dans les requêtes HTTP ni les Referer).
     history.replaceState(null, '', location.pathname + location.search);
     try {
