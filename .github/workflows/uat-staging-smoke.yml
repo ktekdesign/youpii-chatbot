@@ -1,0 +1,172 @@
+# Manual / labeled staging smoke for sensitive PRs targeting uat.
+# Does NOT deploy production. Does NOT lift prod gates.
+# Optional VPS job uses only STAGING_* secrets via GitHub Environment "staging".
+name: UAT staging smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to smoke (branch, tag, or SHA). Default = current branch tip."
+        required: false
+        type: string
+        default: ""
+      run_docker_sim:
+        description: "Run isolated Docker VPS simulation on the runner"
+        required: false
+        type: boolean
+        default: true
+      attempt_staging_vps:
+        description: "If true, run staging-VPS job (requires Environment staging + STAGING_* secrets). Never prod."
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    types: [labeled, synchronize, opened, reopened]
+    branches: [uat]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youpii-uat-staging-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  YOUPII_SSH_DISPATCHER_CUTOVER: "0"
+
+jobs:
+  # Label gate: only run on PRs when label "staging-smoke" is present (or workflow_dispatch).
+  guard:
+    name: Trigger guard
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+      docker_sim: ${{ steps.check.outputs.docker_sim }}
+      staging_vps: ${{ steps.check.outputs.staging_vps }}
+    steps:
+      - name: Decide whether to run
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HAS_STAGING_SMOKE_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'staging-smoke') }}
+          INPUT_DOCKER_SIM: ${{ github.event_name == 'workflow_dispatch' && inputs.run_docker_sim || false }}
+          INPUT_STAGING_VPS: ${{ github.event_name == 'workflow_dispatch' && inputs.attempt_staging_vps || false }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            echo "docker_sim=${INPUT_DOCKER_SIM}" >> "$GITHUB_OUTPUT"
+            echo "staging_vps=${INPUT_STAGING_VPS}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$HAS_STAGING_SMOKE_LABEL" == "true" ]]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            echo "docker_sim=true" >> "$GITHUB_OUTPUT"
+            # Label never SSHes to a VPS — operator must use workflow_dispatch.
+            echo "staging_vps=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "docker_sim=false" >> "$GITHUB_OUTPUT"
+            echo "staging_vps=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: add label staging-smoke or use workflow_dispatch."
+          fi
+
+  isolation-and-unit:
+    name: Re-run critical + unit tests
+    needs: guard
+    if: needs.guard.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Isolation critical suite
+        run: bash scripts/ci/run-isolation-tests.sh
+
+      - name: Full unit suite
+        run: python -m pytest -q
+
+  docker-sim:
+    name: Docker staging simulation (no real VPS)
+    needs: [guard, isolation-and-unit]
+    if: needs.guard.outputs.proceed == 'true' && needs.guard.outputs.docker_sim == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+
+      - name: Build image (captures disabled)
+        run: docker build --pull --build-arg CAPTURES=0 --tag youpii:uat-ci .
+
+      - name: Simulate hardened deploy on runner
+        env:
+          YOUPII_CI_IMAGE: youpii:uat-ci
+        run: bash scripts/ci/simulate-vps-deploy.sh
+
+  staging-vps-smoke:
+    name: Staging VPS smoke (STAGING_* only)
+    needs: [guard, isolation-and-unit]
+    if: needs.guard.outputs.proceed == 'true' && needs.guard.outputs.staging_vps == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+
+      - name: Refuse missing / prod-named secrets
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          # Deliberately unread — assert they are not wired into this job:
+          # PRODUCTION_* / YOUPII_* prod vault names must stay out of this workflow.
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in STAGING_SSH_HOST STAGING_SSH_USER STAGING_SSH_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing secret: $name (configure GitHub Environment 'staging')"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "::error::Staging VPS smoke refused — STAGING_* secrets not configured."
+            echo "Manual staging deploy remains the supported path (see docs/security/staging-cicd-uat.md)."
+            exit 1
+          fi
+          echo "STAGING_* secrets present (values not printed)."
+
+      - name: Read-only gate check on staging host
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: bash scripts/ci/staging-vps-gate-check.sh
+
+      - name: No automated code deploy from CI
+        run: |
+          echo "Gate check finished. This workflow intentionally does NOT rsync/deploy code"
+          echo "or touch use-ssh-dispatcher / allow-resolve-site."
+          echo "Operator deploy steps: docs/security/staging-cicd-uat.md § Staging deploy"

@@ -31,3 +31,9 @@ packages = ["youpii", "youpii.web"]
 [tool.setuptools.package-data]
 youpii = ["wordpress_theme/youpii/*", "wordpress_theme/youpii/*/*", "cloudflare/*"]
 "youpii.web" = ["static/*", "confidentialite/*"]
+
+[tool.pytest.ini_options]
+markers = [
+  "isolation: SSH multi-client isolation, cutover default-OFF, resolve_site gate (critical for uat CI)",
+]
+testpaths = ["tests"]

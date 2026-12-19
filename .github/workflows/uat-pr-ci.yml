@@ -1,0 +1,94 @@
+# UAT PR gate — unit + SSH isolation tests.
+# Never connects to a VPS. Never reads production or staging deploy secrets.
+# Never creates/modifies /etc/youpii/use-ssh-dispatcher or allow-resolve-site.
+name: UAT PR CI
+
+on:
+  pull_request:
+    branches: [uat]
+  push:
+    branches: [uat]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youpii-uat-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Explicit: CI runners must not inherit host cutover/resolve gates.
+  YOUPII_SSH_DISPATCHER_CUTOVER: "0"
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Run full unit suite
+        run: python -m pytest -q
+
+  isolation-critical:
+    name: SSH isolation critical tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Assert CI does not see prod gate paths
+        run: |
+          set -euo pipefail
+          for p in /etc/youpii/use-ssh-dispatcher /etc/youpii/allow-resolve-site; do
+            if [[ -e "$p" ]]; then
+              echo "Refusing: unexpected gate file present on runner: $p"
+              exit 1
+            fi
+          done
+          echo "Prod/staging gate paths absent on runner: OK"
+
+      - name: Run critical isolation suite
+        # Fail the PR if any of these fail — isolation / cutover / resolve_site gates.
+        run: bash scripts/ci/run-isolation-tests.sh
+
+  uat-gate:
+    name: UAT required checks
+    runs-on: ubuntu-latest
+    needs: [unit-tests, isolation-critical]
+    if: always()
+    steps:
+      - name: Require both test jobs
+        run: |
+          set -euo pipefail
+          [[ "${{ needs.unit-tests.result }}" == "success" ]]
+          [[ "${{ needs.isolation-critical.result }}" == "success" ]]
+          echo "UAT PR gate passed (unit + isolation)."
