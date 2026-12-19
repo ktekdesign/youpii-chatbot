@@ -15,6 +15,7 @@ import pytest
 
 from youpii.document import GutenbergNode, validate_document
 from youpii.gutenberg_bridge import (
+    MAX_BYTES,
     MAX_BLOCKS,
     MAX_DEPTH,
     MAX_HTML,
@@ -182,3 +183,20 @@ def test_no_write_path_exists():
     public = [name for name in dir(bridge) if not name.startswith("_")]
     forbidden = {"write", "update", "publish", "save", "create_post", "update_post", "persist"}
     assert not any(f in name.lower() for name in public for f in forbidden)
+
+def test_utf8_byte_length_not_chars():
+    """Multi-byte UTF-8 must be counted in bytes, matching PHP strlen."""
+    # 1 character that is 3 UTF-8 bytes
+    multi = _minimal_block(html="é" * (MAX_HTML // 3 + 1))
+    # This should exceed when measured in bytes
+    with pytest.raises(ValueError, match="UTF-8 bytes"):
+        import_blocks_to_nodes([multi])
+
+def test_common_5mo_perimeter_on_json():
+    """The 5 Mo limit applies to the JSON representation of the blocks."""
+    # Create a block whose JSON will be just over the limit
+    big_attr = "x" * (MAX_BYTES - 100)
+    block = _minimal_block(extra={"payload": big_attr})
+    # The walk itself is fine (HTML is small), but the JSON check must catch it
+    with pytest.raises(ValueError, match="blocks JSON exceeds"):
+        import_blocks_to_nodes([block])
