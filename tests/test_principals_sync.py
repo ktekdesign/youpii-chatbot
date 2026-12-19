@@ -11,13 +11,25 @@ import pytest
 
 from youpii.principals_sync import (
     SyncError,
+    build_isolated_registry,
     build_registry,
     build_registry_from_domains,
     fetch_web_domains,
+    filter_domains_by_client_id,
     load_env_file,
+    require_keyid_client_map,
     write_registry,
 )
 from youpii.provision import ISPConfig
+
+
+# Deux clients ISPConfig / deux key-ids (scénario adversarial multi-tenant).
+_ADVERSARIAL_DOMAINS = [
+    {"domain_id": 10, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web10"},
+    {"domain_id": 11, "client_id": 7, "type": "vhost", "active": "y", "system_user": "web11"},
+    {"domain_id": 20, "client_id": 9, "type": "vhost", "active": "y", "system_user": "web20"},
+    {"domain_id": 21, "client_id": 9, "type": "alias", "active": "y", "system_user": "web21"},
+]
 
 
 def test_build_registry_from_domains_maps_system_user():
@@ -153,3 +165,65 @@ def test_merge_empty_youpii_from_file_filled_by_coffre(tmp_path, monkeypatch):
     assert merged["YOUPII_ISPC_USER"] == "youpi"
     assert merged["YOUPII_ISPC_PASSWORD"] == "secret"
     assert merged["YOUPII_SSH_KEY_ID"] == "youpii-docker"
+
+
+# --- Isolation multi-client (skeleton fail-closed ; map injectée en test seulement) ---
+
+
+def test_require_keyid_client_map_fails_closed_when_missing():
+    with pytest.raises(SyncError, match="map missing"):
+        require_keyid_client_map(None)
+    with pytest.raises(SyncError, match="map missing"):
+        require_keyid_client_map({})
+
+
+def test_build_isolated_registry_fails_closed_without_map():
+    """Sans map key-id→client_id : refuse (ne donne pas tous les sites à chaque clé)."""
+    with pytest.raises(SyncError, match="map missing"):
+        build_isolated_registry(None, _ADVERSARIAL_DOMAINS)
+    with pytest.raises(SyncError, match="map missing"):
+        build_isolated_registry({}, _ADVERSARIAL_DOMAINS)
+
+
+def test_adversarial_two_keys_two_clients_isolation():
+    """key-a (client 7) et key-b (client 9) : pas de sites croisés.
+
+    La map est une fixture de test — pas une source production inventée.
+    """
+    # Map injectée uniquement pour prouver le contrat d'isolation.
+    keyid_to_client = {"key-a": 7, "key-b": 9}
+    reg = build_isolated_registry(keyid_to_client, _ADVERSARIAL_DOMAINS)
+
+    assert set(reg) == {"key-a", "key-b"}
+    assert reg["key-a"]["tenant_id"] == "key-a"
+    assert reg["key-a"]["allowed_sites"] == ["10", "11"]
+    assert reg["key-a"]["unix_map"] == {"10": "web10", "11": "web11"}
+    assert reg["key-b"]["tenant_id"] == "key-b"
+    assert reg["key-b"]["allowed_sites"] == ["20"]  # alias 21 exclu
+    assert reg["key-b"]["unix_map"] == {"20": "web20"}
+
+    # Cross-tenant : aucun site de l'autre client.
+    assert "20" not in reg["key-a"]["allowed_sites"]
+    assert "10" not in reg["key-b"]["allowed_sites"]
+    assert "11" not in reg["key-b"]["allowed_sites"]
+
+
+def test_adversarial_cross_tenant_filter_only():
+    only_a = filter_domains_by_client_id(_ADVERSARIAL_DOMAINS, 7)
+    only_b = filter_domains_by_client_id(_ADVERSARIAL_DOMAINS, 9)
+    assert {int(r["domain_id"]) for r in only_a} == {10, 11}
+    assert {int(r["domain_id"]) for r in only_b} == {20, 21}
+    assert not ({int(r["domain_id"]) for r in only_a} & {int(r["domain_id"]) for r in only_b})
+
+
+def test_isolated_registry_refuses_key_with_no_domains():
+    with pytest.raises(SyncError, match="no usable web domains"):
+        build_isolated_registry({"orphan-key": 99}, _ADVERSARIAL_DOMAINS)
+
+
+def test_filter_domains_requires_client_id_field():
+    with pytest.raises(SyncError, match="missing client_id"):
+        filter_domains_by_client_id(
+            [{"domain_id": 1, "type": "vhost", "active": "y", "system_user": "web1"}],
+            7,
+        )

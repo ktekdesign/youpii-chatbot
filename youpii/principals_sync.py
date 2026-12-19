@@ -11,6 +11,18 @@ Pont d'autorité (key-id n'est pas un champ natif ISPConfig) :
 - allowed_sites = domain_id ISPConfig (chaîne) ; unix_map = domain_id → system_user.
   resolve_site() ne consomme PAS encore unix_map (fail-closed volontaire).
 
+Multi-client (key-id → ISPConfig client_id) :
+- Aucune source root-only réelle (fichier 0600, colonne DB, champ ISPConfig)
+  n'est câblée. Ne pas inventer de mapping.
+- VPS hunt (2026-12-19) : web_domain MySQL n'a PAS de colonne client_id ;
+  principals.json n'a pas de client_id ; client.ssh_rsa / shell_user inutilisables.
+- build_isolated_registry() refuse (fail-closed) si la map est absente / vide.
+- filter_domains_by_client_id() attend un champ client_id sur la row API
+  (comme provision.py), PAS une colonne MySQL web_domain — à confirmer
+  opérateur avant câblage prod.
+- main() reste le chemin mono-clé (YOUPII_SSH_KEY_ID → tous les vhosts actifs)
+  jusqu'à désignation opérateur d'une map réelle.
+
 Ne jamais inventer de mapping. Refuser d'écrire un registre vide.
 """
 
@@ -101,6 +113,64 @@ def fetch_web_domains(ispc: ISPConfig) -> list[dict[str, Any]]:
     raise SyncError(f"unexpected sites_web_domain_get shape: {type(result).__name__}")
 
 
+def require_keyid_client_map(keyid_to_client: dict[str, int] | None) -> dict[str, int]:
+    """Exige une map key-id → ISPConfig client_id (fail-closed si absente).
+
+    Aucune source production n'est lue ici : l'appelant doit fournir une map
+    déjà validée (fixture de test, ou future source opérateur désignée).
+    Inventer un fichier / colonne / env n'est pas autorisé.
+    """
+    if not keyid_to_client:
+        raise SyncError(
+            "key-id→ISPConfig client_id map missing — "
+            "refusing multi-client registry (fail-closed)"
+        )
+    cleaned: dict[str, int] = {}
+    for raw_key, raw_cid in keyid_to_client.items():
+        key_id = str(raw_key).strip()
+        if not KEY_ID_RE.fullmatch(key_id):
+            raise SyncError(f"invalid key-id in client map: {key_id!r}")
+        try:
+            client_id = int(raw_cid)
+        except (TypeError, ValueError) as err:
+            raise SyncError(f"invalid ISPConfig client_id for key-id {key_id!r}") from err
+        if client_id <= 0:
+            raise SyncError(f"invalid ISPConfig client_id for key-id {key_id!r}")
+        if key_id in cleaned:
+            raise SyncError(f"duplicate key-id in client map: {key_id}")
+        cleaned[key_id] = client_id
+    if not cleaned:
+        raise SyncError(
+            "key-id→ISPConfig client_id map missing — "
+            "refusing multi-client registry (fail-closed)"
+        )
+    return cleaned
+
+
+def filter_domains_by_client_id(
+    domains: list[dict[str, Any]],
+    client_id: int,
+) -> list[dict[str, Any]]:
+    """Retient les rows dont le champ API ``client_id`` correspond.
+
+    Ce n'est PAS la colonne MySQL ``web_domain.client_id`` (absente sur VPS
+    hunt 2026-12-19). ``provision.py`` lit ``client_id`` dans la réponse
+    ``sites_web_domain_get`` ; le filtre skeleton réutilise ce contrat API.
+    Fail-closed si le champ manque sur une row.
+    """
+    if client_id <= 0:
+        raise SyncError("invalid ISPConfig client_id for domain filter")
+    matched: list[dict[str, Any]] = []
+    for row in domains:
+        try:
+            row_cid = int(row["client_id"])
+        except (KeyError, TypeError, ValueError) as err:
+            raise SyncError("web_domain row missing client_id") from err
+        if row_cid == client_id:
+            matched.append(row)
+    return matched
+
+
 def build_registry_from_domains(
     key_id: str,
     domains: list[dict[str, Any]],
@@ -152,6 +222,33 @@ def build_registry_from_domains(
         raise SyncError("invalid YOUPII_SSH_KEY_FP / key-id for ssh_key_fp")
     entry["ssh_key_fp"] = fp
     return {key_id: entry}
+
+
+def build_isolated_registry(
+    keyid_to_client: dict[str, int] | None,
+    domains: list[dict[str, Any]],
+    *,
+    ssh_key_fp_by_key: dict[str, str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Registre multi-clé filtré par ISPConfig client_id (fail-closed sans map).
+
+    La map key-id → client_id doit être fournie explicitement. Aucune lecture
+    d'un fichier / env / table inventé : sans map → SyncError.
+    """
+    mapping = require_keyid_client_map(keyid_to_client)
+    fps = ssh_key_fp_by_key or {}
+    registry: dict[str, dict[str, Any]] = {}
+    for key_id, client_id in mapping.items():
+        filtered = filter_domains_by_client_id(domains, client_id)
+        entry_reg = build_registry_from_domains(
+            key_id,
+            filtered,
+            ssh_key_fp=(fps.get(key_id) or "").strip() or None,
+        )
+        registry.update(entry_reg)
+    if not registry:
+        raise SyncError("refusing to write empty multi-client registry")
+    return registry
 
 
 def build_registry(
