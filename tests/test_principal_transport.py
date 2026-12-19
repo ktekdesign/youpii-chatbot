@@ -101,3 +101,29 @@ def test_rejects_symlink(tmp_path, monkeypatch):
     link = principals / f"{sid}.json"
     link.symlink_to(target)
     assert read_principal_once(sid) is None
+
+
+def test_rejects_wrong_mode(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    sid = generate_session_id()
+    path = principals / f"{sid}.json"
+    path.write_text(json.dumps({"ssh_key_fp": "SHA256:abc", "tenant_id": "t", "allowed_sites": ["s"]}))
+    os.chmod(path, 0o644)
+    assert read_principal_once(sid) is None
+
+
+def test_rejects_non_dict(tmp_path, monkeypatch):
+    principals = tmp_path / "principals"
+    principals.mkdir()
+    os.chmod(principals, 0o700)
+    monkeypatch.setattr("youpii.principal_transport.PRINCIPAL_DIR", str(principals))
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    sid = generate_session_id()
+    path = principals / f"{sid}.json"
+    path.write_text("[1, 2, 3]")
+    os.chmod(path, 0o600)
+    assert read_principal_once(sid) is None
